@@ -49,7 +49,7 @@ describe('resolveTransport', () => {
   it('creates a transport on request', async () => {
     const { client, handler } = makeHandler({ DEVCLASS: 'ZPKG', RECORDING: 'X', DLVUNIT: 'HOME', TRANSPORTS: [] });
     const res = parse(await handler.handle('resolveTransport', { objSourceUrl: URL, createIfMissing: true, requestText: 'feature X' }));
-    expect(client.createTransport).toHaveBeenCalledWith(URL, 'feature X', 'ZPKG');
+    expect(client.createTransport).toHaveBeenCalledWith(URL, 'feature X', 'ZPKG', undefined);
     expect(res).toMatchObject({ transport: 'DEVK900123', created: true, needsTransport: true });
   });
 
@@ -109,5 +109,83 @@ describe('userTransports and transportDetails on SAP_BASIS 7.40', () => {
     const handler = new TransportHandlers(client);
     expect(parse(await handler.handle('transportDetails', { transportNumber: 'DEVK900001' })).details['tm:number']).toBe('DEVK900001');
     expect(client.httpClient.request).not.toHaveBeenCalled();
+  });
+});
+
+describe('createTransport on /cts/transportrequests (issue #107)', () => {
+  const CREATED = '<?xml version="1.0" encoding="UTF-8"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:useraction="newrequest"><tm:request tm:number="XS4K903959" tm:desc="x" tm:type="K" tm:target="/XS4_ATO/"/></tm:root>';
+  function make(opts: { classicFails?: boolean; info?: any; username?: string; newFails?: boolean; sysinfo?: string } = {}) {
+    const client: any = {
+      username: opts.username ?? 'SSO',
+      transportInfo: jest.fn(async () => opts.info ?? { DEVCLASS: 'ZPKG', TARSYSTEM: '/XS4_ATO/', RECORDING: 'X', DLVUNIT: 'HOME', TRANSPORTS: [] }),
+      createTransport: jest.fn(async () => { if (opts.classicFails) throw new Error('No project found'); return 'DEVK900123'; }),
+      httpClient: { request: jest.fn(async (url: string) => {
+        if (url.endsWith('/systeminformation')) { if (opts.sysinfo === undefined) throw new Error('no sysinfo'); return { body: opts.sysinfo, headers: {} }; }
+        if (opts.newFails) throw new Error('boom');
+        return { body: CREATED, headers: {} };
+      }) }
+    };
+    return { client, handler: new TransportHandlers(client) };
+  }
+  const onPrem = { DEVCLASS: 'ZPKG', TARSYSTEM: 'QAS', RECORDING: 'X', DLVUNIT: 'HOME', TRANSPORTS: [] };
+
+  it('keeps the classic path for a plain target system (on-premise)', async () => {
+    const { client, handler } = make({ info: onPrem });
+    const res = parse(await handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' }));
+    expect(res.transportNumber).toBe('DEVK900123');
+    expect(client.httpClient.request).not.toHaveBeenCalled();
+  });
+
+  it('goes straight to /cts/transportrequests for a target group, never touching the classic path', async () => {
+    const { client, handler } = make({ username: 'cb9980000040' });
+    const res = parse(await handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 'alteração <x>', DEVCLASS: 'ZPKG' }));
+    expect(res.transportNumber).toBe('XS4K903959');
+    expect(client.createTransport).not.toHaveBeenCalled();
+    expect(client.httpClient.request.mock.calls.map((c: any[]) => c[0])).toEqual(['/sap/bc/adt/cts/transportrequests']);
+    const [, opts] = client.httpClient.request.mock.calls[0];
+    expect(opts).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'text/plain' } });
+    expect(opts.body).toBe('<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:useraction="newrequest"><tm:request tm:desc="altera&#231;&#227;o &lt;x&gt;" tm:type="K" tm:target="/XS4_ATO/" tm:cts_project=""><tm:task tm:owner="CB9980000040"/></tm:request></tm:root>');
+  });
+
+  it('takes the target from the package requests when transportInfo has none of its own', async () => {
+    const { client, handler } = make({ info: { DEVCLASS: 'ZPKG', RECORDING: 'X', DLVUNIT: 'HOME', TRANSPORTS: [{ ...tr('XS4K903279', '20260402'), TARSYSTEM: '/XS4_ATO/' }] } });
+    const res = parse(await handler.handle('resolveTransport', { objSourceUrl: URL, createIfMissing: true, requestText: 'r' }));
+    expect(res.transport).toBe('XS4K903279');
+    const created = parse(await handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' }));
+    expect(created.transportNumber).toBe('XS4K903959');
+    expect(client.httpClient.request.mock.calls.find((c: any[]) => c[0] === '/sap/bc/adt/cts/transportrequests')[1].body).toContain('tm:target="/XS4_ATO/"');
+    expect(client.createTransport).not.toHaveBeenCalled();
+  });
+
+  it('asks systeminformation for the owner of an SSO session and serves resolveTransport createIfMissing', async () => {
+    const { client, handler } = make({ sysinfo: '{"systemID":"XS4","userName":"cb9980000040","client":"080"}' });
+    const res = parse(await handler.handle('resolveTransport', { objSourceUrl: URL, createIfMissing: true, requestText: 'r' }));
+    expect(res).toMatchObject({ transport: 'XS4K903959', created: true });
+    expect(client.transportInfo).toHaveBeenCalledTimes(1);
+    const post = client.httpClient.request.mock.calls.find((c: any[]) => c[0] === '/sap/bc/adt/cts/transportrequests');
+    expect(post[1].body).toContain('<tm:task tm:owner="CB9980000040"/>');
+  });
+
+  it('creates the request without a task when the logon user is unknown', async () => {
+    const { client, handler } = make();
+    await handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' });
+    const post = client.httpClient.request.mock.calls.find((c: any[]) => c[0] === '/sap/bc/adt/cts/transportrequests');
+    expect(post[1].body).not.toContain('tm:task');
+  });
+
+  it('retries a failed classic call on /cts/transportrequests, and reports the original error when both fail or no target is known', async () => {
+    const retry = make({ classicFails: true, info: onPrem });
+    expect(parse(await retry.handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' })).transportNumber).toBe('XS4K903959');
+    const noTarget = make({ classicFails: true, info: { ...onPrem, TARSYSTEM: '' } });
+    await expect(noTarget.handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' })).rejects.toThrow(/No project found/);
+    expect(noTarget.client.httpClient.request).not.toHaveBeenCalled();
+    const both = make({ classicFails: true, newFails: true, info: onPrem });
+    await expect(both.handler.handle('createTransport', { objSourceUrl: URL, REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' })).rejects.toThrow(/No project found.*transportrequests also failed: boom/);
+  });
+
+  it('reads the number from Location when the body has none', () => {
+    const { parseNewRequestNumber } = require('../../lib/transportRequest');
+    expect(parseNewRequestNumber('', '/sap/bc/adt/vit/wb/object_type/%20%20%20%20rq/object_name/XS4K903959')).toBe('XS4K903959');
+    expect(parseNewRequestNumber('', '/x/y')).toBe('');
   });
 });
