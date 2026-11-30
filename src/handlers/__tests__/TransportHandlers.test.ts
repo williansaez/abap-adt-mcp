@@ -293,3 +293,57 @@ describe('transportRemoveObjects and transportSortAndCompress', () => {
     expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests/ABCK900002/sortandcompress', { method: 'POST', headers: { Accept: 'application/vnd.sap.adt.transportorganizer.v1+xml' } });
   });
 });
+
+describe('transportAddObjects', () => {
+  const obj = (type: string, name: string, position: number) => ({ 'tm:pgmid': 'R3TR', 'tm:type': type, 'tm:name': name, 'tm:position': position });
+  // Request ABCK900001 with one task; added entries show up in the task on the next read.
+  function make(opts: { unclassified?: boolean; silentlyIgnore?: string; refuse?: string } = {}) {
+    const list: any[] = [obj('TABL', 'ZOLD', 1)];
+    let classified = !opts.unclassified;
+    const client: any = {
+      transportDetails: jest.fn(async () => ({ 'tm:number': 'ABCK900001', objects: [], tasks: [{ 'tm:number': 'ABCK900002', objects: [...list] }] })),
+      httpClient: { request: jest.fn(async (_url: string, o: any) => {
+        const body = String(o?.body || '');
+        if (body.includes('changetasktype')) { classified = true; return { body: '' }; }
+        if (body.includes('addobject')) {
+          if (!classified) throw new Error('Changes to objects are only allowed in correction/repair (TK127)');
+          const [, type, name] = /tm:type="([^"]+)" tm:name="([^"]+)"/.exec(body)!;
+          if (name === opts.refuse) throw new Error(`Object ${name} is locked in another request`);
+          if (name !== opts.silentlyIgnore) list.push(obj(type, name, list.length + 1));
+        }
+        return { body: '' };
+      }) }
+    };
+    return { client, handler: new TransportHandlers(client) };
+  }
+  const bodies = (client: any) => client.httpClient.request.mock.calls.map((c: any[]) => c[1]?.body);
+
+  it('adds entries to the first task, skips listed ones and confirms from a re-read', async () => {
+    const { client, handler } = make({ silentlyIgnore: 'ZGHOST' });
+    const res = parse(await handler.handle('transportAddObjects', { transportNumber: 'abck900001', objects: [{ type: 'tabl', name: 'ztab_a' }, { type: 'TABL', name: 'ZOLD' }, { type: 'DOMA', name: 'ZGHOST' }] }));
+    expect(res).toMatchObject({ status: 'partial', task: 'ABCK900002', taskTypeChanged: false });
+    expect(res.added).toEqual([{ pgmid: 'R3TR', type: 'TABL', name: 'ZTAB_A' }]);
+    expect(res.alreadyInRequest).toEqual([{ pgmid: 'R3TR', type: 'TABL', name: 'ZOLD' }]);
+    expect(res.notAdded).toEqual([{ pgmid: 'R3TR', type: 'DOMA', name: 'ZGHOST' }]);
+    expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests/ABCK900002', {
+      method: 'PUT',
+      body: '<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="ABCK900002" tm:useraction="addobject"><tm:request><tm:abap_object tm:pgmid="R3TR" tm:type="TABL" tm:name="ZTAB_A"/></tm:request></tm:root>',
+      headers: { 'Content-Type': 'text/plain', Accept: 'application/vnd.sap.adt.transportorganizer.v1+xml' }
+    });
+  });
+
+  it('classifies an Unclassified task once, then adds; a refused entry is reported', async () => {
+    const { client, handler } = make({ unclassified: true, refuse: 'ZLOCKED' });
+    const res = parse(await handler.handle('transportAddObjects', { transportNumber: 'ABCK900001', objects: [{ type: 'TABL', name: 'ZA' }, { type: 'TABL', name: 'ZLOCKED' }, { type: 'TABL', name: 'ZB' }] }));
+    expect(res.taskTypeChanged).toBe(true);
+    expect(res.added.map((o: any) => o.name)).toEqual(['ZA', 'ZB']);
+    expect(res.failed).toEqual([expect.objectContaining({ name: 'ZLOCKED', error: expect.stringMatching(/locked/) })]);
+    const changes = bodies(client).filter((b: string) => b?.includes('changetasktype'));
+    expect(changes).toEqual(['<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="ABCK900002" tm:useraction="changetasktype"><tm:task tm:number="ABCK900002" tm:type="S"/></tm:root>']);
+  });
+
+  it('refuses a call without objects', async () => {
+    const { handler } = make();
+    await expect(handler.handle('transportAddObjects', { transportNumber: 'ABCK900001', objects: [] })).rejects.toThrow(/type and name/);
+  });
+});

@@ -299,19 +299,19 @@ Jede Variable mit Standardwert und Wirkung, der HTTP-Transport (Token, Sitzungs-
 
 Die Referenz Tool für Tool (Beschreibung, Parameter, Annotationen nur-lesen/destruktiv) ist [docs/TOOLS.md](../../docs/TOOLS.md), erzeugt aus der echten `tools/list`-Antwort und durch einen Vertragstest in der CI geprüft. Jedes Tool außer `listSystems` und `healthcheck` akzeptiert ein optionales `destination`.
 
-Tool-Schemata kosten Kontext. `MCP_TOOLSETS` nimmt ein Preset (`all`, der Standard, oder `focused` = 117 Entwicklungs-Tools) oder eine kommagetrennte Liste der Toolset-Namen unten; `MCP_DISABLED_TOOLSETS` entfernt einige; `core` wird immer veröffentlicht.
+Tool-Schemata kosten Kontext. `MCP_TOOLSETS` nimmt ein Preset (`all`, der Standard, oder `focused` = 118 Entwicklungs-Tools) oder eine kommagetrennte Liste der Toolset-Namen unten; `MCP_DISABLED_TOOLSETS` entfernt einige; `core` wird immer veröffentlicht.
 
 <!-- toolsets:begin -->
-Namen in **Fettschrift** tragen `destructiveHint: true` (24 Tools): sie überschreiben, löschen, geben frei oder führen etwas aus, und Hosts, die Genehmigungen an die Annotation knüpfen, fragen vor jedem davon.
+Namen in **Fettschrift** tragen `destructiveHint: true` (25 Tools): sie überschreiben, löschen, geben frei oder führen etwas aus, und Hosts, die Genehmigungen an die Annotation knüpfen, fragen vor jedem davon.
 
-**Im Preset `focused` (117 Tools)**
+**Im Preset `focused` (118 Tools)**
 
 | Toolset | Tools |
 |---|---|
 | `core` (6)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `systemProfile` |
 | `source` (16)<br>Source code | `lock`, `unLock`, `listLocks`, **`forceUnlock`**, `getObjectSource`, **`setObjectSource`**, **`editObjectSource`**, `getMethodSource`, **`setMethodSource`**, `prettyPrinterSetting`, `setPrettyPrinterSetting`, `prettyPrinter`, `revisions`, `objectDiff`, `getTextElements`, **`setTextElements`** |
 | `objects` (28)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, `deletionCheck`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage` |
-| `transports` (20)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRemoveObjects`**, `transportSortAndCompress`, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
+| `transports` (21)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRemoveObjects`**, **`transportAddObjects`**, `transportSortAndCompress`, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
 | `analysis` (16)<br>Syntax & code analysis | `syntaxCheckCode`, `syntaxCheckCdsUrl`, `codeCompletion`, `findDefinition`, `usageReferences`, `syntaxCheckTypes`, `codeCompletionFull`, **`runClass`**, `codeCompletionElement`, `usageReferenceSnippets`, `fixProposals`, `fixEdits`, `fragmentMappings`, `abapDocumentation`, `apiReleaseState`, **`runSnippet`** |
 | `tests` (4)<br>Unit tests | `unitTestRun`, `unitTestEvaluation`, `unitTestOccurrenceMarkers`, `createTestInclude` |
 | `atc` (14)<br>ATC | `atcCustomizing`, `atcQuickfixProposals`, **`atcApplyQuickfix`**, `atcCheckVariant`, `atcSummary`, `createAtcRun`, `atcWorklists`, `atcUsers`, `atcExemptProposal`, `atcRequestExemption`, `isProposalMessage`, `atcContactUri`, `atcChangeContact`, `atcDocumentation` |

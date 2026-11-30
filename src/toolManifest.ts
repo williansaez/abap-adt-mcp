@@ -20,7 +20,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   auth: ['login', 'logout', 'dropSession'],
   transport: ['transportInfo', 'createTransport', 'hasTransportConfig', 'transportConfigurations',
     'getTransportConfiguration', 'setTransportsConfig', 'createTransportsConfig', 'userTransports',
-    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportSortAndCompress', 'transportSetOwner', 'transportAddUser',
+    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportAddObjects', 'transportSortAndCompress', 'transportSetOwner', 'transportAddUser',
     'systemUsers', 'transportReference', 'transportDetails', 'transportUnifiedDiff', 'resolveTransport'],
   objectLock: ['lock', 'unLock', 'listLocks', 'forceUnlock'],
   object: ['objectStructure', 'searchObject', 'findObjectPath', 'objectTypes', 'reentranceTicket'],
@@ -109,7 +109,7 @@ export const READ_ONLY_TOOLS = new Set([
 ]);
 
 export const DESTRUCTIVE_TOOLS = new Set([
-  'deleteObject', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
+  'deleteObject', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportAddObjects', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
   'pushRepo', 'runClass', 'renameExecute', 'extractMethodExecute', 'changePackageExecute', 'debuggerSetVariableValue',
   'tracesDelete', 'tracesDeleteConfiguration', 'unPublishServiceBinding', 'dropSession',
   'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet',

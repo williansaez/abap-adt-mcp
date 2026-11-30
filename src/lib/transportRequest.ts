@@ -65,6 +65,38 @@ export async function removeTransportObject(h: Http, number: string, o: Transpor
   });
 }
 
+/**
+ * Body of the organizer's "Add object" (useraction addobject). Records an entry in a task's object list
+ * without locking the object, which is how a deletion of an object that no longer exists goes back into
+ * a request. SAP refuses it on an Unclassified task (SCTS_ADT_MSG 009 / TK127) until changetasktype runs.
+ */
+export function buildAddObjectXml(number: string, o: { pgmid: string; type: string; name: string }): string {
+  return '<?xml version="1.0" encoding="ASCII"?>'
+    + `<tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="${xmlAttr(number)}" tm:useraction="addobject">`
+    + `<tm:request><tm:abap_object tm:pgmid="${xmlAttr(o.pgmid)}" tm:type="${xmlAttr(o.type)}" tm:name="${xmlAttr(o.name)}"/></tm:request>`
+    + '</tm:root>';
+}
+
+export async function addTransportObject(h: Http, number: string, o: { pgmid: string; type: string; name: string }): Promise<void> {
+  await h.request(`/sap/bc/adt/cts/transportrequests/${encodeURIComponent(number)}`, {
+    method: 'PUT', body: buildAddObjectXml(number, o), headers: { 'Content-Type': 'text/plain', Accept: ORGANIZER }
+  });
+}
+
+/** Give a task a type (S = Development/Correction, R = Repair). The type goes on a tm:task child, not on the root. */
+export function buildChangeTaskTypeXml(task: string, type: string): string {
+  return '<?xml version="1.0" encoding="ASCII"?>'
+    + `<tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="${xmlAttr(task)}" tm:useraction="changetasktype">`
+    + `<tm:task tm:number="${xmlAttr(task)}" tm:type="${xmlAttr(type)}"/>`
+    + '</tm:root>';
+}
+
+export async function changeTaskType(h: Http, task: string, type: string): Promise<void> {
+  await h.request(`/sap/bc/adt/cts/transportrequests/${encodeURIComponent(task)}`, {
+    method: 'PUT', body: buildChangeTaskTypeXml(task, type), headers: { 'Content-Type': 'text/plain', Accept: ORGANIZER }
+  });
+}
+
 /** Sort and compress a task's object list (duplicate entries become one); no body, answers 200. */
 export async function sortAndCompressTransport(h: Http, number: string): Promise<void> {
   await h.request(`/sap/bc/adt/cts/transportrequests/${encodeURIComponent(number)}/sortandcompress`, {
