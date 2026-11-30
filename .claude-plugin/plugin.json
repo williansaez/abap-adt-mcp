@@ -1,6 +1,6 @@
 {
   "name": "abap-adt-mcp",
-  "description": "ABAP development through SAP ADT for AI agents: 174 tools over one or many SAP systems (S/4HANA Cloud and on-prem), with server-side policies, auto-locking writes, ATC, unit tests, transports, RAP, abapGit and ABAP Cloud readiness checks.",
+  "description": "ABAP development through SAP ADT for AI agents: 175 tools over one or many SAP systems (S/4HANA Cloud and on-prem), with server-side policies, auto-locking writes, ATC, unit tests, transports, RAP, abapGit and ABAP Cloud readiness checks.",
   "version": "2.8.4",
   "author": {
     "name": "Willian Saez",

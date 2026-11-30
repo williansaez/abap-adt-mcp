@@ -41,7 +41,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'pushRepo', 'checkRepo', 'remoteRepoInfo', 'switchRepoBranch'],
   ddic: ['annotationDefinitions', 'ddicElement', 'ddicRepositoryAccess', 'packageSearchHelp',
     'getDomainProperties', 'setDomainProperties', 'getDataElementProperties', 'setDataElementProperties'],
-  serviceBinding: ['publishServiceBinding', 'unPublishServiceBinding', 'bindingDetails', 'fetchServiceDetails'],
+  serviceBinding: ['publishServiceBinding', 'unPublishServiceBinding', 'bindingDetails', 'fetchServiceDetails', 'fioriPreviewUrl'],
   query: ['tableContents', 'runQuery'],
   feed: ['feeds', 'dumps', 'dumpDetails'],
   debug: ['debuggerListeners', 'debuggerListen', 'debuggerDeleteListener', 'debuggerSetBreakpoints',
@@ -93,7 +93,7 @@ export const READ_ONLY_TOOLS = new Set([
   'getDomainProperties', 'getDataElementProperties', 'typeHierarchy', 'objectStructureElements', 'objectEnhancements',
   'getTextElements', 'atcDocumentation', 'changePackagePreview', 'sourceTextSearch', 'grepPackage', 'apiReleaseState',
   'packageTree', 'whereUsed', 'cdsViewInfo', 'objectDiff',
-  'bindingDetails', 'fetchServiceDetails', 'tableContents', 'runQuery', 'feeds', 'dumps', 'dumpDetails',
+  'bindingDetails', 'fetchServiceDetails', 'fioriPreviewUrl', 'tableContents', 'runQuery', 'feeds', 'dumps', 'dumpDetails',
   // debug reads
   'debuggerListeners', 'debuggerStackTrace', 'debuggerVariables', 'debuggerChildVariables',
   // refactoring previews

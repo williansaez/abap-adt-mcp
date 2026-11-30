@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 174,
+  "count": 175,
   "toolsets": {
     "core": [
       "login",
@@ -168,6 +168,7 @@
       "publishServiceBinding",
       "unPublishServiceBinding",
       "fetchServiceDetails",
+      "fioriPreviewUrl",
       "bindingDetails"
     ],
     "git": [
@@ -1557,6 +1558,20 @@
       ],
       "params": [
         "name",
+        "index"
+      ]
+    },
+    {
+      "name": "fioriPreviewUrl",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "name"
+      ],
+      "params": [
+        "name",
+        "entitySet",
         "index"
       ]
     },

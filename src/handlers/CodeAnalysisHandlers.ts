@@ -169,7 +169,7 @@ export class CodeAnalysisHandlers extends BaseHandler {
             },
             {
                 name: 'fixProposals',
-                description: 'Retrieves fix proposals.',
+                description: 'Quick fixes ADT offers at a source position (Ctrl+1 in Eclipse). Pass the object source URL, the current source (it may differ from the saved one) and the 1-based line and column. In a behavior definition, a position on an implementation class or draft table that does not exist yet offers "Create behavior implementation class" or "Create draft table". Read-only: nothing is saved.',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -183,12 +183,12 @@ export class CodeAnalysisHandlers extends BaseHandler {
             },
             {
                 name: 'fixEdits',
-                description: 'Applies fix edits.',
+                description: 'Runs one proposal from fixProposals and returns the text edits (deltas: object URI, range, new content) to apply with editObjectSource. Proposals whose URI contains "command" or "create_" (create draft table, create behavior implementation class) may create repository objects on the system, so treat this tool as a write.',
                 inputSchema: {
                     type: 'object',
                     properties: {
-                        proposal: { type: 'string' },
-                        source: { type: 'string' }
+                        proposal: { type: 'string', description: 'One proposal object from fixProposals, unchanged, as a JSON string or object' },
+                        source: { type: 'string', description: 'The same source passed to fixProposals' }
                     },
                     required: ['proposal', 'source']
                 }
@@ -593,7 +593,7 @@ export class CodeAnalysisHandlers extends BaseHandler {
     async handleFixEdits(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const result = await this.adtclient.fixEdits(args.proposal, args.source);
+            const result = await this.adtclient.fixEdits(parseProposal(args.proposal), args.source);
             this.trackRequest(startTime, true);
             return {
                 content: [
@@ -673,5 +673,13 @@ export class CodeAnalysisHandlers extends BaseHandler {
             this.trackRequest(startTime, false);
             throw this.adtFailure(`ABAP documentation failed`, error);
         }
+    }
+}
+
+/** fixEdits needs the proposal object fixProposals returned; MCP clients pass it as a JSON string. */
+export function parseProposal(proposal: any): any {
+    if (typeof proposal !== 'string') return proposal;
+    try { return JSON.parse(proposal); } catch {
+        throw new McpError(ErrorCode.InvalidParams, 'proposal must be one proposal object from fixProposals, as JSON');
     }
 }
