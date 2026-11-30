@@ -286,7 +286,7 @@ export class RapGeneratorHandlers extends BaseHandler {
       case 'rapGenValidateContent': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'validation',
-          async (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, await this.input(e, args, content)).then(parseValidation),
+          async (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri }, await this.input(e, args, content)).then(parseValidation),
           () => this.adtclient.rapGenValidateContent(args.genId, args.refObjectUri, content)), 'validate generator content');
       }
       case 'rapGenPreview': {
@@ -302,7 +302,7 @@ export class RapGeneratorHandlers extends BaseHandler {
             if (!packageOf(args, content)) throw new McpError(ErrorCode.InvalidParams, 'rapGenGenerate needs the target package: pass packageName (the same one given to rapGenGetContent)');
             // as Eclipse does: no run while the generator's own validation reports an error
             const input = await this.input(e, args, content);
-            const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, input));
+            const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri }, input));
             if (isError(validation)) throw new McpError(ErrorCode.InvalidParams, `Generator ${e.id} validation failed, nothing generated: ${JSON.stringify(validation)}`);
             return this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, input, true).then(parsePreview);
           },
@@ -388,7 +388,7 @@ export class RapGeneratorHandlers extends BaseHandler {
   }
 
   private async get(e: GeneratorEntry, key: string, qs: Record<string, any>): Promise<string> {
-    const resp = await this.stateless<any>(h => h.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: acceptFor(e.links[key]?.type) } }));
+    const resp = await this.stateless<any>(h => h.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: acceptFor(e.links[key]?.type, key) } }));
     return resp.body;
   }
 
@@ -396,7 +396,7 @@ export class RapGeneratorHandlers extends BaseHandler {
     const contentType = e.links.content?.type || 'application/vnd.sap.adt.repository.generator.content.v1+json';
     const resp = await this.stateless<any>(h => h.request(endpointPath(e, key), {
       method: 'POST', qs: clean(qs, keepEmpty), body: JSON.stringify(content),
-      headers: { 'Content-Type': contentType, Accept: acceptFor(e.links[key]?.type) }
+      headers: { 'Content-Type': contentType, Accept: acceptFor(e.links[key]?.type, key) }
     }));
     return resp.body;
   }
@@ -429,13 +429,16 @@ export class RapGeneratorHandlers extends BaseHandler {
   }
 }
 
+/** SAP's error format next to the validation answer, as Eclipse accepts it. */
+const STATUS_MESSAGE = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.StatusMessage';
+
 /**
- * Accept header for a feed link type. SAP answers 404 when Accept carries the type's parameters
- * ("...content.v1+json; framework=generators.v1", seen on S/4HANA Cloud), so send the bare type.
+ * Accept header for a feed link, as Eclipse sends it: the link's full media type, parameters included
+ * ("...content.v1+json; framework=generators.v1"), plus StatusMessage for validation.
  */
-export function acceptFor(type?: string): string {
-  const bare = type?.split(';')[0].trim();
-  return bare ? `${bare}, */*;q=0.8` : 'application/json, application/xml;q=0.9, */*;q=0.8';
+export function acceptFor(type?: string, key?: string): string {
+  if (!type) return 'application/json, application/xml;q=0.9, */*;q=0.8';
+  return key === 'validation' ? `${type}, ${STATUS_MESSAGE}` : type;
 }
 
 /** Drop empty query values; corrNr stays even when empty (SAP expects it on the run). */

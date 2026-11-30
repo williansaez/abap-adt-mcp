@@ -11,7 +11,7 @@ const smbcLinks = [
   link('', `${ROOT}/smbc?referencedObject=x&amp;corrNr=`, 'application/vnd.sap.adt.repository.generator.v1+json'),
   link('/content', `${ROOT}/smbc/content`, CT),
   link('/schema', `${ROOT}/smbc/schema`, 'application/vnd.sap.adt.serverdriven.schema.v1+json'),
-  link('/validation', `${ROOT}/smbc/validation`),
+  link('/validation', `${ROOT}/smbc/validation`, 'application/vnd.sap.adt.validationMessages.v1+xml'),
   link('/preview', `${ROOT}/smbc/preview`, 'application/vnd.sap.adt.massoperation.v1+xml'),
 ].join('');
 const FEED = `<?xml version="1.0"?><atom:feed xmlns:atom="http://www.w3.org/2005/Atom">${
@@ -86,8 +86,8 @@ describe('RapGeneratorHandlers over the feed', () => {
     const [path, opts] = request.mock.calls[1];
     expect(path).toBe(`${ROOT}/smbc/content`);
     expect(opts).toMatchObject({ method: 'GET', qs: { referencedObject: TABLE, package: 'ZPKG' } });
-    // parameters off the Accept type: SAP answers 404 to "...+json; framework=generators.v1"
-    expect(opts.headers.Accept).toBe('application/vnd.sap.adt.serverdriven.content.v1+json, */*;q=0.8');
+    // the full link type, parameters included, as Eclipse sends it
+    expect(opts.headers.Accept).toBe(CT);
   });
 
   it('previews with a POST of the content, key order kept', async () => {
@@ -106,7 +106,9 @@ describe('RapGeneratorHandlers over the feed', () => {
     const { handler, request } = make(FEED, '{"validationMessages":[]}');
     await handler.handle('rapGenValidateContent', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT });
     expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc/validation`);
-    expect(request.mock.calls[2][1].qs).toMatchObject({ referencedObject: TABLE, package: 'ZPKG' });
+    // as Eclipse: the content carries the package, the query only the reference object
+    expect(request.mock.calls[2][1].qs).toEqual({ referencedObject: TABLE });
+    expect(request.mock.calls[2][1].headers.Accept).toBe('application/vnd.sap.adt.validationMessages.v1+xml, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.StatusMessage');
   });
 
   it('runs at the generator root, without SAP query, always sending corrNr', async () => {
