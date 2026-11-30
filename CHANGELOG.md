@@ -308,3 +308,6 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased]
+- `setDomainProperties` saves a domain without fixed values. abap-adt-api left out the `valueInformation` block, or its `fixValues` element when the list was empty, and SAP refused the body ("System expected the element '{http://www.sap.com/dictionary/domain}fixValues'"), so such a domain stayed inactive with an empty type. The tool now always sends `valueInformation` with an empty `<doma:fixValues/>` when there are none.
