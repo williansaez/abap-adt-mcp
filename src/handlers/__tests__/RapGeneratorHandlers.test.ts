@@ -101,16 +101,27 @@ describe('RapGeneratorHandlers over the feed', () => {
   it('runs at the generator root, without SAP query, always sending corrNr', async () => {
     const { handler, request } = make();
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: '', content: CONTENT });
-    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc`);
-    expect(request.mock.calls[1][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
+    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc/validation`);
+    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc`);
+    expect(request.mock.calls[2][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
   });
 
   it('puts the target package first in a proposal without metadata (smbc) before running', async () => {
     const { handler, request } = make();
     const proposal = '{"businessConfManagement":{"maintenanceObjectId":"ZMO"},"businessService":{"serviceBindingName":"ZUI_X_O4"}}';
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: proposal });
-    expect(Object.keys(JSON.parse(request.mock.calls[1][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
-    expect(JSON.parse(request.mock.calls[1][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
+    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc`);
+    expect(Object.keys(JSON.parse(request.mock.calls[2][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
+    expect(JSON.parse(request.mock.calls[2][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
+  });
+
+  it('does not run while validation reports an error', async () => {
+    const VAL = '<v:validationMessages xmlns:v="x"><v:validationMessage severity="ERROR" shortText="Field NAME: use domain"/></v:validationMessages>';
+    const request = jest.fn(async (path: string, _o?: any) => ({ status: 200, headers: {}, body: path === '/sap/bc/adt/repository/generators' ? FEED : VAL }));
+    const handler = new RapGeneratorHandlers({ httpClient: { request } } as any);
+    await expect(handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: '{"a":1}' }))
+      .rejects.toThrow(/validation failed, nothing generated.*use domain/);
+    expect(request.mock.calls.map(c => c[0])).toEqual(['/sap/bc/adt/repository/generators', `${ROOT}/smbc/validation`]);
   });
 
   it('refuses to run without a target package', async () => {

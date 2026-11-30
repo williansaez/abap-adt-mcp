@@ -271,8 +271,11 @@ export class RapGeneratorHandlers extends BaseHandler {
       case 'rapGenGenerate': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'generator',
-          (e) => {
+          async (e) => {
             if (!packageOf(args, content)) throw new McpError(ErrorCode.InvalidParams, 'rapGenGenerate needs the target package: pass packageName (the same one given to rapGenGetContent)');
+            // as Eclipse does: no run while the generator's own validation reports an error
+            const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, this.input(args, content)));
+            if (isError(validation)) throw new McpError(ErrorCode.InvalidParams, `Generator ${e.id} validation failed, nothing generated: ${JSON.stringify(validation)}`);
             return this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, this.input(args, content), true).then(parsePreview);
           },
           () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
