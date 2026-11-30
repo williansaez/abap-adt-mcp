@@ -144,6 +144,15 @@ describe('evaluatePolicy gates', () => {
     expect((await evaluatePolicy(p, 'getObjectSource', { objectSourceUrl: '/sap/bc/adt/oo/classes/cl_std/source/main' }, c)).allowed).toBe(true);
   });
 
+  it('allowedPackages checks IAM objects by package argument or resolved object package', async () => {
+    const p = { allowedPackages: ['Z*'] };
+    const c = ctx({ '/sap/bc/adt/aps/cloud/iam/sia6/zabc_mbc': 'ZPKG', '/sap/bc/adt/aps/cloud/iam/sia1/sap_cat': 'SAPPKG' });
+    expect((await evaluatePolicy(p, 'createIamObject', { type: 'SIA6', name: 'ZABC_MBC', packageName: 'ZPKG' }, c)).allowed).toBe(true);
+    expect((await evaluatePolicy(p, 'createIamObject', { type: 'SIA6', name: 'ZABC_MBC', packageName: 'SAPPKG' }, c)).gate).toBe('allowedPackages');
+    expect((await evaluatePolicy(p, 'setIamObjectContent', { type: 'SIA6', name: 'ZABC_MBC', content: '' }, c)).allowed).toBe(true);
+    expect((await evaluatePolicy(p, 'publishIamObject', { type: 'SIA1', name: 'SAP_CAT' }, c)).reason).toMatch(/SAPPKG/);
+  });
+
   it('allowedTransports restricts transport arguments and forbids creating new ones', async () => {
     const p = { allowedTransports: ['DEVK9*'] };
     expect((await evaluatePolicy(p, 'setObjectSource', { transport: 'DEVK900001' }, ctx())).allowed).toBe(true);

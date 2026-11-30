@@ -8,7 +8,7 @@ export const HANDLER_KEYS = [
   'auth', 'transport', 'object', 'class', 'codeAnalysis', 'objectLock', 'objectSource', 'objectDeletion',
   'objectManagement', 'objectRegistration', 'node', 'discovery', 'unitTest', 'prettyPrinter', 'git', 'ddic',
   'serviceBinding', 'query', 'feed', 'debug', 'rename', 'atc', 'trace', 'refactor', 'revision', 'rapGenerator',
-  'navigation', 'textElements', 'search', 'cloud', 'snippet',
+  'navigation', 'textElements', 'search', 'cloud', 'snippet', 'iam',
 ] as const;
 export type HandlerKey = typeof HANDLER_KEYS[number];
 
@@ -63,6 +63,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   search: ['sourceTextSearch', 'grepPackage'],
   cloud: ['apiReleaseState'],
   snippet: ['runSnippet'],
+  iam: ['iamServiceDetail', 'iamPublishStatus', 'createIamObject', 'setIamObjectContent', 'publishIamObject'],
 };
 
 // MCP tool annotations (readOnlyHint/destructiveHint) so hosts can gate approval.
@@ -105,14 +106,14 @@ export const READ_ONLY_TOOLS = new Set([
   'tracesList', 'tracesListRequests', 'tracesHitList', 'tracesDbAccess', 'tracesStatements',
   // misc
   'revisions', 'listLocks', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
-  'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile',
+  'rapGenValidateContent', 'rapGenPreview', 'iamServiceDetail', 'iamPublishStatus', 'listSystems', 'healthcheck', 'systemProfile',
 ]);
 
 export const DESTRUCTIVE_TOOLS = new Set([
   'deleteObject', 'transportDelete', 'transportRelease', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
   'pushRepo', 'runClass', 'renameExecute', 'extractMethodExecute', 'changePackageExecute', 'debuggerSetVariableValue',
   'tracesDelete', 'tracesDeleteConfiguration', 'unPublishServiceBinding', 'dropSession',
-  'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet',
+  'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet', 'setIamObjectContent',
 ]);
 
 export function toolAnnotations(name: string) {
@@ -143,7 +144,7 @@ export const TOOLSETS: Record<string, { title: string; handlers: HandlerKey[]; d
   runtime:     { title: 'Runtime errors', handlers: ['feed'], description: 'feeds, short dumps and dump details' },
   refactoring: { title: 'Refactoring', handlers: ['rename', 'refactor'], description: 'rename, extract method, change package' },
   rap:         { title: 'RAP generation', handlers: ['rapGenerator'], description: 'RAP generator framework' },
-  services:    { title: 'Business services', handlers: ['serviceBinding'], description: 'OData service bindings' },
+  services:    { title: 'Business services', handlers: ['serviceBinding', 'iam'], description: 'OData service bindings, IAM Apps and Business Catalogs (S/4HANA Cloud)' },
   git:         { title: 'abapGit', handlers: ['git'], description: 'abapGit repositories, pull/push/stage' },
   debugger:    { title: 'Debugger', handlers: ['debug'], description: 'ADT debugger listeners, breakpoints, stepping, variables' },
   traces:      { title: 'Traces', handlers: ['trace'], description: 'ABAP runtime traces' },

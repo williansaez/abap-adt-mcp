@@ -84,7 +84,7 @@ Sistemas produtivos e on-premise vêm no [passo 4](#4-acrescente-sistemas-produt
 
 ### 2. Registre o servidor no seu host
 
-O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 114 ferramentas de desenvolvimento do dia a dia em vez de todas as 173 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
+O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 114 ferramentas de desenvolvimento do dia a dia em vez de todas as 178 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
 
 **Claude Desktop**, sem terminal:
 
@@ -302,7 +302,7 @@ A referência ferramenta por ferramenta (descrição, parâmetros, anotações d
 Esquemas de ferramentas consomem contexto. `MCP_TOOLSETS` aceita um preset (`all`, o padrão, ou `focused` = 114 ferramentas de desenvolvimento) ou uma lista separada por vírgulas dos nomes de toolset abaixo; `MCP_DISABLED_TOOLSETS` remove alguns; `core` é sempre publicado.
 
 <!-- toolsets:begin -->
-Nomes em **negrito** carregam `destructiveHint: true` (23 ferramentas): elas sobrescrevem, apagam, liberam ou executam algo, e hosts que condicionam a aprovação pela anotação perguntam antes de cada uma.
+Nomes em **negrito** carregam `destructiveHint: true` (24 ferramentas): elas sobrescrevem, apagam, liberam ou executam algo, e hosts que condicionam a aprovação pela anotação perguntam antes de cada uma.
 
 **No preset `focused` (114 ferramentas)**
 
@@ -318,14 +318,14 @@ Nomes em **negrito** carregam `destructiveHint: true` (23 ferramentas): elas sob
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
 | `runtime` (3)<br>Runtime errors | `feeds`, `dumps`, `dumpDetails` |
 
-**Só com `MCP_TOOLSETS=all` ou pelo nome do toolset (59 ferramentas)**
+**Só com `MCP_TOOLSETS=all` ou pelo nome do toolset (64 ferramentas)**
 
 | Toolset | Ferramentas |
 |---|---|
 | `discovery` (7)<br>Discovery & metadata | `featureDetails`, `collectionFeatureDetails`, `findCollectionByUrl`, `loadTypes`, `adtDiscovery`, `adtCoreDiscovery`, `adtCompatibilityGraph` |
 | `refactoring` (8)<br>Refactoring | `renameEvaluate`, `renamePreview`, **`renameExecute`**, `extractMethodEvaluate`, `extractMethodPreview`, **`extractMethodExecute`**, `changePackagePreview`, **`changePackageExecute`** |
 | `rap` (8)<br>RAP generation | `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenPublishService` |
-| `services` (4)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `bindingDetails` |
+| `services` (9)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `bindingDetails`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, **`setIamObjectContent`**, `publishIamObject` |
 | `git` (10)<br>abapGit | `gitRepos`, `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, **`gitUnlinkRepo`**, `stageRepo`, **`pushRepo`**, `checkRepo`, `remoteRepoInfo`, `switchRepoBranch` |
 | `debugger` (13)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`** |
 | `traces` (9)<br>Traces | `tracesList`, `tracesListRequests`, `tracesHitList`, `tracesDbAccess`, `tracesStatements`, `tracesSetParameters`, `tracesCreateConfiguration`, **`tracesDeleteConfiguration`**, **`tracesDelete`** |

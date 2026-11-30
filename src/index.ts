@@ -71,6 +71,7 @@ import { TextElementHandlers } from './handlers/TextElementHandlers.js';
 import { SearchHandlers } from './handlers/SearchHandlers.js';
 import { CloudHandlers } from './handlers/CloudHandlers.js';
 import { SnippetHandlers } from './handlers/SnippetHandlers.js';
+import { IamHandlers } from './handlers/IamHandlers.js';
 import { sdkStatus, sdkMissingAdvice } from './lib/rfc/nwrfc.js';
 import { requestTimeoutMs, watchForResume } from './lib/connectionHealth.js';
 
@@ -142,6 +143,7 @@ interface HandlerSet {
   search: SearchHandlers;
   cloud: CloudHandlers;
   snippet: SnippetHandlers;
+  iam: IamHandlers;
 }
 
 /** A live, per-destination connection: its client, handlers and login state. */
@@ -359,6 +361,7 @@ export class AbapAdtServer extends Server {
       search: new SearchHandlers(adtClient),
       cloud: new CloudHandlers(adtClient),
       snippet: new SnippetHandlers(adtClient),
+      iam: new IamHandlers(adtClient),
     };
   }
 
@@ -586,7 +589,7 @@ export class AbapAdtServer extends Server {
       h.auth, h.transport, h.object, h.class, h.codeAnalysis, h.objectLock, h.objectSource,
       h.objectDeletion, h.objectManagement, h.objectRegistration, h.node, h.discovery, h.unitTest,
       h.prettyPrinter, h.git, h.ddic, h.serviceBinding, h.query, h.feed, h.debug, h.rename, h.atc,
-      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet,
+      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet, h.iam,
     ];
     return sets.flatMap((s) => s.getTools());
   }
