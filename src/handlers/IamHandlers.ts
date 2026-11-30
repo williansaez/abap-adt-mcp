@@ -10,7 +10,6 @@ import {
 
 const TYPE_PROP = { type: 'string', enum: ['SIA6', 'SIA1', 'SIA7'], description: 'SIA6 = IAM App, SIA1 = Business Catalog, SIA7 = assignment of an IAM App to a Business Catalog' };
 const PUBLISH_ACCEPT = 'application/vnd.sap.adt.iam.publishing+xml, application/xml;q=0.9, */*;q=0.8';
-const UNVERIFIED = 'Write format inferred from the ADT read format (blues XML), not yet confirmed live: report the SAP answer as is if it fails.';
 
 /** S/4HANA Cloud IAM Apps (SIA6) and Business Catalogs (SIA1): create, write, publish locally, read the publishing state. */
 export class IamHandlers extends BaseHandler {
@@ -43,7 +42,7 @@ export class IamHandlers extends BaseHandler {
             },
             {
                 name: 'createIamObject',
-                description: `Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by default), a Business Catalog (SIA1) or the assignment of an app to a catalog (SIA7). For SIA7 pass businessCatalogId and appId; the name defaults to the next free <CATALOG>_NNNN. Then fill the app with setIamObjectContent (services, authorizations) and publish with publishIamObject. ${UNVERIFIED}`,
+                description: `Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by default), a Business Catalog (SIA1) or the assignment of an app to a catalog (SIA7). For SIA7 pass businessCatalogId and appId; the name defaults to the next free <CATALOG>_NNNN. Then fill the app with setIamObjectContent (services, authorizations) and publish with publishIamObject.`,
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -61,7 +60,7 @@ export class IamHandlers extends BaseHandler {
             },
             {
                 name: 'setIamObjectContent',
-                description: `Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment (SIA7). Read it first with getObjectSource on /sap/bc/adt/aps/cloud/iam/<type>/<name>, change it and pass it back. For a Business Configuration app: add the iamServiceDetail serviceXml inside <sia6:services> and, in <commonAuthorization:auths>, S_TABU_NAM with ACTVT 02 and 03 and TABLE = the CDS entity. Locks and unlocks by itself unless lockHandle is given or a lock is recorded. Replaces the stored content. ${UNVERIFIED}`,
+                description: `Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment (SIA7). Read it first with getObjectSource on /sap/bc/adt/aps/cloud/iam/<type>/<name>, change it and pass it back. For a Business Configuration app: add the iamServiceDetail serviceXml inside <sia6:services> and, in <commonAuthorization:auths>, S_TABU_NAM with ACTVT 02 and 03 and TABLE = the CDS entity. Locks and unlocks by itself unless lockHandle is given or a lock is recorded. Replaces the stored content.`,
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -76,7 +75,7 @@ export class IamHandlers extends BaseHandler {
             },
             {
                 name: 'publishIamObject',
-                description: `Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus. ${UNVERIFIED}`,
+                description: `Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus.`,
                 inputSchema: {
                     type: 'object',
                     properties: {

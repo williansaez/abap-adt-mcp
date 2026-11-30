@@ -240,7 +240,7 @@ Enable a subset with `MCP_TOOLSETS` (comma list, or a preset: `all`, `focused`) 
 | 📖 [`iamPublishStatus`](#iampublishstatus) | Read the local publishing state of an IAM App (SIA6) or Business Catalog (SIA1): publishStatus and, for a catalog, published (p = published), its scope status and the IAM Apps assigned to it (with the SIA7 assignment IDs). The full object XML is read with g... | `type`*, `name`* |
 | ✏️ [`createIamObject`](#createiamobject) | Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by default), a Business Catalog (SIA1) or the assignment of an app to a catalog (SIA7). For SIA7 pass businessCatalogId and appId; the name defaults to the next free <CATALOG>_NNN... | `type`*, `name`, `description`, `packageName`*, `transport`, `appType`, `businessCatalogId`, `appId` |
 | ⚠️ [`setIamObjectContent`](#setiamobjectcontent) | Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment (SIA7). Read it first with getObjectSource on /sap/bc/adt/aps/cloud/iam/<type>/<name>, change it and pass it back. For a Business Configuration app: add the iamServiceDetail ser... | `type`*, `name`*, `content`*, `lockHandle`, `transport` |
-| ✏️ [`publishIamObject`](#publishiamobject) | Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus. Write format inferred from the ADT read format (blues XML), not yet co... | `type`*, `name`* |
+| ✏️ [`publishIamObject`](#publishiamobject) | Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus. | `type`*, `name`* |
 
 ### abapGit (10) · toolset `git`
 
@@ -3114,7 +3114,7 @@ Read the local publishing state of an IAM App (SIA6) or Business Catalog (SIA1):
 
 ✏️ Create Iam Object · toolset `services` · writes
 
-Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by default), a Business Catalog (SIA1) or the assignment of an app to a catalog (SIA7). For SIA7 pass businessCatalogId and appId; the name defaults to the next free <CATALOG>_NNNN. Then fill the app with setIamObjectContent (services, authorizations) and publish with publishIamObject. Write format inferred from the ADT read format (blues XML), not yet confirmed live: report the SAP answer as is if it fails.
+Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by default), a Business Catalog (SIA1) or the assignment of an app to a catalog (SIA7). For SIA7 pass businessCatalogId and appId; the name defaults to the next free <CATALOG>_NNNN. Then fill the app with setIamObjectContent (services, authorizations) and publish with publishIamObject.
 
 | Parameter | Type | Required | Description | Example |
 |---|---|---|---|---|
@@ -3131,7 +3131,7 @@ Create an IAM App (SIA6, appType MBC for a Business Configuration maintenance by
 
 ⚠️ Set Iam Object Content · toolset `services` · destructive
 
-Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment (SIA7). Read it first with getObjectSource on /sap/bc/adt/aps/cloud/iam/<type>/<name>, change it and pass it back. For a Business Configuration app: add the iamServiceDetail serviceXml inside <sia6:services> and, in <commonAuthorization:auths>, S_TABU_NAM with ACTVT 02 and 03 and TABLE = the CDS entity. Locks and unlocks by itself unless lockHandle is given or a lock is recorded. Replaces the stored content. Write format inferred from the ADT read format (blues XML), not yet confirmed live: report the SAP answer as is if it fails.
+Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment (SIA7). Read it first with getObjectSource on /sap/bc/adt/aps/cloud/iam/<type>/<name>, change it and pass it back. For a Business Configuration app: add the iamServiceDetail serviceXml inside <sia6:services> and, in <commonAuthorization:auths>, S_TABU_NAM with ACTVT 02 and 03 and TABLE = the CDS entity. Locks and unlocks by itself unless lockHandle is given or a lock is recorded. Replaces the stored content.
 
 | Parameter | Type | Required | Description | Example |
 |---|---|---|---|---|
@@ -3145,7 +3145,7 @@ Write the whole XML of an IAM App (SIA6), Business Catalog (SIA1) or assignment 
 
 ✏️ Publish Iam Object · toolset `services` · writes
 
-Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus. Write format inferred from the ADT read format (blues XML), not yet confirmed live: report the SAP answer as is if it fails.
+Publish an IAM App (SIA6) or Business Catalog (SIA1) locally, as "Publish Locally" in Eclipse, so it can be used in business roles of this system. Check the result with iamPublishStatus.
 
 | Parameter | Type | Required | Description | Example |
 |---|---|---|---|---|
