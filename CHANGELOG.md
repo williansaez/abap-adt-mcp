@@ -317,5 +317,5 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
   - `iamPublishStatus` (read): publishing state of an IAM App or catalog; for a catalog also the scope status and the assigned apps (`sia1/$bucapps`).
   - `createIamObject`: creates an IAM App (appType MBC by default), a Business Catalog or the app-to-catalog assignment (SIA7, named `<CATALOG>_NNNN` by default).
   - `setIamObjectContent`: writes the whole object XML (services, S_TABU_NAM authorizations), locking by itself when no lock is held; refuses XML of another object.
-  - `publishIamObject`: "Publish Locally" of an IAM App or catalog.
-- The read tools were checked live against a Public Cloud tenant. The three write tools follow the ADT read format of these objects (`application/vnd.sap.adt.blues.v1+xml`) and have not been confirmed live yet.
+  - `publishIamObject`: "Publish Locally" of an IAM App or catalog (`POST sia6/publish?application=` and `sia1/$publish?businessCatalogID=`, the parameter names SAP asks for, not the `name` of the discovery template).
+- Checked live on a Public Cloud tenant: the reads, `createIamObject` (SIA6, SIA1, SIA7) and `setIamObjectContent`. The `publishStatus` of an IAM App already reads `p` right after creation, so `iamPublishStatus` reports `published` only for catalogs.

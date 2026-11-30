@@ -31,7 +31,7 @@ export class IamHandlers extends BaseHandler {
             },
             {
                 name: 'iamPublishStatus',
-                description: 'Read the local publishing state of an IAM App (SIA6) or Business Catalog (SIA1): publishStatus (p = published) and, for a catalog, its scope status and the IAM Apps assigned to it (with the SIA7 assignment IDs). The full object XML is read with getObjectSource on /sap/bc/adt/aps/cloud/iam/<sia6|sia1>/<name>.',
+                description: 'Read the local publishing state of an IAM App (SIA6) or Business Catalog (SIA1): publishStatus and, for a catalog, published (p = published), its scope status and the IAM Apps assigned to it (with the SIA7 assignment IDs). The full object XML is read with getObjectSource on /sap/bc/adt/aps/cloud/iam/<sia6|sia1>/<name>.',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -139,7 +139,8 @@ export class IamHandlers extends BaseHandler {
         const url = iamObjectUrl(type, name);
         const res = await this.http.request(url, { headers: { Accept: `${BLUES_XML}, application/xml;q=0.9` } });
         const publishStatus = xmlLeaf(String(res.body), 'publishStatus') ?? '';
-        const out: any = { type, name, url, publishStatus, published: publishStatus === 'p' };
+        // A freshly created SIA6 already reads "p", so the field only tells the state of a catalog.
+        const out: any = type === 'SIA1' ? { type, name, url, publishStatus, published: publishStatus === 'p' } : { type, name, url, publishStatus };
         if (type === 'SIA1') {
             out.scopeStatus = xmlLeaf(String(res.body), 'scopeStatusText');
             const apps = await this.http.request(`${iamCollectionUrl('SIA1')}/$bucapps`, { qs: { name }, headers: { Accept: 'application/vnd.sap.adt.iam.bucapps+xml, application/xml;q=0.9' } });
@@ -200,7 +201,9 @@ export class IamHandlers extends BaseHandler {
         if (type === 'SIA7') throw new Error('type must be SIA6 or SIA1 (publish the catalog to publish its assignments)');
         const name = iamName(args.name);
         const path = type === 'SIA1' ? `${iamCollectionUrl('SIA1')}/$publish` : `${iamCollectionUrl('SIA6')}/publish`;
-        const res = await this.http.request(path, { method: 'POST', qs: { name }, headers: { Accept: PUBLISH_ACCEPT } });
+        // Parameter names from SAP's own ExceptionParameterNotFound answers on a live tenant (not the discovery template's "name").
+        const qs = type === 'SIA1' ? { businessCatalogID: name } : { application: name };
+        const res = await this.http.request(path, { method: 'POST', qs, headers: { Accept: PUBLISH_ACCEPT } });
         const body = String(res.body || '');
         return { requested: true, type, name, publishStatus: xmlLeaf(body, 'publishStatus'), response: body.slice(0, 2000), next: 'iamPublishStatus' };
     }
