@@ -103,7 +103,7 @@ Enable a subset with `MCP_TOOLSETS` (comma list, or a preset: `all`, `focused`) 
 | 📖 [`transportUnifiedDiff`](#transportunifieddiff) | Generate a unified diff of the source-code objects recorded on a transport request: for each object it compares the version predating the transport against the current source. Covers whole objects (R3TR CLAS/PROG/INTF/FUGR/DDLS/BDEF/DCLS/DDLX/SRVD) and sub-... | `transportNumber`*, `maxObjects` |
 | 📖 [`transportInfo`](#transportinfo) | Get transport information for an object source | `objSourceUrl`*, `devClass`, `operation` |
 | ✏️ [`resolveTransport`](#resolvetransport) | Decide which transport request to use for changing an object, in one call: (1) the transport that already records/locks the object, else (2) the newest modifiable transport of the current user for that package, else (3) none for local ($TMP / non-recording)... | `objSourceUrl`*, `devClass`, `preferTransport`, `createIfMissing`, `requestText` |
-| ✏️ [`createTransport`](#createtransport) | Create a new transport request. Required before creating or changing objects in transportable (non-$TMP) packages; pass the returned transport number to createObject / setObjectSource. Use transportInfo to find existing transports for an object first. | `objSourceUrl`*, `REQUEST_TEXT`*, `DEVCLASS`*, `transportLayer` |
+| ✏️ [`createTransport`](#createtransport) | Create a new transport request. Required before creating or changing objects in transportable (non-$TMP) packages; pass the returned transport number to createObject / setObjectSource. Use transportInfo to find existing transports for an object first. | `objSourceUrl`*, `REQUEST_TEXT`*, `DEVCLASS`*, `transportLayer`, `target` |
 | 📖 [`hasTransportConfig`](#hastransportconfig) | Check if transport configuration exists | none |
 | 📖 [`transportConfigurations`](#transportconfigurations) | Retrieves transport configurations. | none |
 | 📖 [`getTransportConfiguration`](#gettransportconfiguration) | Retrieves a specific transport configuration. | `url`* |
@@ -1372,6 +1372,7 @@ Create a new transport request. Required before creating or changing objects in 
 | `REQUEST_TEXT` | string | yes | Description of the transport request (alias accepted: description) |  |
 | `DEVCLASS` | string | yes | The ABAP package, e.g. ZPACKAGE (alias accepted: packageName) |  |
 | `transportLayer` | string | no | Transport layer |  |
+| `target` | string | no | Transport target, e.g. /ABC_ATO/ on S/4HANA Cloud. Usually left out: it is read from the package, and on S/4HANA Cloud it defaults to /<SID>_ATO/ when the package has no requests yet |  |
 
 **When to use.** Create a workbench request explicitly when resolveTransport reports needsTransport=true with no candidates and you want control over the description or the transport layer. For the usual flow prefer resolveTransport with createIfMissing=true.
 

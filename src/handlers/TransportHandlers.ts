@@ -8,6 +8,11 @@ import { findInUserTree, isEmptyTransportsOfUser, parseUserTreeWithoutTargets } 
 import { createRequestViaTransportRequests } from '../lib/transportRequest.js';
 
 export class TransportHandlers extends BaseHandler {
+    /** cloud: an SAP cloud tenant, where a request without a known target goes to /<SID>_ATO/. */
+    constructor(adtclient: ADTClient, private readonly cloud = false) {
+        super(adtclient);
+    }
+
     getTools(): ToolDefinition[] {
         return [
             {
@@ -103,6 +108,11 @@ export class TransportHandlers extends BaseHandler {
                         transportLayer: {
                             type: 'string',
                             description: 'Transport layer',
+                            optional: true
+                        },
+                        target: {
+                            type: 'string',
+                            description: 'Transport target, e.g. /ABC_ATO/ on S/4HANA Cloud. Usually left out: it is read from the package, and on S/4HANA Cloud it defaults to /<SID>_ATO/ when the package has no requests yet',
                             optional: true
                         }
                     },
@@ -618,7 +628,9 @@ export class TransportHandlers extends BaseHandler {
                 args.objSourceUrl,
                 args.REQUEST_TEXT,
                 args.DEVCLASS,
-                args.transportLayer
+                args.transportLayer,
+                undefined,
+                args.target
             );
             this.trackRequest(startTime, true);
             return {
@@ -640,13 +652,13 @@ export class TransportHandlers extends BaseHandler {
     }
 
     /**
-     * Creates a workbench request. A transport target group such as /XS4_ATO/ (S/4HANA Cloud) goes
+     * Creates a workbench request. A transport target group such as /ABC_ATO/ (S/4HANA Cloud) goes
      * straight to the Eclipse ADT path (/cts/transportrequests, explicit target): the classic
      * /cts/transports path creates the request there and then fails (CTSPRJ070, TK164), leaving an
      * empty request behind (issue #107). Any other system keeps the classic path, with the new one
      * as a retry when the classic call fails and a target is known.
      */
-    private async createRequest(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any): Promise<string> {
+    private async createRequest(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any, explicitTarget?: string): Promise<string> {
         const targetOf = async (): Promise<string> => {
             try {
                 const ti: any = info ?? await this.adtclient.transportInfo(objSourceUrl, devClass);
@@ -662,8 +674,15 @@ export class TransportHandlers extends BaseHandler {
             return createRequestViaTransportRequests(this.adtclient.httpClient as any, { text, target, owner });
         };
 
-        const target = await targetOf();
-        if (/^\/.+\/$/.test(target)) return viaRequests(target);
+        const explicit = String(explicitTarget || '').trim();
+        let target = explicit || await targetOf();
+        // A cloud package without requests reports no target; the classic path then fails with
+        // CTSPRJ070. Cloud tenants route development to the /<SID>_ATO/ target group.
+        if (!target && this.cloud) {
+            const sid = (await this.systemInfo()).sid;
+            if (sid) target = `/${sid}_ATO/`;
+        }
+        if (explicit || /^\/.+\/$/.test(target)) return viaRequests(target);
         try {
             return await this.adtclient.createTransport(objSourceUrl, text, devClass as string, transportLayer);
         } catch (first: any) {
@@ -687,11 +706,17 @@ export class TransportHandlers extends BaseHandler {
     private async logonUser(): Promise<string | undefined> {
         const u = String((this.adtclient as any).username || '').toUpperCase();
         if (u && !['SSO', 'SSO2', 'OAUTH', 'BROWSER'].includes(u)) return u;
+        return (await this.systemInfo()).user;
+    }
+
+    /** Logon user and system ID from core/http/systeminformation (the call Eclipse ADT makes); empty when it fails. */
+    private async systemInfo(): Promise<{ user?: string; sid?: string }> {
         try {
             const res = await this.adtclient.httpClient.request('/sap/bc/adt/core/http/systeminformation', { headers: { Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json, application/json' } });
-            const m = /"userName"\s*:\s*"([^"]+)"/.exec(String(res?.body || ''));
-            return m ? m[1].toUpperCase() : undefined;
-        } catch { return undefined; }
+            const info = JSON.parse(String(res?.body || '{}'));
+            const up = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : undefined);
+            return { user: up(info.userName), sid: up(info.systemID) };
+        } catch { return {}; }
     }
 
     async handleHasTransportConfig(args: any): Promise<any> {

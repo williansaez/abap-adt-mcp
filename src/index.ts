@@ -28,7 +28,7 @@ import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
 import { TOOL_ROUTES, HandlerKey, toolAnnotations, resolveToolsets, ToolsetSelection, TOOLSETS } from './toolManifest.js';
-import { buildSystemProfile, SystemProfile } from './lib/systemProfile.js';
+import { buildSystemProfile, SystemProfile, isCloudUrl } from './lib/systemProfile.js';
 import { dataAccess, evaluatePolicy, objectUrlOf, summarizePolicy } from './lib/policy.js';
 import { clearLedger, releaseAll } from './lib/lockLedger.js';
 import { sourceCache } from './lib/sourceCache.js';
@@ -329,7 +329,7 @@ export class AbapAdtServer extends Server {
   private buildHandlers(adtClient: ADTClient, system?: SystemConfig): HandlerSet {
     return {
       auth: new AuthHandlers(adtClient),
-      transport: new TransportHandlers(adtClient),
+      transport: new TransportHandlers(adtClient, !!system && isCloudUrl(system.url)),
       object: new ObjectHandlers(adtClient),
       class: new ClassHandlers(adtClient),
       codeAnalysis: new CodeAnalysisHandlers(adtClient),
