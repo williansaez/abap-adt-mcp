@@ -289,5 +289,16 @@ Both fixes contributed by [Harusakii](https://github.com/Harusakii) in [#94](htt
 - **Tool calls no longer hang after the machine was locked or asleep.** The HTTP clients of every destination had no timeout and kept idle keep-alive sockets forever. A socket that died while the laptop slept (Wi-Fi or VPN dropped, a NAT forgot the connection) was reused by the next call, which then waited for an answer that never came; since the calls of a destination run one after another, every later call waited behind it. Now idle sockets close after 30 seconds, a request that receives nothing for `SAP_REQUEST_TIMEOUT_SECONDS` (default 600, `0` restores the old wait) fails as `kind: "network"`, and when the server notices it was suspended it closes every connection, so a call that was in flight fails at once and the next one reconnects. The OAuth token request gives up after 60 seconds. New `src/lib/connectionHealth.ts`, with tests.
 - Dependencies: dotenv 18.0.9, puppeteer-core 25.14.0, ws 8.22.0 ([#95](https://github.com/williansaez/abap-adt-mcp/pull/95)); `@hono/node-server` 2.1.6, `qs` 6.17.1 and `minimatch` 11.0.4 through the `overrides` floors, clearing the open Dependabot alerts ([#98](https://github.com/williansaez/abap-adt-mcp/pull/98)).
 
-## [Unreleased]
+## [2.8.3] - 2026-11-30 - Transport requests on S/4HANA Cloud
+
+### Fixed
 - `createTransport`, and `resolveTransport` with `createIfMissing`, work on S/4HANA Cloud (#107). When the package's transport target is a target group such as `/XS4_ATO/`, the request is created through `POST /sap/bc/adt/cts/transportrequests` with an explicit target, the call Eclipse ADT makes. The classic `/sap/bc/adt/cts/transports` path created the request and then failed (CTSPRJ070 "No project found", TK164 "request must be locked"), leaving an empty request behind. The task owner is the session's logon user, read from `core/http/systeminformation` on SSO and OAuth sessions. On-premise systems keep the classic path, with the new one as a retry when it fails. Verified live on a Public Cloud tenant.
+
+### Dependencies
+- `abap-adt-api` 8.5.0 → 9.2.0 (#106). The library rewrote its session handling: cookies now live in a private jar that `login()` empties, so the recovery from a timed-out stateful session (`ICMENOSESSION`) no longer reaches into the client to delete the dead `sap-contextid`. Login, reads, `transportInfo` and a stateful lock/unlock verified live over browser SSO on a Public Cloud tenant. Version 10 (Effect migration) is not taken.
+- `axios` 1.20.0 → 1.21.1, which raises `follow-redirects` to 1.16.2 (GHSA-mrwp-f3q8-3g9p); `dotenv` 18.0.10, `puppeteer-core` 25.17.0, `koffi` 3.3.8 (#106).
+- `@modelcontextprotocol/sdk` 1.32.2, `puppeteer-core` 25.16.0, `koffi` 3.3.5 (#100).
+
+### Security
+- `hono` 4.13.13 → 4.13.18 (GHSA-46wx-v44x-9hh2, GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq, GHSA-4h7h-rv7c-7m2v, GHSA-3gg2-335m-rxc6) and `fast-xml-parser` 5.11.1 → 5.12.1 (GHSA-474x-hrwr-fgx4), through the MCP SDK and abap-adt-api (#104).
+- Dev only: `glob` raised to ^14.0.2 by an override (GHSA-3g3m-2fjr-6pw4), in jest's coverage chain (#101).
