@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 175,
+  "count": 176,
   "toolsets": {
     "core": [
       "login",
@@ -36,6 +36,7 @@
       "reentranceTicket",
       "classIncludes",
       "classComponents",
+      "deletionCheck",
       "deleteObject",
       "activateObjects",
       "activateByName",
@@ -935,6 +936,18 @@
         "lockHandle",
         "transport",
         "activate"
+      ]
+    },
+    {
+      "name": "deletionCheck",
+      "toolset": "objects",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "objectUrls"
+      ],
+      "params": [
+        "objectUrls"
       ]
     },
     {
