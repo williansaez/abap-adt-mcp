@@ -40,3 +40,34 @@ export async function createRequestViaTransportRequests(
   if (!number) throw new Error('transportrequests answered without a request number');
   return number;
 }
+
+/** One entry of a request's or task's object list, as transportDetails lists it. */
+export interface TransportObjectEntry { pgmid: string; type: string; name: string; position: string }
+
+/**
+ * Body of the organizer's "Delete" on an object list line (useraction removeobject), as Eclipse ADT
+ * sends it. SAP identifies the entry by tm:position: without it the call answers 200 and removes
+ * nothing, so the caller re-reads the list to confirm.
+ */
+export function buildRemoveObjectXml(number: string, o: TransportObjectEntry): string {
+  return '<?xml version="1.0" encoding="ASCII"?>'
+    + `<tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="${xmlAttr(number)}" tm:useraction="removeobject">`
+    + `<tm:request><tm:abap_object tm:pgmid="${xmlAttr(o.pgmid)}" tm:type="${xmlAttr(o.type)}" tm:name="${xmlAttr(o.name)}" tm:position="${xmlAttr(o.position)}"/></tm:request>`
+    + '</tm:root>';
+}
+
+type Http = { request: (url: string, opts: any) => Promise<{ body: string; headers?: any }> };
+const ORGANIZER = 'application/vnd.sap.adt.transportorganizer.v1+xml';
+
+export async function removeTransportObject(h: Http, number: string, o: TransportObjectEntry): Promise<void> {
+  await h.request(`/sap/bc/adt/cts/transportrequests/${encodeURIComponent(number)}`, {
+    method: 'PUT', body: buildRemoveObjectXml(number, o), headers: { 'Content-Type': 'text/plain', Accept: ORGANIZER }
+  });
+}
+
+/** Sort and compress a task's object list (duplicate entries become one); no body, answers 200. */
+export async function sortAndCompressTransport(h: Http, number: string): Promise<void> {
+  await h.request(`/sap/bc/adt/cts/transportrequests/${encodeURIComponent(number)}/sortandcompress`, {
+    method: 'POST', headers: { Accept: ORGANIZER }
+  });
+}

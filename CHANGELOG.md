@@ -308,3 +308,9 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased]
+
+### Added
+- `transportRemoveObjects`: removes object entries from a modifiable request or its tasks (the organizer's Delete on an object list line), by type and name or all at once, whatever package the objects belong to. It addresses each entry at the task that holds it, by its position, and re-reads the list to report what was removed and what is still there, since SAP answers 200 even when it removes nothing. Use it to empty a request before `transportDelete` (TR861 "contains locked objects").
+- `transportSortAndCompress`: sorts and compresses a task's object list, which SAP requires before removing an entry listed more than once.
