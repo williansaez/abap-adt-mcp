@@ -308,3 +308,14 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased]
+
+### Added
+- IAM Apps (SIA6) and Business Catalogs (SIA1) on S/4HANA Cloud, so a generated Business Configuration maintenance can reach the "Custom Business Configurations" app without Eclipse. New tools in the `services` toolset:
+  - `iamServiceDetail` (read): the internal service name (srvcName) and the ready `<sia6:service>` element for an OData V4 binding, from `sia6/service/detail`, the call Eclipse makes.
+  - `iamPublishStatus` (read): publishing state of an IAM App or catalog; for a catalog also the scope status and the assigned apps (`sia1/$bucapps`).
+  - `createIamObject`: creates an IAM App (appType MBC by default), a Business Catalog or the app-to-catalog assignment (SIA7, named `<CATALOG>_NNNN` by default).
+  - `setIamObjectContent`: writes the whole object XML (services, S_TABU_NAM authorizations), locking by itself when no lock is held; refuses XML of another object.
+  - `publishIamObject`: "Publish Locally" of an IAM App or catalog.
+- The read tools were checked live against a Public Cloud tenant. The three write tools follow the ADT read format of these objects (`application/vnd.sap.adt.blues.v1+xml`) and have not been confirmed live yet.

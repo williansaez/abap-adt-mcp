@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 173,
+  "count": 178,
   "toolsets": {
     "core": [
       "login",
@@ -167,7 +167,12 @@
       "publishServiceBinding",
       "unPublishServiceBinding",
       "fetchServiceDetails",
-      "bindingDetails"
+      "bindingDetails",
+      "iamServiceDetail",
+      "iamPublishStatus",
+      "createIamObject",
+      "setIamObjectContent",
+      "publishIamObject"
     ],
     "git": [
       "gitRepos",
@@ -2618,6 +2623,87 @@
         "transport",
         "responsible",
         "keep"
+      ]
+    },
+    {
+      "name": "iamServiceDetail",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "appName",
+        "serviceName"
+      ],
+      "params": [
+        "appName",
+        "serviceName",
+        "serviceType"
+      ]
+    },
+    {
+      "name": "iamPublishStatus",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "params": [
+        "type",
+        "name"
+      ]
+    },
+    {
+      "name": "createIamObject",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "packageName"
+      ],
+      "params": [
+        "type",
+        "name",
+        "description",
+        "packageName",
+        "transport",
+        "appType",
+        "businessCatalogId",
+        "appId"
+      ]
+    },
+    {
+      "name": "setIamObjectContent",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "type",
+        "name",
+        "content"
+      ],
+      "params": [
+        "type",
+        "name",
+        "content",
+        "lockHandle",
+        "transport"
+      ]
+    },
+    {
+      "name": "publishIamObject",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "params": [
+        "type",
+        "name"
       ]
     },
     {
