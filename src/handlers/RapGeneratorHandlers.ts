@@ -1,7 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
-import { parseRapGenValidation, parseRapGenObjectRefs } from 'abap-adt-api/build/api/rapgenerator';
+import { parseRapGenValidation } from 'abap-adt-api/build/api/rapgenerator';
 
 const GEN_ID = {
   type: 'string',
@@ -87,7 +87,10 @@ const isError = (v: any) => /^(error|e|abort|a)$/i.test(String(v?.severity || ''
 
 /** Preview answer: the object references, plus the raw body when it has none (unknown format). */
 export function parsePreview(body: string): any {
-  const objects = parseRapGenObjectRefs(String(body || ''));
+  // the massoperation tree of newer releases nests children in some object references, so match open tags too
+  const objects = (String(body || '').match(/<(?:\w+:)?objectReference\b[^>]*>/g) || []).map(tag => ({
+    uri: unescape(attr(tag, 'uri') || ''), type: attr(tag, 'type') || '', name: unescape(attr(tag, 'name') || ''), description: unescape(attr(tag, 'description') || '')
+  }));
   return objects.length ? { objects } : { objects, raw: String(body || '').slice(0, 20000) };
 }
 

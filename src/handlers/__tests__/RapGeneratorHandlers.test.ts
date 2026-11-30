@@ -55,6 +55,8 @@ describe('generator feed parsing', () => {
     expect(parsePreview('<a:objectReferences><a:objectReference a:uri="/u" a:type="DDLS/DF" a:name="ZI_X" a:description="CREATE"/></a:objectReferences>').objects)
       .toEqual([{ uri: '/u', type: 'DDLS/DF', name: 'ZI_X', description: 'CREATE' }]);
     expect(parsePreview('<group/>')).toEqual({ objects: [], raw: '<group/>' });
+    const nested = '<m:group><a:objectReference a:uri="/c" a:type="DDLS/DF" a:name="ZC_X"><m:property name="Operation">CREATE</m:property></a:objectReference><a:objectReference a:uri="/i" a:type="DDLS/DF" a:name="ZI_X"/></m:group>';
+    expect(parsePreview(nested).objects.map((o: any) => o.name)).toEqual(['ZC_X', 'ZI_X']);
   });
 });
 
