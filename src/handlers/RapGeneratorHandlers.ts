@@ -69,8 +69,21 @@ export function parseValidation(body: string): any {
   if (text.startsWith('{') || text.startsWith('[')) {
     try { return JSON.parse(text); } catch { /* fall through */ }
   }
-  return parseRapGenValidation(text);
+  // validationMessages XML of newer releases: one element per message, severity and text as attributes
+  const messages = (text.match(/<[\w:]+\b[^>]*\bseverity\s*=\s*"[^"]*"[^>]*>/gi) || []).map(tag => ({
+    severity: (attr(tag, 'severity') || '').toLowerCase(),
+    shortText: unescape(attr(tag, 'shortText') || attr(tag, 'shorttext') || attr(tag, 'text') || ''),
+    longText: unescape(attr(tag, 'longText') || attr(tag, 'longtext') || '') || undefined
+  }));
+  if (messages.length) {
+    const severity = messages.some(m => /^(error|e|abort|a)$/.test(m.severity)) ? 'error' : messages.some(m => /^(warning|w)$/.test(m.severity)) ? 'warning' : 'ok';
+    return { severity, messages };
+  }
+  const legacy = parseRapGenValidation(text);
+  return legacy.shortText || !text ? legacy : { ...legacy, raw: text.slice(0, 4000) };
 }
+
+const isError = (v: any) => /^(error|e|abort|a)$/i.test(String(v?.severity || '')) || (Array.isArray(v?.validationMessages) && v.validationMessages.some((m: any) => /^(error|e)$/i.test(String(m.severity || ''))));
 
 /** Preview answer: the object references, plus the raw body when it has none (unknown format). */
 export function parsePreview(body: string): any {
@@ -212,11 +225,11 @@ export class RapGeneratorHandlers extends BaseHandler {
         return this.run(() => this.adtclient.rapGenIsAvailable(args.genId), 'check generator availability');
       case 'rapGenGetSchema':
         return this.run(() => this.viaFeed(args, 'schema',
-          (e) => this.get(e, 'schema', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson),
+          (e) => this.explained(e, args, () => this.get(e, 'schema', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson)),
           () => this.adtclient.rapGenGetSchema(args.genId, args.refObjectUri, args.packageName)), 'get generator schema');
       case 'rapGenGetContent':
         return this.run(() => this.viaFeed(args, 'content',
-          (e) => this.get(e, 'content', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson),
+          (e) => this.explained(e, args, () => this.get(e, 'content', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson)),
           () => this.adtclient.rapGenGetContent(args.genId, args.refObjectUri, args.packageName)), 'get generator content proposal');
       case 'rapGenValidateInitial':
         return this.run(() => this.viaFeed(args, 'validation',
@@ -268,6 +281,22 @@ export class RapGeneratorHandlers extends BaseHandler {
     if (entry) return withFeed(entry);
     if (LEGACY_IDS.has(args.genId) && !entries?.length) return legacy();
     throw new McpError(ErrorCode.InvalidParams, `Generator ${args.genId} is not offered for ${args.refObjectUri}. Available: ${entries?.map(e => e.id).join(', ') || 'none'} (see rapGenList)`);
+  }
+
+  /**
+   * SAP answers a bare 404 for the proposal and schema when the reference object fails the generator's
+   * initial checks (seen: a character key field without a domain). Ask the validation endpoint, as
+   * Eclipse does on its first Next, and report its messages instead.
+   */
+  private async explained<T>(e: GeneratorEntry, args: any, fn: () => Promise<T>): Promise<T> {
+    try { return await fn(); } catch (error: any) {
+      let validation: any;
+      try {
+        validation = parseValidation(await this.get(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName, checks: 'package,referencedobject,authorization' }));
+      } catch { throw error; }
+      if (!isError(validation)) throw error;
+      throw new McpError(ErrorCode.InvalidParams, `Generator ${e.id} rejects ${args.refObjectUri} in package ${args.packageName}: ${JSON.stringify(validation)}. Fix the reference object (or package), then call again.`);
+    }
   }
 
   private async get(e: GeneratorEntry, key: string, qs: Record<string, any>): Promise<string> {

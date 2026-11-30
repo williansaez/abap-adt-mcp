@@ -51,6 +51,7 @@ describe('generator feed parsing', () => {
   it('reads both validation formats and keeps unknown preview bodies', () => {
     expect(parseValidation('{"validationMessages":[{"severity":"error","shorttext":"x"}]}').validationMessages[0].severity).toBe('error');
     expect(parseValidation('<DATA><SEVERITY>OK</SEVERITY><SHORT_TEXT>fine</SHORT_TEXT></DATA>')).toMatchObject({ severity: 'ok', shortText: 'fine' });
+    expect(parseValidation('<a:m severity="Error" shortText="bad &amp;lt; key"/>')).toEqual({ severity: 'error', messages: [{ severity: 'error', shortText: 'bad &lt; key', longText: undefined }] });
     expect(parsePreview('<a:objectReferences><a:objectReference a:uri="/u" a:type="DDLS/DF" a:name="ZI_X" a:description="CREATE"/></a:objectReferences>').objects)
       .toEqual([{ uri: '/u', type: 'DDLS/DF', name: 'ZI_X', description: 'CREATE' }]);
     expect(parsePreview('<group/>')).toEqual({ objects: [], raw: '<group/>' });
@@ -113,6 +114,29 @@ describe('RapGeneratorHandlers over the feed', () => {
     const { handler, request } = make(FEED, CONTENT);
     await handler.handle('rapGenGetContent', { genId: 'uiservice', refObjectUri: TABLE, packageName: 'ZPKG' });
     expect(request.mock.calls[1][0]).toBe(`${ROOT}/ui-service/content`);
+  });
+
+  it('explains a failing proposal with the validation messages', async () => {
+    const VAL = '<val:validationMessages xmlns:val="x"><val:validationMessage severity="error" shortText="Table ZPARAMS, Field NAME: use domain for character-like key fields"/></val:validationMessages>';
+    const request = jest.fn(async (path: string, _o?: any) => {
+      if (path === '/sap/bc/adt/repository/generators') return { status: 200, body: FEED, headers: {} };
+      if (path.endsWith('/validation')) return { status: 200, body: VAL, headers: {} };
+      throw Object.assign(new Error('Not Found'), { status: 404 });
+    });
+    const handler = new RapGeneratorHandlers({ httpClient: { request } } as any);
+    await expect(handler.handle('rapGenGetContent', { genId: 'smbc', refObjectUri: TABLE, packageName: 'ZPKG' }))
+      .rejects.toThrow(/rejects .*use domain for character-like key fields/);
+    expect(request.mock.calls[2][1].qs).toEqual({ referencedObject: TABLE, package: 'ZPKG', checks: 'package,referencedobject,authorization' });
+  });
+
+  it('keeps the original error when validation passes', async () => {
+    const request = jest.fn(async (path: string, _o?: any) => {
+      if (path === '/sap/bc/adt/repository/generators') return { status: 200, body: FEED, headers: {} };
+      if (path.endsWith('/validation')) return { status: 200, body: '<m severity="info" shortText="ok"/>', headers: {} };
+      throw Object.assign(new Error('Not Found'), { status: 404 });
+    });
+    const handler = new RapGeneratorHandlers({ httpClient: { request } } as any);
+    await expect(handler.handle('rapGenGetSchema', { genId: 'smbc', refObjectUri: TABLE, packageName: 'ZPKG' })).rejects.toThrow(/Not Found/);
   });
 
   it('names the offered ids when the generator is not in the feed', async () => {
