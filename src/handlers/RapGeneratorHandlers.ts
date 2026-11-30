@@ -23,7 +23,8 @@ export interface GeneratorLink { href: string; type?: string }
 export interface GeneratorEntry { id: string; title?: string; links: Record<string, GeneratorLink> }
 
 const attr = (tag: string, name: string) => tag.match(new RegExp(`(?:^|\\s)(?:\\w+:)?${name}\\s*=\\s*"([^"]*)"`))?.[1];
-const unescape = (v: string) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+// &amp; last, so "&amp;lt;" stays "&lt;" (no double unescaping)
+const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** Endpoint key of a feed link rel: ".../repository/generator/content" -> content, ".../repository/generator" -> generator. */
 export function linkKey(rel: string): string | undefined {

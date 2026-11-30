@@ -45,6 +45,7 @@ describe('generator feed parsing', () => {
     expect(smbc.links.generator.href).toBe(`${ROOT}/smbc?referencedObject=x&corrNr=`);
     expect(smbc.links.content.type).toBe(CT);
     expect(ui.id).toBe('ui-service');
+    expect(parseGeneratorFeed('<entry><id>x</id><title>a &amp;lt; b</title></entry>')[0].title).toBe('a &lt; b');
   });
 
   it('reads both validation formats and keeps unknown preview bodies', () => {
