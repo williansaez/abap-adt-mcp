@@ -308,3 +308,9 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased]
+- ADT generators are now read from the generator feed (`/sap/bc/adt/repository/generators`), as Eclipse's "Generate ABAP Repository Objects" does. Each generator's content, schema, validation, preview and run endpoints, with their media types, come from the feed, so the `rapGen*` tools work where the endpoint root differs from the fixed `/sap/bc/adt/businessservices/generators` (S/4HANA Cloud, newer on-premise releases). A link that is not at its expected path is refused, so a mislabeled link cannot turn a preview into a run. Systems without the feed keep the previous calls for `uiservice` and `webapiservice`.
+- New read-only tool `rapGenList` lists the generators offered for a reference object. `genId` now takes any id from it, among them `smbc`, the Business Configuration Maintenance Object generator (singleton and entity CDS, behavior definition with the transport handler, behavior pool, service definition and binding, SMBC object).
+- `systemProfile` no longer marks the RAP generation toolset unavailable on systems that expose only the generator feed (S/4HANA Cloud).
+- `rapGenValidateContent` sends the target package (from `packageName` or the content's `metadata.package`) and the standard checks; `rapGenGenerate` always sends `corrNr`.

@@ -1,0 +1,125 @@
+import { RapGeneratorHandlers, parseGeneratorFeed, linkKey, parseValidation, parsePreview } from '../RapGeneratorHandlers';
+
+const ROOT = '/sap/bc/adt/rap/generators/ui';
+const CT = 'application/vnd.sap.adt.serverdriven.content.v1+json; framework=generators.v1';
+const entry = (id: string, links: string) => `<atom:entry><atom:id>${id}</atom:id><atom:title>${id} title</atom:title>${links}</atom:entry>`;
+const link = (rel: string, href: string, type?: string) =>
+  `<atom:link href="${href}" rel="http://www.sap.com/adt/relations/repository/generator${rel}"${type ? ` type="${type}"` : ''}/>`;
+const smbcLinks = [
+  link('', `${ROOT}/smbc?referencedObject=x&amp;corrNr=`, 'application/vnd.sap.adt.repository.generator.v1+json'),
+  link('/content', `${ROOT}/smbc/content`, CT),
+  link('/schema', `${ROOT}/smbc/schema`, 'application/vnd.sap.adt.serverdriven.schema.v1+json'),
+  link('/validation', `${ROOT}/smbc/validation`),
+  link('/preview', `${ROOT}/smbc/preview`, 'application/vnd.sap.adt.massoperation.v1+xml'),
+].join('');
+const FEED = `<?xml version="1.0"?><atom:feed xmlns:atom="http://www.w3.org/2005/Atom">${
+  entry('smbc', smbcLinks)}${entry('ui-service', link('/content', `${ROOT}/ui-service/content`, CT))}</atom:feed>`;
+const TABLE = '/sap/bc/adt/ddic/tables/zparams';
+const CONTENT = '{"metadata":{"package":"ZPKG"},"general":{"referencedObjectName":"ZPARAMS"}}';
+const parse = (r: any) => JSON.parse(r.content[0].text).result;
+
+function make(feed: string | Error = FEED, answer = '{}') {
+  const request = jest.fn(async (path: string, _opts?: any) => {
+    if (path === '/sap/bc/adt/repository/generators') {
+      if (feed instanceof Error) throw feed;
+      return { status: 200, body: feed, headers: {} };
+    }
+    return { status: 200, body: answer, headers: {} };
+  });
+  const client: any = { httpClient: { request }, rapGenGetContent: jest.fn(async () => ({ legacy: true })) };
+  return { request, client, handler: new RapGeneratorHandlers(client) };
+}
+
+describe('generator feed parsing', () => {
+  it('maps link rels to endpoint keys', () => {
+    expect(linkKey('http://www.sap.com/adt/relations/repository/generator')).toBe('generator');
+    expect(linkKey('http://www.sap.com/adt/relations/repository/generator/preview')).toBe('preview');
+    expect(linkKey('http://www.sap.com/adt/relations/other')).toBeUndefined();
+  });
+
+  it('reads ids, titles and typed links', () => {
+    const [smbc, ui] = parseGeneratorFeed(FEED);
+    expect(smbc.id).toBe('smbc');
+    expect(smbc.title).toBe('smbc title');
+    expect(Object.keys(smbc.links).sort()).toEqual(['content', 'generator', 'preview', 'schema', 'validation']);
+    expect(smbc.links.generator.href).toBe(`${ROOT}/smbc?referencedObject=x&corrNr=`);
+    expect(smbc.links.content.type).toBe(CT);
+    expect(ui.id).toBe('ui-service');
+  });
+
+  it('reads both validation formats and keeps unknown preview bodies', () => {
+    expect(parseValidation('{"validationMessages":[{"severity":"error","shorttext":"x"}]}').validationMessages[0].severity).toBe('error');
+    expect(parseValidation('<DATA><SEVERITY>OK</SEVERITY><SHORT_TEXT>fine</SHORT_TEXT></DATA>')).toMatchObject({ severity: 'ok', shortText: 'fine' });
+    expect(parsePreview('<a:objectReferences><a:objectReference a:uri="/u" a:type="DDLS/DF" a:name="ZI_X" a:description="CREATE"/></a:objectReferences>').objects)
+      .toEqual([{ uri: '/u', type: 'DDLS/DF', name: 'ZI_X', description: 'CREATE' }]);
+    expect(parsePreview('<group/>')).toEqual({ objects: [], raw: '<group/>' });
+  });
+});
+
+describe('RapGeneratorHandlers over the feed', () => {
+  it('lists generators for a table', async () => {
+    const { handler, request } = make();
+    const res = parse(await handler.handle('rapGenList', { refObjectUri: TABLE, all: true }));
+    expect(res.map((g: any) => g.id)).toEqual(['smbc', 'ui-service']);
+    expect(res[0].endpoints).toContain('preview');
+    expect(request.mock.calls[0][1].qs).toEqual({ referencedObject: TABLE, fetchAllGenerators: 'true' });
+  });
+
+  it('reads the content proposal from the feed link with its media type', async () => {
+    const { handler, request } = make(FEED, CONTENT);
+    const res = parse(await handler.handle('rapGenGetContent', { genId: 'smbc', refObjectUri: TABLE, packageName: 'ZPKG' }));
+    expect(res.metadata.package).toBe('ZPKG');
+    const [path, opts] = request.mock.calls[1];
+    expect(path).toBe(`${ROOT}/smbc/content`);
+    expect(opts).toMatchObject({ method: 'GET', qs: { referencedObject: TABLE, package: 'ZPKG' }, headers: { Accept: CT } });
+  });
+
+  it('previews with a POST of the content, key order kept', async () => {
+    const { handler, request } = make(FEED, '<objectReferences><objectReference uri="/u" type="BDEF/BDO" name="ZR_X" description="CREATE"/></objectReferences>');
+    const res = parse(await handler.handle('rapGenPreview', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT }));
+    expect(res.objects[0].name).toBe('ZR_X');
+    const [path, opts] = request.mock.calls[1];
+    expect(path).toBe(`${ROOT}/smbc/preview`);
+    expect(opts.method).toBe('POST');
+    expect(opts.body).toBe(CONTENT);
+    expect(opts.headers['Content-Type']).toBe(CT);
+  });
+
+  it('validates content against the package from the content metadata', async () => {
+    const { handler, request } = make(FEED, '{"validationMessages":[]}');
+    await handler.handle('rapGenValidateContent', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT });
+    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc/validation`);
+    expect(request.mock.calls[1][1].qs).toMatchObject({ referencedObject: TABLE, package: 'ZPKG' });
+  });
+
+  it('runs at the generator root, without SAP query, always sending corrNr', async () => {
+    const { handler, request } = make();
+    await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: '', content: CONTENT });
+    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc`);
+    expect(request.mock.calls[1][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
+  });
+
+  it('refuses a link that is not at its expected path', async () => {
+    const bad = FEED.replace(`${ROOT}/smbc/preview`, `${ROOT}/smbc`);
+    const { handler, request } = make(bad);
+    await expect(handler.handle('rapGenPreview', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT })).rejects.toThrow(/not at its expected path/);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the offered ids when the generator is not in the feed', async () => {
+    const { handler } = make();
+    await expect(handler.handle('rapGenGetContent', { genId: 'nope', refObjectUri: TABLE, packageName: 'Z' })).rejects.toThrow(/Available: smbc, ui-service/);
+  });
+
+  it('falls back to the fixed-root API for uiservice when the system has no feed', async () => {
+    const { handler, client } = make(new Error('404'));
+    const res = parse(await handler.handle('rapGenGetContent', { genId: 'uiservice', refObjectUri: TABLE, packageName: 'Z' }));
+    expect(res).toEqual({ legacy: true });
+    expect(client.rapGenGetContent).toHaveBeenCalledWith('uiservice', TABLE, 'Z');
+  });
+
+  it('does not fall back for generators the fixed-root API cannot serve', async () => {
+    const { handler } = make(new Error('404'));
+    await expect(handler.handle('rapGenGetContent', { genId: 'smbc', refObjectUri: TABLE, packageName: 'Z' })).rejects.toThrow();
+  });
+});

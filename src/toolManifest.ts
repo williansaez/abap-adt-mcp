@@ -56,7 +56,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'tracesSetParameters', 'tracesCreateConfiguration', 'tracesDeleteConfiguration', 'tracesDelete'],
   refactor: ['extractMethodEvaluate', 'extractMethodPreview', 'extractMethodExecute', 'changePackagePreview', 'changePackageExecute'],
   revision: ['revisions', 'objectDiff'],
-  rapGenerator: ['rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
+  rapGenerator: ['rapGenList', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
     'rapGenValidateContent', 'rapGenPreview', 'rapGenGenerate', 'rapGenPublishService'],
   navigation: ['typeHierarchy', 'objectStructureElements', 'objectEnhancements', 'packageTree', 'whereUsed', 'cdsViewInfo', 'exportPackageSources'],
   textElements: ['getTextElements', 'setTextElements'],
@@ -104,7 +104,7 @@ export const READ_ONLY_TOOLS = new Set([
   // traces reads
   'tracesList', 'tracesListRequests', 'tracesHitList', 'tracesDbAccess', 'tracesStatements',
   // misc
-  'revisions', 'listLocks', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
+  'revisions', 'listLocks', 'rapGenList', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
   'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile',
 ]);
 

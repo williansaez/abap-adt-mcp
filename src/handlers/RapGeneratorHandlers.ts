@@ -1,11 +1,11 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
+import { parseRapGenValidation, parseRapGenObjectRefs } from 'abap-adt-api/build/api/rapgenerator';
 
 const GEN_ID = {
   type: 'string',
-  enum: ['uiservice', 'webapiservice'],
-  description: 'Generator id: uiservice (OData UI service) or webapiservice (Web API service)'
+  description: 'Generator id as rapGenList returns it for the reference object. Common ids: smbc (Business Configuration Maintenance Object: singleton and entity CDS, BDEF with the transport handler, behavior pool, SRVD, SRVB, SMBC object), uiservice or ui-service (OData UI service), webapiservice or webapi-service (Web API service). The id spelling differs between releases.'
 };
 const REF_URI = {
   type: 'string',
@@ -13,8 +13,71 @@ const REF_URI = {
 };
 const CONTENT = {
   type: 'string',
-  description: 'JSON string of the generator content, following the schema returned by rapGenGetSchema: { metadata?, general: { referenceObjectName?, description }, businessObject: { dataModelEntity: { cdsName, entityName? }, behavior: { implementationType, implementationClass, draftTable } }, serviceProjection: { name }, businessService: { serviceDefinition: { name }, serviceBinding: { name, bindingType } } }'
+  description: 'JSON string of the generator content. Start from rapGenGetContent, change only the names you need and keep every key in the order the proposal has it (SAP rejects another order). Do not change the referenced table, sessionId or the ...Orgn fields.'
 };
+const FEED = '/sap/bc/adt/repository/generators';
+/** Ids the abap-adt-api fallback (fixed /businessservices/generators root) can serve when the feed is missing. */
+const LEGACY_IDS = new Set(['uiservice', 'webapiservice']);
+
+export interface GeneratorLink { href: string; type?: string }
+export interface GeneratorEntry { id: string; title?: string; links: Record<string, GeneratorLink> }
+
+const attr = (tag: string, name: string) => tag.match(new RegExp(`(?:^|\\s)(?:\\w+:)?${name}\\s*=\\s*"([^"]*)"`))?.[1];
+const unescape = (v: string) => v.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+/** Endpoint key of a feed link rel: ".../repository/generator/content" -> content, ".../repository/generator" -> generator. */
+export function linkKey(rel: string): string | undefined {
+  const m = rel.match(/\/repository\/generator(?:\/([\w-]+))?\/?$/);
+  return m ? (m[1] || 'generator') : undefined;
+}
+
+/** Parse the ADT generator feed (atom) into entries with their endpoint links keyed by linkKey. */
+export function parseGeneratorFeed(body: string): GeneratorEntry[] {
+  const out: GeneratorEntry[] = [];
+  for (const e of String(body || '').match(/<(?:\w+:)?entry[\s>][\s\S]*?<\/(?:\w+:)?entry>/g) || []) {
+    const rawId = e.match(/<(?:\w+:)?id>([\s\S]*?)<\/(?:\w+:)?id>/)?.[1]?.trim() || '';
+    const id = rawId.split('/').filter(Boolean).pop() || '';
+    const title = e.match(/<(?:\w+:)?title[^>]*>([\s\S]*?)<\/(?:\w+:)?title>/)?.[1]?.trim();
+    const links: Record<string, GeneratorLink> = {};
+    for (const tag of e.match(/<(?:\w+:)?link\b[^>]*>/g) || []) {
+      const rel = attr(tag, 'rel'); const href = attr(tag, 'href');
+      const key = rel && linkKey(rel);
+      if (key && href && !links[key]) links[key] = { href: unescape(href), type: attr(tag, 'type') };
+    }
+    if (id) out.push({ id, title: title && unescape(title), links });
+  }
+  return out;
+}
+
+/**
+ * Path of an endpoint, without SAP's query. A link counts only at its expected place
+ * (<root>/<key>, the run at the root), so a mislabeled link cannot turn a preview into a run.
+ */
+export function endpointPath(entry: GeneratorEntry, key: string): string {
+  const link = entry.links[key];
+  if (!link) throw new McpError(ErrorCode.InvalidParams, `Generator ${entry.id} has no ${key} endpoint (links: ${Object.keys(entry.links).join(', ') || 'none'})`);
+  const path = link.href.split('?')[0].replace(/\/$/, '');
+  const ok = key === 'generator' ? !/\/(content|validation|preview|schema|configuration|uiconfig)$/.test(path) : path.endsWith(`/${key}`);
+  if (!ok) throw new McpError(ErrorCode.InternalError, `Generator ${entry.id}: ${key} link ${path} is not at its expected path; refusing to use it`);
+  return path;
+}
+
+/** Answer of a validation endpoint, in either format (7.58 StatusMessage XML or the JSON validationMessages of newer releases). */
+export function parseValidation(body: string): any {
+  const text = String(body || '').trim();
+  if (text.startsWith('{') || text.startsWith('[')) {
+    try { return JSON.parse(text); } catch { /* fall through */ }
+  }
+  return parseRapGenValidation(text);
+}
+
+/** Preview answer: the object references, plus the raw body when it has none (unknown format). */
+export function parsePreview(body: string): any {
+  const objects = parseRapGenObjectRefs(String(body || ''));
+  return objects.length ? { objects } : { objects, raw: String(body || '').slice(0, 20000) };
+}
+
+const asJson = (body: string) => { try { return JSON.parse(body); } catch { return body; } };
 
 /**
  * RAP repository-object generation (tables -> CDS views, behavior definitions,
@@ -24,6 +87,18 @@ const CONTENT = {
 export class RapGeneratorHandlers extends BaseHandler {
   getTools(): ToolDefinition[] {
     return [
+      {
+        name: 'rapGenList',
+        description: 'List the ADT generators ("Generate ABAP Repository Objects" in Eclipse) offered for a reference object, such as a database table, with their ids and endpoints. Use the id as genId in the other rapGen* tools; smbc is the Business Configuration Maintenance Object generator.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            refObjectUri: REF_URI,
+            all: { type: 'boolean', optional: true, description: 'Also list generators that do not apply to this reference object (fetchAllGenerators)' }
+          },
+          required: ['refObjectUri']
+        }
+      },
       {
         name: 'rapGenIsAvailable',
         description: 'Check whether RAP repository-object generators are available on this system. Call before the other rapGen* tools.',
@@ -49,7 +124,7 @@ export class RapGeneratorHandlers extends BaseHandler {
       },
       {
         name: 'rapGenGetContent',
-        description: 'Get the proposed default generator content (names for CDS entities, behavior class, service definition/binding) for a reference object. Adjust and pass to rapGenValidateContent / rapGenGenerate.',
+        description: 'Get the proposed default generator content (names of every object the generator creates) for a reference object. Adjust names only and pass it, key order unchanged, to rapGenValidateContent / rapGenPreview / rapGenGenerate.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -81,14 +156,15 @@ export class RapGeneratorHandlers extends BaseHandler {
           properties: {
             genId: GEN_ID,
             refObjectUri: REF_URI,
-            content: CONTENT
+            content: CONTENT,
+            packageName: { type: 'string', optional: true, description: 'Target ABAP package (default: content.metadata.package)' }
           },
           required: ['genId', 'refObjectUri', 'content']
         }
       },
       {
         name: 'rapGenPreview',
-        description: 'Preview the list of repository objects a generation would create (CDS views, behavior definition, service definition/binding) without creating anything.',
+        description: 'Preview the repository objects a generation would create, without creating anything. Every object should be a new one (operation CREATE).',
         inputSchema: {
           type: 'object',
           properties: {
@@ -101,7 +177,7 @@ export class RapGeneratorHandlers extends BaseHandler {
       },
       {
         name: 'rapGenGenerate',
-        description: 'Generate the RAP repository objects (CDS views, behavior definition, service definition/binding) on the system. Requires a transport (createTransport). Validate with rapGenValidateContent and inspect rapGenPreview first. Activate the generated objects afterwards with activateObjects.',
+        description: 'Generate the repository objects on the system. Writes: run rapGenValidateContent and rapGenPreview with the same content first and check the preview lists only new objects. Pass the transport request explicitly (SAP may pick another open request otherwise); pass an empty string only for a local package. Activate the generated objects afterwards with activateObjects.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -129,25 +205,84 @@ export class RapGeneratorHandlers extends BaseHandler {
 
   async handle(toolName: string, args: any): Promise<any> {
     switch (toolName) {
+      case 'rapGenList':
+        return this.run(async () => (await this.feed(args.refObjectUri, !!args.all)).map(e => ({ id: e.id, title: e.title, endpoints: Object.keys(e.links) })), 'list generators');
       case 'rapGenIsAvailable':
         return this.run(() => this.adtclient.rapGenIsAvailable(args.genId), 'check generator availability');
       case 'rapGenGetSchema':
-        return this.run(() => this.adtclient.rapGenGetSchema(args.genId, args.refObjectUri, args.packageName), 'get generator schema');
+        return this.run(() => this.viaFeed(args, 'schema',
+          (e) => this.get(e, 'schema', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson),
+          () => this.adtclient.rapGenGetSchema(args.genId, args.refObjectUri, args.packageName)), 'get generator schema');
       case 'rapGenGetContent':
-        return this.run(() => this.adtclient.rapGenGetContent(args.genId, args.refObjectUri, args.packageName), 'get generator content proposal');
+        return this.run(() => this.viaFeed(args, 'content',
+          (e) => this.get(e, 'content', { referencedObject: args.refObjectUri, package: args.packageName }).then(asJson),
+          () => this.adtclient.rapGenGetContent(args.genId, args.refObjectUri, args.packageName)), 'get generator content proposal');
       case 'rapGenValidateInitial':
-        return this.run(() => this.adtclient.rapGenValidateInitial(args.genId, args.refObjectUri, args.packageName, args.checks), 'validate generation start');
-      case 'rapGenValidateContent':
-        return this.run(() => this.adtclient.rapGenValidateContent(args.genId, args.refObjectUri, this.parseContent(args.content)), 'validate generator content');
-      case 'rapGenPreview':
-        return this.run(() => this.adtclient.rapGenPreview(args.genId, args.refObjectUri, this.parseContent(args.content)), 'preview generation');
-      case 'rapGenGenerate':
-        return this.run(() => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, this.parseContent(args.content)), 'generate objects');
+        return this.run(() => this.viaFeed(args, 'validation',
+          (e) => this.get(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName, checks: 'package,referencedobject,authorization' }).then(parseValidation),
+          () => this.adtclient.rapGenValidateInitial(args.genId, args.refObjectUri, args.packageName, args.checks)), 'validate generation start');
+      case 'rapGenValidateContent': {
+        const content = this.parseContent(args.content);
+        return this.run(() => this.viaFeed(args, 'validation',
+          (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName || content?.metadata?.package, checks: 'package,referencedobject,authorization' }, content).then(parseValidation),
+          () => this.adtclient.rapGenValidateContent(args.genId, args.refObjectUri, content)), 'validate generator content');
+      }
+      case 'rapGenPreview': {
+        const content = this.parseContent(args.content);
+        return this.run(() => this.viaFeed(args, 'preview',
+          (e) => this.post(e, 'preview', { referencedObject: args.refObjectUri }, content).then(parsePreview),
+          () => this.adtclient.rapGenPreview(args.genId, args.refObjectUri, content)), 'preview generation');
+      }
+      case 'rapGenGenerate': {
+        const content = this.parseContent(args.content);
+        return this.run(() => this.viaFeed(args, 'generator',
+          (e) => this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, content, true).then(parsePreview),
+          () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
+      }
       case 'rapGenPublishService':
         return this.run(() => this.adtclient.rapGenPublishService(args.srvbName), 'publish service binding');
       default:
         throw new McpError(ErrorCode.MethodNotFound, `Unknown RAP generator tool: ${toolName}`);
     }
+  }
+
+  /** Generators the system offers for a reference object, read from the ADT generator feed. */
+  private async feed(refObjectUri: string, all = false): Promise<GeneratorEntry[]> {
+    const qs: Record<string, string> = { referencedObject: refObjectUri };
+    if (all) qs.fetchAllGenerators = 'true';
+    const resp = await this.adtclient.httpClient.request(FEED, { method: 'GET', qs, headers: { Accept: 'application/atom+xml;type=feed, application/atom+xml;q=0.9, */*;q=0.5' } });
+    return parseGeneratorFeed(resp.body);
+  }
+
+  /**
+   * Endpoints come from the feed (their roots differ between releases). Without a feed
+   * (older releases) the fixed-root abap-adt-api calls serve uiservice/webapiservice.
+   */
+  private async viaFeed(args: any, key: string, withFeed: (e: GeneratorEntry) => Promise<any>, legacy: () => Promise<any>): Promise<any> {
+    let entries: GeneratorEntry[] | undefined;
+    try { entries = await this.feed(args.refObjectUri); } catch (error: any) {
+      if (!LEGACY_IDS.has(args.genId)) throw error;
+    }
+    const entry = entries?.find(e => e.id === args.genId);
+    if (entry) return withFeed(entry);
+    if (LEGACY_IDS.has(args.genId) && !entries?.length) return legacy();
+    throw new McpError(ErrorCode.InvalidParams, `Generator ${args.genId} is not offered for ${args.refObjectUri}. Available: ${entries?.map(e => e.id).join(', ') || 'none'} (see rapGenList)`);
+  }
+
+  private async get(e: GeneratorEntry, key: string, qs: Record<string, any>): Promise<string> {
+    const accept = e.links[key]?.type || 'application/json, application/xml;q=0.9, */*;q=0.5';
+    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: accept } });
+    return resp.body;
+  }
+
+  private async post(e: GeneratorEntry, key: string, qs: Record<string, any>, content: any, keepEmpty = false): Promise<string> {
+    const contentType = e.links.content?.type || 'application/vnd.sap.adt.repository.generator.content.v1+json';
+    const accept = e.links[key]?.type || 'application/xml, application/json;q=0.9, */*;q=0.5';
+    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), {
+      method: 'POST', qs: clean(qs, keepEmpty), body: JSON.stringify(content),
+      headers: { 'Content-Type': contentType, Accept: accept }
+    });
+    return resp.body;
   }
 
   private parseContent(content: any): any {
@@ -176,4 +311,11 @@ export class RapGeneratorHandlers extends BaseHandler {
       throw this.adtFailure(`Failed to ${action}`, error);
     }
   }
+}
+
+/** Drop empty query values; corrNr stays even when empty (SAP expects it on the run). */
+function clean(qs: Record<string, any>, keepEmpty = false): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(qs)) if (v !== undefined && v !== null && (v !== '' || (keepEmpty && k === 'corrNr'))) out[k] = String(v);
+  return out;
 }

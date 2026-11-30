@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 173,
+  "count": 174,
   "toolsets": {
     "core": [
       "login",
@@ -154,6 +154,7 @@
       "changePackageExecute"
     ],
     "rap": [
+      "rapGenList",
       "rapGenIsAvailable",
       "rapGenGetSchema",
       "rapGenGetContent",
@@ -2290,6 +2291,19 @@
       ]
     },
     {
+      "name": "rapGenList",
+      "toolset": "rap",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "refObjectUri"
+      ],
+      "params": [
+        "refObjectUri",
+        "all"
+      ]
+    },
+    {
       "name": "rapGenIsAvailable",
       "toolset": "rap",
       "readOnly": true,
@@ -2360,7 +2374,8 @@
       "params": [
         "genId",
         "refObjectUri",
-        "content"
+        "content",
+        "packageName"
       ]
     },
     {
