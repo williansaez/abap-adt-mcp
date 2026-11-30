@@ -115,17 +115,18 @@ describe('RapGeneratorHandlers over the feed', () => {
     const { handler, request } = make();
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: '', content: CONTENT });
     expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc/validation`);
-    expect(request.mock.calls[3][0]).toBe(`${ROOT}/smbc`);
-    expect(request.mock.calls[3][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
+    expect(request.mock.calls[3][0]).toBe(`${ROOT}/smbc/preview`);
+    expect(request.mock.calls[4][0]).toBe(`${ROOT}/smbc`);
+    expect(request.mock.calls[4][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
   });
 
   it('puts the target package first in a proposal without metadata (smbc) before running', async () => {
     const { handler, request } = make();
     const proposal = '{"businessConfManagement":{"maintenanceObjectId":"ZMO"},"businessService":{"serviceBindingName":"ZUI_X_O4"}}';
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: proposal });
-    expect(request.mock.calls[3][0]).toBe(`${ROOT}/smbc`);
-    expect(Object.keys(JSON.parse(request.mock.calls[3][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
-    expect(JSON.parse(request.mock.calls[3][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
+    expect(request.mock.calls[4][0]).toBe(`${ROOT}/smbc`);
+    expect(Object.keys(JSON.parse(request.mock.calls[4][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
+    expect(JSON.parse(request.mock.calls[4][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
   });
 
   it('does not run while validation reports an error', async () => {
@@ -164,6 +165,23 @@ describe('RapGeneratorHandlers over the feed', () => {
     const input = { metadata: { package: 'P' }, businessObject: { behaviorImplementation: { c: 1 }, dataModel: { basisTableName: 'T', tables: [{ entityName: 'E', name: 'T' }], singleton: {} } }, businessService: {}, options: {}, extra: 1 };
     const out = orderBySchema(input, schema);
     expect(JSON.stringify(out)).toBe('{"metadata":{"package":"P"},"options":{},"businessService":{},"businessObject":{"dataModel":{"singleton":{},"tables":[{"name":"T","entityName":"E"}],"textTables":[],"basisTableName":"T"},"behaviorImplementation":{"c":1}},"extra":1}');
+  });
+
+  it('plans with the preview, refuses when an object is not new, and returns the plan with the answer', async () => {
+    const tree = (op: string) => `<m:group><m:object><a:objectReference a:uri="/t" a:type="SMBC/TYP" a:name="ZMO"/><m:property key="Operation">CREATE</m:property></m:object><m:object><a:objectReference a:uri="/d" a:type="DDLS/DF" a:name="ZI_X"/><m:property key="Operation">${op}</m:property></m:object></m:group>`;
+    const run = async (op: string) => {
+      const request = jest.fn(async (path: string, _o?: any) => ({ status: 200, headers: {}, body:
+        path === '/sap/bc/adt/repository/generators' ? FEED : path.endsWith('/preview') ? tree(op) : path === `${ROOT}/smbc` ? '<a:objectReference a:uri="/t" a:type="SMBC/TYP" a:name="ZMO"/>' : '{}' }));
+      const handler = new RapGeneratorHandlers({ httpClient: { request } } as any);
+      return { request, result: handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: '{"a":1}' }) };
+    };
+    const blocked = await run('UPDATE');
+    await expect(blocked.result).rejects.toThrow(/Not every object is new: DDLS\/DF ZI_X \(UPDATE\)/);
+    expect(blocked.request.mock.calls.map(c => c[0])).not.toContain(`${ROOT}/smbc`);
+    const ok = await run('CREATE');
+    const res = parse(await ok.result);
+    expect(res.planned.map((o: any) => o.name)).toEqual(['ZMO', 'ZI_X']);
+    expect(res.answer.map((o: any) => o.name)).toEqual(['ZMO']);
   });
 
   it('refuses to run without a target package', async () => {
