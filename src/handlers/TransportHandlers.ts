@@ -5,7 +5,7 @@ import { ADTClient } from "abap-adt-api";
 import { createTwoFilesPatch } from 'diff';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 import { findInUserTree, isEmptyTransportsOfUser, parseUserTreeWithoutTargets } from '../lib/transportTree740.js';
-import { createRequestViaTransportRequests, removeTransportObject, sortAndCompressTransport, TransportObjectEntry } from '../lib/transportRequest.js';
+import { addTransportObject, changeTaskType, createRequestViaTransportRequests, removeTransportObject, sortAndCompressTransport, TransportObjectEntry } from '../lib/transportRequest.js';
 
 export class TransportHandlers extends BaseHandler {
     /** cloud: an SAP cloud tenant, where a request without a known target goes to /<SID>_ATO/. */
@@ -270,6 +270,22 @@ export class TransportHandlers extends BaseHandler {
                 }
             },
             {
+                name: 'transportAddObjects',
+                description: 'Records object entries in a modifiable request (the organizer\'s Add object), without locking or touching the objects. Use it to put back into a request the deletion of objects that no longer exist, whose entries were removed before the request was released (TADIR keeps them flagged as deleted, and the package then refuses deletion with PAK 51). Give the request or one of its tasks: entries go to the task given, else to the first task of the request. A request without a task needs one first (transportAddUser). An Unclassified task is given type Development/Correction first, as SAP requires. Entries already in the request are skipped. Re-reads the list afterwards and reports what was added and what is not there.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        transportNumber: { type: 'string', description: 'Request or task number' },
+                        objects: {
+                            type: 'array',
+                            description: 'Entries to add, e.g. [{"type":"TABL","name":"ZTAB"}]',
+                            items: { type: 'object', properties: { pgmid: { type: 'string' }, type: { type: 'string' }, name: { type: 'string' } }, required: ['type', 'name'] }
+                        }
+                    },
+                    required: ['transportNumber', 'objects']
+                }
+            },
+            {
                 name: 'transportSortAndCompress',
                 description: 'Sorts and compresses the object list of a modifiable task (duplicate entries of the same object become one). Needed when transportRemoveObjects reports "Object entry exists more than once".',
                 inputSchema: {
@@ -419,6 +435,8 @@ export class TransportHandlers extends BaseHandler {
                 return this.handleTransportRelease(args);
             case 'transportRemoveObjects':
                 return this.handleTransportRemoveObjects(args);
+            case 'transportAddObjects':
+                return this.handleTransportAddObjects(args);
             case 'transportSortAndCompress':
                 return this.handleTransportSortAndCompress(args);
             case 'transportSetOwner':
@@ -1061,6 +1079,58 @@ export class TransportHandlers extends BaseHandler {
             this.trackRequest(startTime, false);
             if (error instanceof McpError) throw error;
             throw this.adtFailure(`Failed to remove objects from transport`, error);
+        }
+    }
+
+    async handleTransportAddObjects(args: any): Promise<any> {
+        const startTime = performance.now();
+        try {
+            const number = String(args.transportNumber || '').trim().toUpperCase();
+            const wanted = (Array.isArray(args.objects) ? args.objects : []).map((o: any) => ({
+                pgmid: String(o?.pgmid || 'R3TR').trim().toUpperCase(), type: String(o?.type || '').trim().toUpperCase(), name: String(o?.name || '').trim().toUpperCase()
+            }));
+            if (!number) throw new McpError(ErrorCode.InvalidParams, 'transportNumber is required');
+            if (!wanted.length || wanted.some((o: any) => !o.type || !o.name)) throw new McpError(ErrorCode.InvalidParams, 'Pass objects, each with type and name');
+            const key = (o: { pgmid: string; type: string; name: string }) => `${o.pgmid}|${o.type}|${o.name.trim()}`.toUpperCase();
+            const http = this.adtclient.httpClient as any;
+
+            const details = await this.transportDetailsAnyRelease(number);
+            const tasks: any[] = Array.isArray(details?.tasks) ? details.tasks : [];
+            // A task number reads back as itself with no tasks; a request is addressed at its first task.
+            const task = tasks.length ? String(tasks[0]['tm:number']) : number;
+            const present = new Set(TransportHandlers.objectEntries(details).map(key));
+            const alreadyInRequest = wanted.filter((o: any) => present.has(key(o)));
+            const toAdd = wanted.filter((o: any) => !present.has(key(o)));
+
+            const failed: any[] = [];
+            let taskTypeChanged = false;
+            for (const o of toAdd) {
+                try { await addTransportObject(http, task, o); }
+                catch (err: any) {
+                    let msg = String(err?.message || err);
+                    // Unclassified task: SAP allows objects only once the task is Development/Correction.
+                    if (!taskTypeChanged && /TK127|only allowed in correction|Unclassified/i.test(msg)) {
+                        try { await changeTaskType(http, task, 'S'); taskTypeChanged = true; await addTransportObject(http, task, o); continue; }
+                        catch (err2: any) { msg = String(err2?.message || err2); }
+                    }
+                    failed.push({ ...o, error: msg.slice(0, 300) });
+                }
+            }
+            // A 200 does not prove the entry landed: the list read afterwards does.
+            const after = new Set(TransportHandlers.objectEntries(await this.transportDetailsAnyRelease(number)).map(key));
+            const failedKeys = new Set(failed.map(key));
+            const added = toAdd.filter((o: any) => after.has(key(o)));
+            const notAdded = toAdd.filter((o: any) => !after.has(key(o)) && !failedKeys.has(key(o)));
+            this.trackRequest(startTime, true);
+            return { content: [{ type: 'text', text: JSON.stringify({
+                status: notAdded.length || failed.length ? 'partial' : 'success',
+                task, taskTypeChanged, added, alreadyInRequest, notAdded, failed,
+                ...(!tasks.length && failed.length ? { hint: `If ${number} is a request without a task, create one with transportAddUser and run this again.` } : {})
+            }) }] };
+        } catch (error: any) {
+            this.trackRequest(startTime, false);
+            if (error instanceof McpError) throw error;
+            throw this.adtFailure(`Failed to add objects to transport`, error);
         }
     }
 
