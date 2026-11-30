@@ -168,7 +168,8 @@ describe('RapGeneratorHandlers over the feed', () => {
   });
 
   it('plans with the preview, refuses when an object is not new, and returns the plan with the answer', async () => {
-    const tree = (op: string) => `<m:group><m:object><a:objectReference a:uri="/t" a:type="SMBC/TYP" a:name="ZMO"/><m:property key="Operation">CREATE</m:property></m:object><m:object><a:objectReference a:uri="/d" a:type="DDLS/DF" a:name="ZI_X"/><m:property key="Operation">${op}</m:property></m:object></m:group>`;
+    let extra = '';
+    const tree = (op: string) => `<m:group><m:object><a:objectReference a:uri="/t" a:type="SMBC/TYP" a:name="ZMO"/><m:property key="Operation">CREATE</m:property></m:object><m:object><a:objectReference a:uri="/d" a:type="DDLS/DF" a:name="ZI_X"/><m:property key="Operation">${op}</m:property></m:object>${extra}</m:group>`;
     const run = async (op: string) => {
       const request = jest.fn(async (path: string, _o?: any) => ({ status: 200, headers: {}, body:
         path === '/sap/bc/adt/repository/generators' ? FEED : path.endsWith('/preview') ? tree(op) : path === `${ROOT}/smbc` ? '<a:objectReference a:uri="/t" a:type="SMBC/TYP" a:name="ZMO"/>' : '{}' }));
@@ -182,6 +183,10 @@ describe('RapGeneratorHandlers over the feed', () => {
     const res = parse(await ok.result);
     expect(res.planned.map((o: any) => o.name)).toEqual(['ZMO', 'ZI_X']);
     expect(res.answer.map((o: any) => o.name)).toEqual(['ZMO']);
+    expect(res.nextStep).toBeUndefined();
+    extra = '<m:object><a:objectReference a:uri="/b" a:type="SRVB/SVB" a:name="ZUI_X_O4"/><m:property key="Operation">CREATE</m:property></m:object>';
+    const withBinding = parse(await (await run('CREATE')).result);
+    expect(withBinding.nextStep).toMatch(/ZUI_X_O4 is generated unpublished.*publishServiceBinding/);
   });
 
   it('refuses to run without a target package', async () => {

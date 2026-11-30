@@ -308,10 +308,13 @@ export class RapGeneratorHandlers extends BaseHandler {
             const planned = parsePreview(await this.post(e, 'preview', { referencedObject: args.refObjectUri }, input));
             if (planned.warning) throw new McpError(ErrorCode.InvalidParams, `Generator ${e.id}: ${planned.warning}. Nothing generated; rename those objects or remove them first.`);
             const answer = parsePreview(await this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, input, true));
+            // Eclipse publishes the binding at the end of the wizard; the run does not (seen with smbc)
+            const bindings = planned.objects.filter((o: any) => /^SRVB\b/.test(o.type)).map((o: any) => o.name);
             return {
               planned: planned.objects,
               answer: answer.objects,
-              note: 'SAP answers the run with part of the objects only; "planned" is the preview taken right before the run. Check with inactiveObjects and the transport task (transportDetails); SAP also records G4BA, SCO2 and SUSH objects there.'
+              note: 'SAP answers the run with part of the objects only; "planned" is the preview taken right before the run. Check with inactiveObjects and the transport task (transportDetails); SAP also records G4BA, SCO2 and SUSH objects there.',
+              ...(bindings.length ? { nextStep: `The service binding ${bindings.join(', ')} is generated unpublished. Publish it with publishServiceBinding (name, version from bindingDetails, usually 0001); a Business Configuration app does not list it before that.` } : {})
             };
           },
           () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
