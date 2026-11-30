@@ -1,3 +1,5 @@
+import { session_types } from 'abap-adt-api';
+import { recordLock, clearLedger } from '../../lib/lockLedger';
 import { RapGeneratorHandlers, parseGeneratorFeed, linkKey, parseValidation, parsePreview } from '../RapGeneratorHandlers';
 
 const ROOT = '/sap/bc/adt/rap/generators/ui';
@@ -122,6 +124,24 @@ describe('RapGeneratorHandlers over the feed', () => {
     await expect(handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: '{"a":1}' }))
       .rejects.toThrow(/validation failed, nothing generated.*use domain/);
     expect(request.mock.calls.map(c => c[0])).toEqual(['/sap/bc/adt/repository/generators', `${ROOT}/smbc/validation`]);
+  });
+
+  it('sends generator requests stateless, as Eclipse does, and restores the session mode', async () => {
+    const seen: any[] = [];
+    const client: any = { stateful: session_types.stateful };
+    client.httpClient = { request: jest.fn(async (path: string) => { seen.push(client.stateful); return { status: 200, headers: {}, body: path === '/sap/bc/adt/repository/generators' ? FEED : CONTENT }; }) };
+    await new RapGeneratorHandlers(client).handle('rapGenGetContent', { genId: 'smbc', refObjectUri: TABLE, packageName: 'ZPKG' });
+    expect(seen).toEqual([session_types.stateless, session_types.stateless]);
+    expect(client.stateful).toBe(session_types.stateful);
+  });
+
+  it('refuses while explicit locks are held, since a stateless request would end their session', async () => {
+    const { handler, client, request } = make();
+    recordLock(client, '/sap/bc/adt/oo/classes/zcl_x', 'LH');
+    try {
+      await expect(handler.handle('rapGenList', { refObjectUri: TABLE })).rejects.toThrow(/Release the explicit locks first.*zcl_x/);
+      expect(request).not.toHaveBeenCalled();
+    } finally { clearLedger(client); }
   });
 
   it('refuses to run without a target package', async () => {

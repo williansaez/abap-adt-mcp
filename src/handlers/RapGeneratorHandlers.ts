@@ -2,6 +2,8 @@ import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
 import { parseRapGenValidation } from 'abap-adt-api/build/api/rapgenerator';
+import { session_types } from 'abap-adt-api';
+import { listLocks } from '../lib/lockLedger.js';
 
 const GEN_ID = {
   type: 'string',
@@ -293,11 +295,29 @@ export class RapGeneratorHandlers extends BaseHandler {
     return pkg ? withMetadata(content, pkg, String((this.adtclient as any).language || 'EN').toUpperCase()) : content;
   }
 
+  /**
+   * Generator requests go stateless, as Eclipse sends them. In a stateful session that had already
+   * served other requests SAP answered 404 to the smbc proposal, validation and preview, while a fresh
+   * context answered 200 (S/4HANA Cloud, seen repeatedly). A stateless request on the stateful SSO
+   * session ends its context, and with it any lock, so explicit locks must be released first.
+   */
+  private async stateless<T>(fn: (h: any) => Promise<T>): Promise<T> {
+    const client: any = this.adtclient;
+    let clone: any;
+    try { clone = client.statelessClone; } catch { clone = undefined; }
+    if (clone && clone !== client) return fn(clone.httpClient);
+    const held = listLocks(client).map(l => l.objectUrl);
+    if (held.length) throw new McpError(ErrorCode.InvalidParams, `Release the explicit locks first (unLock): generators run stateless, like Eclipse, which would end the session holding them. Locked: ${held.join(', ')}`);
+    const previous = client.stateful;
+    client.stateful = session_types.stateless;
+    try { return await fn(client.httpClient); } finally { client.stateful = previous ?? session_types.stateful; }
+  }
+
   /** Generators the system offers for a reference object, read from the ADT generator feed. */
   private async feed(refObjectUri: string, all = false): Promise<GeneratorEntry[]> {
     const qs: Record<string, string> = { referencedObject: refObjectUri };
     if (all) qs.fetchAllGenerators = 'true';
-    const resp = await this.adtclient.httpClient.request(FEED, { method: 'GET', qs, headers: { Accept: 'application/atom+xml;type=feed, application/atom+xml;q=0.9, */*;q=0.5' } });
+    const resp = await this.stateless<any>(h => h.request(FEED, { method: 'GET', qs, headers: { Accept: 'application/atom+xml;type=feed, application/atom+xml;q=0.9, */*;q=0.5' } }));
     return parseGeneratorFeed(resp.body);
   }
 
@@ -333,16 +353,16 @@ export class RapGeneratorHandlers extends BaseHandler {
   }
 
   private async get(e: GeneratorEntry, key: string, qs: Record<string, any>): Promise<string> {
-    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: acceptFor(e.links[key]?.type) } });
+    const resp = await this.stateless<any>(h => h.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: acceptFor(e.links[key]?.type) } }));
     return resp.body;
   }
 
   private async post(e: GeneratorEntry, key: string, qs: Record<string, any>, content: any, keepEmpty = false): Promise<string> {
     const contentType = e.links.content?.type || 'application/vnd.sap.adt.repository.generator.content.v1+json';
-    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), {
+    const resp = await this.stateless<any>(h => h.request(endpointPath(e, key), {
       method: 'POST', qs: clean(qs, keepEmpty), body: JSON.stringify(content),
       headers: { 'Content-Type': contentType, Accept: acceptFor(e.links[key]?.type) }
-    });
+    }));
     return resp.body;
   }
 
