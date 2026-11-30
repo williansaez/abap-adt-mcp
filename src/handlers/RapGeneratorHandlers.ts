@@ -90,11 +90,23 @@ const isError = (v: any) => /^(error|e|abort|a)$/i.test(String(v?.severity || ''
 
 /** Preview answer: the object references, plus the raw body when it has none (unknown format). */
 export function parsePreview(body: string): any {
-  // the massoperation tree of newer releases nests children in some object references, so match open tags too
-  const objects = (String(body || '').match(/<(?:\w+:)?objectReference\b[^>]*>/g) || []).map(tag => ({
-    uri: unescape(attr(tag, 'uri') || ''), type: attr(tag, 'type') || '', name: unescape(attr(tag, 'name') || ''), description: unescape(attr(tag, 'description') || '')
-  }));
-  return objects.length ? { objects } : { objects, raw: String(body || '').slice(0, 20000) };
+  const text = String(body || '');
+  const ref = (tag: string, operation?: string) => ({
+    uri: unescape(attr(tag, 'uri') || ''), type: attr(tag, 'type') || '', name: unescape(attr(tag, 'name') || ''),
+    // 7.58 carries the operation in adtcore:description, the massoperation tree in an "Operation" property
+    operation: (operation || attr(tag, 'description') || '').toUpperCase()
+  });
+  // massoperation tree of newer releases: <object> holding its objectReference and an Operation property
+  const blocks = text.match(/<(?:\w+:)?object\b[^>]*>[\s\S]*?<\/(?:\w+:)?object>/g) || [];
+  const fromBlocks = blocks.flatMap(b => {
+    const op = b.match(/<(?:\w+:)?property\b[^>]*\bkey\s*=\s*"Operation"[^>]*>([^<]*)</i)?.[1]?.trim();
+    return (b.match(/<(?:\w+:)?objectReference\b[^>]*>/g) || []).map(tag => ref(tag, op));
+  });
+  const objects = fromBlocks.length ? fromBlocks : (text.match(/<(?:\w+:)?objectReference\b[^>]*>/g) || []).map(tag => ref(tag));
+  const notCreate = objects.filter(o => o.operation && o.operation !== 'CREATE');
+  return objects.length
+    ? { objects, ...(notCreate.length ? { warning: `Not every object is new: ${notCreate.map(o => `${o.type} ${o.name} (${o.operation})`).join(', ')}` } : {}) }
+    : { objects, raw: text.slice(0, 20000) };
 }
 
 const packageOf = (args: any, content: any): string | undefined => args.packageName || content?.metadata?.package || undefined;

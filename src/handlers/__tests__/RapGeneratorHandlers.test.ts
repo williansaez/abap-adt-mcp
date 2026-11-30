@@ -55,7 +55,12 @@ describe('generator feed parsing', () => {
     expect(parseValidation('<DATA><SEVERITY>OK</SEVERITY><SHORT_TEXT>fine</SHORT_TEXT></DATA>')).toMatchObject({ severity: 'ok', shortText: 'fine' });
     expect(parseValidation('<a:m severity="Error" shortText="bad &amp;lt; key"/>')).toEqual({ severity: 'error', messages: [{ severity: 'error', shortText: 'bad &lt; key', longText: undefined }] });
     expect(parsePreview('<a:objectReferences><a:objectReference a:uri="/u" a:type="DDLS/DF" a:name="ZI_X" a:description="CREATE"/></a:objectReferences>').objects)
-      .toEqual([{ uri: '/u', type: 'DDLS/DF', name: 'ZI_X', description: 'CREATE' }]);
+      .toEqual([{ uri: '/u', type: 'DDLS/DF', name: 'ZI_X', operation: 'CREATE' }]);
+    const tree = '<m:group><m:object><a:objectReference a:uri="/b" a:type="SRVB/SVB" a:name="ZUI_X_O4"/><m:property key="Operation">CREATE</m:property></m:object>'
+      + '<m:object><a:objectReference a:uri="/d" a:type="DDLS/DF" a:name="ZI_X"/><m:property key="Operation">UPDATE</m:property></m:object></m:group>';
+    const p = parsePreview(tree);
+    expect(p.objects.map((o: any) => `${o.name}:${o.operation}`)).toEqual(['ZUI_X_O4:CREATE', 'ZI_X:UPDATE']);
+    expect(p.warning).toMatch(/Not every object is new: DDLS\/DF ZI_X \(UPDATE\)/);
     expect(parsePreview('<group/>')).toEqual({ objects: [], raw: '<group/>' });
     const nested = '<m:group><a:objectReference a:uri="/c" a:type="DDLS/DF" a:name="ZC_X"><m:property name="Operation">CREATE</m:property></a:objectReference><a:objectReference a:uri="/i" a:type="DDLS/DF" a:name="ZI_X"/></m:group>';
     expect(parsePreview(nested).objects.map((o: any) => o.name)).toEqual(['ZC_X', 'ZI_X']);
