@@ -53,6 +53,11 @@ export interface SystemProfile {
 
 const CLOUD_HOST = /\.s4hana\.cloud\.sap$|\.abap(?:-web)?\.(?:[a-z]{2}\d*)\.hana\.ondemand\.com$|\.s4hana\.ondemand\.com$/i;
 
+/** True for an SAP-hosted ABAP cloud tenant (S/4HANA Cloud Public Edition, BTP ABAP environment). */
+export function isCloudUrl(url: string): boolean {
+  try { return CLOUD_HOST.test(new URL(url).hostname); } catch { return false; }
+}
+
 export function collectionHrefs(discovery: any): Set<string> {
   const hrefs = new Set<string>();
   const list = Array.isArray(discovery) ? discovery : (discovery?.discovery || discovery?.result || []);

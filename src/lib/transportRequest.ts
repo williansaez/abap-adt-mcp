@@ -1,7 +1,7 @@
 /**
  * Transport request creation through /sap/bc/adt/cts/transportrequests, the endpoint Eclipse ADT uses.
  * The older /sap/bc/adt/cts/transports path (abap-adt-api createTransport) derives the target and a CTS
- * project from the package and fails on S/4HANA Cloud (target groups such as /XS4_ATO/, no CTS project)
+ * project from the package and fails on S/4HANA Cloud (target groups such as /ABC_ATO/, no CTS project)
  * with CTSPRJ070 "No project found" or a deserialization error. This path takes the target explicitly.
  */
 

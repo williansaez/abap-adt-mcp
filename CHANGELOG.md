@@ -302,3 +302,8 @@ Both fixes contributed by [Harusakii](https://github.com/Harusakii) in [#94](htt
 ### Security
 - `hono` 4.13.13 → 4.13.18 (GHSA-46wx-v44x-9hh2, GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq, GHSA-4h7h-rv7c-7m2v, GHSA-3gg2-335m-rxc6) and `fast-xml-parser` 5.11.1 → 5.12.1 (GHSA-474x-hrwr-fgx4), through the MCP SDK and abap-adt-api (#104).
 - Dev only: `glob` raised to ^14.0.2 by an override (GHSA-3g3m-2fjr-6pw4), in jest's coverage chain (#101).
+
+## [Unreleased]
+
+### Fixed
+- `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.

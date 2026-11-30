@@ -45,9 +45,19 @@ describe('systemProfile', () => {
   });
 
   it('parses system information leniently from XML or JSON', () => {
-    expect(parseSystemInformation('{"systemId":"CZ0","release":"2508"}')).toEqual({ systemId: 'CZ0', release: '2508' });
-    expect(parseSystemInformation('<sysinfo:info xmlns:sysinfo="x" sysinfo:sid="CZ0"><sysinfo:release>2508</sysinfo:release></sysinfo:info>')).toMatchObject({ sid: 'CZ0', release: '2508' });
+    expect(parseSystemInformation('{"systemId":"ABC","release":"2508"}')).toEqual({ systemId: 'ABC', release: '2508' });
+    expect(parseSystemInformation('<sysinfo:info xmlns:sysinfo="x" sysinfo:sid="ABC"><sysinfo:release>2508</sysinfo:release></sysinfo:info>')).toMatchObject({ sid: 'ABC', release: '2508' });
     expect(parseSystemInformation('')).toBeUndefined();
     expect(parseSystemInformation('<?xml version="1.0" encoding="utf-8"?><feed><title>System Information</title></feed>')).toEqual({ title: 'System Information' });
+  });
+});
+
+describe('isCloudUrl', () => {
+  it('recognises SAP cloud tenants and nothing else', () => {
+    const { isCloudUrl } = require('../systemProfile');
+    expect(isCloudUrl('https://my000000.s4hana.cloud.sap')).toBe(true);
+    expect(isCloudUrl('https://my000000-api.s4hana.cloud.sap:443')).toBe(true);
+    expect(isCloudUrl('https://srvmlserp02.milestone.pt:8443')).toBe(false);
+    expect(isCloudUrl('not a url')).toBe(false);
   });
 });

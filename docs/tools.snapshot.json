@@ -302,7 +302,8 @@
         "objSourceUrl",
         "REQUEST_TEXT",
         "DEVCLASS",
-        "transportLayer"
+        "transportLayer",
+        "target"
       ]
     },
     {
