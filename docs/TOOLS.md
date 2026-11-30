@@ -225,8 +225,8 @@ Enable a subset with `MCP_TOOLSETS` (comma list, or a preset: `all`, `focused`) 
 | 📖 [`rapGenGetContent`](#rapgengetcontent) | Get the proposed default generator content (names of every object the generator creates) for a reference object. Adjust names only and pass it, key order unchanged, to rapGenValidateContent / rapGenPreview / rapGenGenerate. | `genId`*, `refObjectUri`*, `packageName`* |
 | 📖 [`rapGenValidateInitial`](#rapgenvalidateinitial) | Validate that generation can start from the given reference object and package (run before rapGenGetContent). | `genId`*, `refObjectUri`*, `packageName`* |
 | 📖 [`rapGenValidateContent`](#rapgenvalidatecontent) | Validate a full generator content (names, package, conflicts) BEFORE generating. Recommended flow: rapGenGetContent -> adjust -> rapGenValidateContent -> rapGenPreview -> rapGenGenerate. | `genId`*, `refObjectUri`*, `content`*, `packageName` |
-| 📖 [`rapGenPreview`](#rapgenpreview) | Preview the repository objects a generation would create, without creating anything. Every object should be a new one (operation CREATE). | `genId`*, `refObjectUri`*, `content`* |
-| ✏️ [`rapGenGenerate`](#rapgengenerate) | Generate the repository objects on the system. Writes: run rapGenValidateContent and rapGenPreview with the same content first and check the preview lists only new objects. Pass the transport request explicitly (SAP may pick another open request otherwise);... | `genId`*, `refObjectUri`*, `transport`*, `content`* |
+| 📖 [`rapGenPreview`](#rapgenpreview) | Preview the repository objects a generation would create, without creating anything. Every object should be a new one (operation CREATE). | `genId`*, `refObjectUri`*, `content`*, `packageName` |
+| ✏️ [`rapGenGenerate`](#rapgengenerate) | Generate the repository objects on the system. Writes: run rapGenValidateContent and rapGenPreview with the same content first and check the preview lists only new objects. Pass the transport request explicitly (SAP may pick another open request otherwise);... | `genId`*, `refObjectUri`*, `transport`*, `content`*, `packageName` |
 | ✏️ [`rapGenPublishService`](#rapgenpublishservice) | Publish a generated service binding so its OData service becomes callable (alternative to publishServiceBinding for rapGen-created bindings). | `srvbName`* |
 
 ### Business services (5) · toolset `services`
@@ -2949,7 +2949,7 @@ Validate a full generator content (names, package, conflicts) BEFORE generating.
 | `genId` | string | yes | Generator id as rapGenList returns it for the reference object. Common ids: smbc (Business Configuration Maintenance Object: singleton and entity CDS, BDEF with the transport handler, behavior pool, SRVD, SRVB, SMBC object), uiservice or ui-service (OData UI service), webapiservice or webapi-service (Web API service). The id spelling differs between releases. |  |
 | `refObjectUri` | string | yes | ADT URI of the reference object the generation starts from, typically a database table or CDS entity (e.g. /sap/bc/adt/ddic/tables/ztravel) |  |
 | `content` | string | yes | JSON string of the generator content. Start from rapGenGetContent, change only the names you need and keep every key in the order the proposal has it (SAP rejects another order). Do not change the referenced table, sessionId or the ...Orgn fields. |  |
-| `packageName` | string | no | Target ABAP package (default: content.metadata.package) | `$TMP`, `ZFIN` |
+| `packageName` | string | no | Target ABAP package, the one given to rapGenGetContent (default: content.metadata.package); sent to SAP as content.metadata.package | `$TMP`, `ZFIN` |
 
 **When to use.** Validate the full edited content (names, package, conflicts) before `rapGenPreview` and `rapGenGenerate`; cheap and side-effect free.
 
@@ -2970,6 +2970,7 @@ Preview the repository objects a generation would create, without creating anyth
 | `genId` | string | yes | Generator id as rapGenList returns it for the reference object. Common ids: smbc (Business Configuration Maintenance Object: singleton and entity CDS, BDEF with the transport handler, behavior pool, SRVD, SRVB, SMBC object), uiservice or ui-service (OData UI service), webapiservice or webapi-service (Web API service). The id spelling differs between releases. |  |
 | `refObjectUri` | string | yes | ADT URI of the reference object the generation starts from, typically a database table or CDS entity (e.g. /sap/bc/adt/ddic/tables/ztravel) |  |
 | `content` | string | yes | JSON string of the generator content. Start from rapGenGetContent, change only the names you need and keep every key in the order the proposal has it (SAP rejects another order). Do not change the referenced table, sessionId or the ...Orgn fields. |  |
+| `packageName` | string | no | Target ABAP package, the one given to rapGenGetContent (default: content.metadata.package); sent to SAP as content.metadata.package | `$TMP`, `ZFIN` |
 
 **When to use.** List the repository objects a generation would create without creating anything; show it to the user before `rapGenGenerate` (the live test plan stops here on shared tenants).
 
@@ -2991,6 +2992,7 @@ Generate the repository objects on the system. Writes: run rapGenValidateContent
 | `refObjectUri` | string | yes | ADT URI of the reference object the generation starts from, typically a database table or CDS entity (e.g. /sap/bc/adt/ddic/tables/ztravel) |  |
 | `transport` | string | yes | Transport request number (see createTransport) | `DEVK900123` |
 | `content` | string | yes | JSON string of the generator content. Start from rapGenGetContent, change only the names you need and keep every key in the order the proposal has it (SAP rejects another order). Do not change the referenced table, sessionId or the ...Orgn fields. |  |
+| `packageName` | string | no | Target ABAP package, the one given to rapGenGetContent (required unless content.metadata.package is set) | `$TMP`, `ZFIN` |
 
 **When to use.** Create the CDS views, behavior definition, service definition and binding on the system; needs a `transport` (from `resolveTransport` or `createTransport`) and a validated, previewed `content`. This is not a dry run.
 

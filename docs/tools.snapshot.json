@@ -2406,7 +2406,8 @@
       "params": [
         "genId",
         "refObjectUri",
-        "content"
+        "content",
+        "packageName"
       ]
     },
     {
@@ -2424,7 +2425,8 @@
         "genId",
         "refObjectUri",
         "transport",
-        "content"
+        "content",
+        "packageName"
       ]
     },
     {

@@ -87,7 +87,7 @@ describe('RapGeneratorHandlers over the feed', () => {
     const [path, opts] = request.mock.calls[1];
     expect(path).toBe(`${ROOT}/smbc/preview`);
     expect(opts.method).toBe('POST');
-    expect(opts.body).toBe(CONTENT);
+    expect(opts.body).toBe('{"metadata":{"package":"ZPKG","masterLanguage":"EN"},"general":{"referencedObjectName":"ZPARAMS"}}');
     expect(opts.headers['Content-Type']).toBe(CT);
   });
 
@@ -103,6 +103,20 @@ describe('RapGeneratorHandlers over the feed', () => {
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: '', content: CONTENT });
     expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc`);
     expect(request.mock.calls[1][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
+  });
+
+  it('puts the target package first in a proposal without metadata (smbc) before running', async () => {
+    const { handler, request } = make();
+    const proposal = '{"businessConfManagement":{"maintenanceObjectId":"ZMO"},"businessService":{"serviceBindingName":"ZUI_X_O4"}}';
+    await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: proposal });
+    expect(Object.keys(JSON.parse(request.mock.calls[1][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
+    expect(JSON.parse(request.mock.calls[1][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
+  });
+
+  it('refuses to run without a target package', async () => {
+    const { handler, request } = make();
+    await expect(handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', content: '{"a":1}' })).rejects.toThrow(/needs the target package/);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a link that is not at its expected path', async () => {

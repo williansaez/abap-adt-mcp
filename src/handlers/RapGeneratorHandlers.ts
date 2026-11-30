@@ -16,6 +16,7 @@ const CONTENT = {
   description: 'JSON string of the generator content. Start from rapGenGetContent, change only the names you need and keep every key in the order the proposal has it (SAP rejects another order). Do not change the referenced table, sessionId or the ...Orgn fields.'
 };
 const FEED = '/sap/bc/adt/repository/generators';
+const PKG_OPT = { type: 'string', optional: true, description: 'Target ABAP package, the one given to rapGenGetContent (default: content.metadata.package); sent to SAP as content.metadata.package' };
 /** Ids the abap-adt-api fallback (fixed /businessservices/generators root) can serve when the feed is missing. */
 const LEGACY_IDS = new Set(['uiservice', 'webapiservice']);
 
@@ -92,6 +93,21 @@ export function parsePreview(body: string): any {
     uri: unescape(attr(tag, 'uri') || ''), type: attr(tag, 'type') || '', name: unescape(attr(tag, 'name') || ''), description: unescape(attr(tag, 'description') || '')
   }));
   return objects.length ? { objects } : { objects, raw: String(body || '').slice(0, 20000) };
+}
+
+const packageOf = (args: any, content: any): string | undefined => args.packageName || content?.metadata?.package || undefined;
+
+/**
+ * The proposal of some generators (smbc) has no metadata, and the run does not take the package in its
+ * query, so without metadata.package SAP creates the objects with no target package (the service binding
+ * step then fails with SDDIC_ADT_SRVB 029 "PUT operation failed"). metadata goes first: SAP's parser is
+ * order-sensitive.
+ */
+export function withMetadata(content: any, packageName: string, masterLanguage: string): any {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return content;
+  const { metadata, ...rest } = content;
+  const meta = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {};
+  return { metadata: { ...meta, package: packageName, masterLanguage: meta.masterLanguage || masterLanguage }, ...rest };
 }
 
 const asJson = (body: string) => { try { return JSON.parse(body); } catch { return body; } };
@@ -174,7 +190,7 @@ export class RapGeneratorHandlers extends BaseHandler {
             genId: GEN_ID,
             refObjectUri: REF_URI,
             content: CONTENT,
-            packageName: { type: 'string', optional: true, description: 'Target ABAP package (default: content.metadata.package)' }
+            packageName: PKG_OPT
           },
           required: ['genId', 'refObjectUri', 'content']
         }
@@ -187,7 +203,8 @@ export class RapGeneratorHandlers extends BaseHandler {
           properties: {
             genId: GEN_ID,
             refObjectUri: REF_URI,
-            content: CONTENT
+            content: CONTENT,
+            packageName: PKG_OPT
           },
           required: ['genId', 'refObjectUri', 'content']
         }
@@ -201,7 +218,8 @@ export class RapGeneratorHandlers extends BaseHandler {
             genId: GEN_ID,
             refObjectUri: REF_URI,
             transport: { type: 'string', description: 'Transport request number (see createTransport)' },
-            content: CONTENT
+            content: CONTENT,
+            packageName: { type: 'string', description: 'Target ABAP package, the one given to rapGenGetContent (required unless content.metadata.package is set)', optional: true }
           },
           required: ['genId', 'refObjectUri', 'transport', 'content']
         }
@@ -241,19 +259,22 @@ export class RapGeneratorHandlers extends BaseHandler {
       case 'rapGenValidateContent': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'validation',
-          (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName || content?.metadata?.package, checks: 'package,referencedobject,authorization' }, content).then(parseValidation),
+          (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, this.input(args, content)).then(parseValidation),
           () => this.adtclient.rapGenValidateContent(args.genId, args.refObjectUri, content)), 'validate generator content');
       }
       case 'rapGenPreview': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'preview',
-          (e) => this.post(e, 'preview', { referencedObject: args.refObjectUri }, content).then(parsePreview),
+          (e) => this.post(e, 'preview', { referencedObject: args.refObjectUri }, this.input(args, content)).then(parsePreview),
           () => this.adtclient.rapGenPreview(args.genId, args.refObjectUri, content)), 'preview generation');
       }
       case 'rapGenGenerate': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'generator',
-          (e) => this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, content, true).then(parsePreview),
+          (e) => {
+            if (!packageOf(args, content)) throw new McpError(ErrorCode.InvalidParams, 'rapGenGenerate needs the target package: pass packageName (the same one given to rapGenGetContent)');
+            return this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, this.input(args, content), true).then(parsePreview);
+          },
           () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
       }
       case 'rapGenPublishService':
@@ -261,6 +282,12 @@ export class RapGeneratorHandlers extends BaseHandler {
       default:
         throw new McpError(ErrorCode.MethodNotFound, `Unknown RAP generator tool: ${toolName}`);
     }
+  }
+
+  /** Content as SAP's generators take it: metadata first, with the target package and master language. */
+  private input(args: any, content: any): any {
+    const pkg = packageOf(args, content);
+    return pkg ? withMetadata(content, pkg, String((this.adtclient as any).language || 'EN').toUpperCase()) : content;
   }
 
   /** Generators the system offers for a reference object, read from the ADT generator feed. */
