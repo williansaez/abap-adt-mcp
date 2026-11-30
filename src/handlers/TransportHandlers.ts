@@ -690,6 +690,20 @@ export class TransportHandlers extends BaseHandler {
      * as a retry when the classic call fails and a target is known.
      */
     private async createRequest(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any, explicitTarget?: string): Promise<string> {
+        try {
+            return await this.createRequestOnce(objSourceUrl, text, devClass, transportLayer, info, explicitTarget);
+        } catch (e: any) {
+            // SAP may create the request and then refuse to finish it because its enqueue stays in this
+            // stateful session (TK 164 "Request ... is locked"): say which request was left behind.
+            const nr = /\b([A-Z0-9]{3}K\d{6})\b/.exec(this.formatAdtError(e))?.[1];
+            if (nr && /lock|bloque/i.test(this.formatAdtError(e)) && e && typeof e === 'object') {
+                try { e.message = `${e.message} (request ${nr} was created but stays locked by this session: call dropSession to release the lock, then reuse ${nr} with transportDetails or remove it with transportDelete)`; } catch { /* read-only message */ }
+            }
+            throw e;
+        }
+    }
+
+    private async createRequestOnce(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any, explicitTarget?: string): Promise<string> {
         const targetOf = async (): Promise<string> => {
             try {
                 const ti: any = info ?? await this.adtclient.transportInfo(objSourceUrl, devClass);
@@ -1017,7 +1031,8 @@ export class TransportHandlers extends BaseHandler {
             if (args.all !== true && !wanted.length) throw new McpError(ErrorCode.InvalidParams, 'Pass objects (type and name) or all=true');
             const key = (p: string, t: string, n: string) => `${p}|${t}|${n}`.toUpperCase();
             const wantedKeys = new Set(wanted.map(o => key(String(o.pgmid || 'R3TR').trim(), String(o.type || '').trim(), String(o.name || '').trim())));
-            const picked = (e: TransportObjectEntry) => args.all === true || wantedKeys.has(key(e.pgmid, e.type, e.name.trim()));
+            // CORR entries (merge and release comments) are not objects: SAP refuses to delete them and drops them with the request.
+            const picked = (e: TransportObjectEntry) => e.pgmid.toUpperCase() !== 'CORR' && (args.all === true || wantedKeys.has(key(e.pgmid, e.type, e.name.trim())));
 
             const before = TransportHandlers.objectEntries(await this.transportDetailsAnyRelease(number)).filter(picked);
             // Highest position first per task, so earlier positions do not shift under the next call.

@@ -314,3 +314,7 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 ### Added
 - `transportRemoveObjects`: removes object entries from a modifiable request or its tasks (the organizer's Delete on an object list line), by type and name or all at once, whatever package the objects belong to. It addresses each entry at the task that holds it, by its position, and re-reads the list to report what was removed and what is still there, since SAP answers 200 even when it removes nothing. Use it to empty a request before `transportDelete` (TR861 "contains locked objects").
 - `transportSortAndCompress`: sorts and compresses a task's object list, which SAP requires before removing an entry listed more than once.
+
+### Fixed
+- `transportRemoveObjects` leaves CORR entries (merge and release comments) alone: SAP refuses to delete them and drops them together with the request.
+- When SAP creates a request and then refuses to finish it with "Request ... is locked" (TK 164), the `createTransport` error now names the request left behind and says how to release it (`dropSession`) and then reuse or delete it.

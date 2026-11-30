@@ -261,11 +261,25 @@ describe('transportRemoveObjects and transportSortAndCompress', () => {
   it('all=true covers the request and every task; an entry SAP keeps is reported, with the sort-and-compress hint', async () => {
     const { client, handler } = make(o => o['tm:name'] !== 'ZDOM', 'ZDOM');
     const res = parse(await handler.handle('transportRemoveObjects', { transportNumber: 'ABCK900001', all: true }));
-    expect(puts(client)).toHaveLength(5);
+    expect(puts(client)).toHaveLength(4);
+    expect(puts(client).some((c: any[]) => c[1].body.includes('CORR'))).toBe(false);
     expect(res.status).toBe('partial');
     expect(res.stillInRequest).toEqual([{ task: 'ABCK900002', pgmid: 'R3TR', type: 'DOMA', name: 'ZDOM' }]);
     expect(res.failed[0]).toMatchObject({ name: 'ZDOM' });
     expect(res.hint).toMatch(/transportSortAndCompress/);
+  });
+
+  it('names the request SAP created but left locked when creation fails half way', async () => {
+    const client: any = {
+      username: 'SSO',
+      transportInfo: jest.fn(async () => ({ DEVCLASS: 'ZPKG', TARSYSTEM: '/ABC_ATO/', RECORDING: 'X', TRANSPORTS: [] })),
+      httpClient: { request: jest.fn(async (url: string) => {
+        if (url.endsWith('/systeminformation')) throw new Error('no sysinfo');
+        throw new Error('Internal error: Request ABCK900045 is locked; action canceled');
+      }) }
+    };
+    await expect(new TransportHandlers(client).handle('createTransport', { objSourceUrl: '/sap/bc/adt/packages/zpkg', REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' }))
+      .rejects.toThrow(/request ABCK900045 was created .* dropSession .* transportDelete/);
   });
 
   it('refuses a call that names nothing to remove', async () => {
