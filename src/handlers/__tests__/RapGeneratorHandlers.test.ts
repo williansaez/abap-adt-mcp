@@ -1,6 +1,6 @@
 import { session_types } from 'abap-adt-api';
 import { recordLock, clearLedger } from '../../lib/lockLedger';
-import { RapGeneratorHandlers, parseGeneratorFeed, linkKey, parseValidation, parsePreview } from '../RapGeneratorHandlers';
+import { RapGeneratorHandlers, orderBySchema, parseGeneratorFeed, linkKey, parseValidation, parsePreview } from '../RapGeneratorHandlers';
 
 const ROOT = '/sap/bc/adt/rap/generators/ui';
 const CT = 'application/vnd.sap.adt.serverdriven.content.v1+json; framework=generators.v1';
@@ -20,12 +20,15 @@ const TABLE = '/sap/bc/adt/ddic/tables/zparams';
 const CONTENT = '{"metadata":{"package":"ZPKG"},"general":{"referencedObjectName":"ZPARAMS"}}';
 const parse = (r: any) => JSON.parse(r.content[0].text).result;
 
+const SCHEMA = JSON.stringify({ type: 'object', properties: { metadata: { type: 'object' }, general: { type: 'object' } } });
+
 function make(feed: string | Error = FEED, answer = '{}') {
   const request = jest.fn(async (path: string, _opts?: any) => {
     if (path === '/sap/bc/adt/repository/generators') {
       if (feed instanceof Error) throw feed;
       return { status: 200, body: feed, headers: {} };
     }
+    if (path.endsWith('/schema')) return { status: 200, body: SCHEMA, headers: {} };
     return { status: 200, body: answer, headers: {} };
   });
   const client: any = { httpClient: { request }, rapGenGetContent: jest.fn(async () => ({ legacy: true })) };
@@ -91,7 +94,8 @@ describe('RapGeneratorHandlers over the feed', () => {
     const { handler, request } = make(FEED, '<objectReferences><objectReference uri="/u" type="BDEF/BDO" name="ZR_X" description="CREATE"/></objectReferences>');
     const res = parse(await handler.handle('rapGenPreview', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT }));
     expect(res.objects[0].name).toBe('ZR_X');
-    const [path, opts] = request.mock.calls[1];
+    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc/schema`);
+    const [path, opts] = request.mock.calls[2];
     expect(path).toBe(`${ROOT}/smbc/preview`);
     expect(opts.method).toBe('POST');
     expect(opts.body).toBe('{"metadata":{"package":"ZPKG","masterLanguage":"EN"},"general":{"referencedObjectName":"ZPARAMS"}}');
@@ -101,25 +105,25 @@ describe('RapGeneratorHandlers over the feed', () => {
   it('validates content against the package from the content metadata', async () => {
     const { handler, request } = make(FEED, '{"validationMessages":[]}');
     await handler.handle('rapGenValidateContent', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT });
-    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc/validation`);
-    expect(request.mock.calls[1][1].qs).toMatchObject({ referencedObject: TABLE, package: 'ZPKG' });
+    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc/validation`);
+    expect(request.mock.calls[2][1].qs).toMatchObject({ referencedObject: TABLE, package: 'ZPKG' });
   });
 
   it('runs at the generator root, without SAP query, always sending corrNr', async () => {
     const { handler, request } = make();
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: '', content: CONTENT });
-    expect(request.mock.calls[1][0]).toBe(`${ROOT}/smbc/validation`);
-    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc`);
-    expect(request.mock.calls[2][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
+    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc/validation`);
+    expect(request.mock.calls[3][0]).toBe(`${ROOT}/smbc`);
+    expect(request.mock.calls[3][1].qs).toEqual({ referencedObject: TABLE, corrNr: '' });
   });
 
   it('puts the target package first in a proposal without metadata (smbc) before running', async () => {
     const { handler, request } = make();
     const proposal = '{"businessConfManagement":{"maintenanceObjectId":"ZMO"},"businessService":{"serviceBindingName":"ZUI_X_O4"}}';
     await handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: proposal });
-    expect(request.mock.calls[2][0]).toBe(`${ROOT}/smbc`);
-    expect(Object.keys(JSON.parse(request.mock.calls[2][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
-    expect(JSON.parse(request.mock.calls[2][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
+    expect(request.mock.calls[3][0]).toBe(`${ROOT}/smbc`);
+    expect(Object.keys(JSON.parse(request.mock.calls[3][1].body))).toEqual(['metadata', 'businessConfManagement', 'businessService']);
+    expect(JSON.parse(request.mock.calls[3][1].body).metadata).toEqual({ package: 'ZPKG', masterLanguage: 'EN' });
   });
 
   it('does not run while validation reports an error', async () => {
@@ -128,7 +132,7 @@ describe('RapGeneratorHandlers over the feed', () => {
     const handler = new RapGeneratorHandlers({ httpClient: { request } } as any);
     await expect(handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', packageName: 'ZPKG', content: '{"a":1}' }))
       .rejects.toThrow(/validation failed, nothing generated.*use domain/);
-    expect(request.mock.calls.map(c => c[0])).toEqual(['/sap/bc/adt/repository/generators', `${ROOT}/smbc/validation`]);
+    expect(request.mock.calls.map(c => c[0])).toEqual(['/sap/bc/adt/repository/generators', `${ROOT}/smbc/schema`, `${ROOT}/smbc/validation`]);
   });
 
   it('sends generator requests stateless, as Eclipse does, and restores the session mode', async () => {
@@ -149,6 +153,17 @@ describe('RapGeneratorHandlers over the feed', () => {
     } finally { clearLedger(client); }
   });
 
+  it('orders the input by the generator schema and fills missing arrays, as Eclipse sends it', () => {
+    const schema = { properties: {
+      metadata: { type: 'object' }, options: { type: 'object' }, businessService: { type: 'object' },
+      businessObject: { type: 'object', properties: { dataModel: { type: 'object', properties: {
+        singleton: { type: 'object' }, tables: { type: 'array', items: { properties: { name: {}, entityName: {} } } }, textTables: { type: 'array' }, basisTableName: { type: 'string' } } },
+        behaviorImplementation: { type: 'object' } } } } };
+    const input = { metadata: { package: 'P' }, businessObject: { behaviorImplementation: { c: 1 }, dataModel: { basisTableName: 'T', tables: [{ entityName: 'E', name: 'T' }], singleton: {} } }, businessService: {}, options: {}, extra: 1 };
+    const out = orderBySchema(input, schema);
+    expect(JSON.stringify(out)).toBe('{"metadata":{"package":"P"},"options":{},"businessService":{},"businessObject":{"dataModel":{"singleton":{},"tables":[{"name":"T","entityName":"E"}],"textTables":[],"basisTableName":"T"},"behaviorImplementation":{"c":1}},"extra":1}');
+  });
+
   it('refuses to run without a target package', async () => {
     const { handler, request } = make();
     await expect(handler.handle('rapGenGenerate', { genId: 'smbc', refObjectUri: TABLE, transport: 'TR1', content: '{"a":1}' })).rejects.toThrow(/needs the target package/);
@@ -159,7 +174,7 @@ describe('RapGeneratorHandlers over the feed', () => {
     const bad = FEED.replace(`${ROOT}/smbc/preview`, `${ROOT}/smbc`);
     const { handler, request } = make(bad);
     await expect(handler.handle('rapGenPreview', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT })).rejects.toThrow(/not at its expected path/);
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls.map(c => c[0])).toEqual(['/sap/bc/adt/repository/generators', `${ROOT}/smbc/schema`]);
   });
 
   it('accepts the id without hyphen (uiservice for ui-service)', async () => {

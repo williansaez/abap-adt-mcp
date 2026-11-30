@@ -124,6 +124,19 @@ export function withMetadata(content: any, packageName: string, masterLanguage: 
   return { metadata: { ...meta, package: packageName, masterLanguage: meta.masterLanguage || masterLanguage }, ...rest };
 }
 
+/** Keys in the schema's property order (unknown keys after), missing array properties as [], recursively. */
+export function orderBySchema(value: any, schema: any): any {
+  if (Array.isArray(value)) return schema?.items ? value.map(v => orderBySchema(v, schema.items)) : value;
+  if (!value || typeof value !== 'object' || !schema?.properties) return value;
+  const out: any = {};
+  for (const [key, sub] of Object.entries<any>(schema.properties)) {
+    if (key in value) out[key] = orderBySchema(value[key], sub);
+    else if (sub?.type === 'array') out[key] = [];
+  }
+  for (const key of Object.keys(value)) if (!(key in out)) out[key] = value[key];
+  return out;
+}
+
 const asJson = (body: string) => { try { return JSON.parse(body); } catch { return body; } };
 
 /**
@@ -273,13 +286,13 @@ export class RapGeneratorHandlers extends BaseHandler {
       case 'rapGenValidateContent': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'validation',
-          (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, this.input(args, content)).then(parseValidation),
+          async (e) => this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, await this.input(e, args, content)).then(parseValidation),
           () => this.adtclient.rapGenValidateContent(args.genId, args.refObjectUri, content)), 'validate generator content');
       }
       case 'rapGenPreview': {
         const content = this.parseContent(args.content);
         return this.run(() => this.viaFeed(args, 'preview',
-          (e) => this.post(e, 'preview', { referencedObject: args.refObjectUri }, this.input(args, content)).then(parsePreview),
+          async (e) => this.post(e, 'preview', { referencedObject: args.refObjectUri }, await this.input(e, args, content)).then(parsePreview),
           () => this.adtclient.rapGenPreview(args.genId, args.refObjectUri, content)), 'preview generation');
       }
       case 'rapGenGenerate': {
@@ -288,9 +301,10 @@ export class RapGeneratorHandlers extends BaseHandler {
           async (e) => {
             if (!packageOf(args, content)) throw new McpError(ErrorCode.InvalidParams, 'rapGenGenerate needs the target package: pass packageName (the same one given to rapGenGetContent)');
             // as Eclipse does: no run while the generator's own validation reports an error
-            const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, this.input(args, content)));
+            const input = await this.input(e, args, content);
+            const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri, package: packageOf(args, content), checks: 'package,referencedobject,authorization' }, input));
             if (isError(validation)) throw new McpError(ErrorCode.InvalidParams, `Generator ${e.id} validation failed, nothing generated: ${JSON.stringify(validation)}`);
-            return this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, this.input(args, content), true).then(parsePreview);
+            return this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, input, true).then(parsePreview);
           },
           () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
       }
@@ -302,9 +316,18 @@ export class RapGeneratorHandlers extends BaseHandler {
   }
 
   /** Content as SAP's generators take it: metadata first, with the target package and master language. */
-  private input(args: any, content: any): any {
+  /**
+   * Content as Eclipse sends it: metadata first (target package, master language), keys in the order of
+   * the generator's schema and missing arrays as [] (Eclipse's smbc body, captured on S/4HANA Cloud).
+   */
+  private async input(e: GeneratorEntry, args: any, content: any): Promise<any> {
     const pkg = packageOf(args, content);
-    return pkg ? withMetadata(content, pkg, String((this.adtclient as any).language || 'EN').toUpperCase()) : content;
+    if (!pkg) return content;
+    const withMeta = withMetadata(content, pkg, String((this.adtclient as any).language || 'EN').toUpperCase());
+    if (!e.links.schema) return withMeta;
+    let schema: any;
+    try { schema = JSON.parse(await this.get(e, 'schema', { referencedObject: args.refObjectUri, package: pkg })); } catch { return withMeta; }
+    return orderBySchema(withMeta, schema);
   }
 
   /**
