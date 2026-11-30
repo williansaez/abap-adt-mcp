@@ -29,7 +29,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'usageReferences', 'syntaxCheckTypes', 'codeCompletionFull', 'runClass', 'codeCompletionElement',
     'usageReferenceSnippets', 'fixProposals', 'fixEdits', 'fragmentMappings', 'abapDocumentation'],
   objectSource: ['getObjectSource', 'setObjectSource', 'editObjectSource', 'getMethodSource', 'setMethodSource'],
-  objectDeletion: ['deleteObject'],
+  objectDeletion: ['deleteObject', 'deletionCheck'],
   objectManagement: ['activateObjects', 'activateByName', 'inactiveObjects', 'activatePackage'],
   objectRegistration: ['objectRegistrationInfo', 'validateNewObject', 'createObject', 'creatableTypeDetails'],
   node: ['nodeContents', 'mainPrograms'],
@@ -104,7 +104,7 @@ export const READ_ONLY_TOOLS = new Set([
   // traces reads
   'tracesList', 'tracesListRequests', 'tracesHitList', 'tracesDbAccess', 'tracesStatements',
   // misc
-  'revisions', 'listLocks', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
+  'revisions', 'listLocks', 'deletionCheck', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
   'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile',
 ]);
 
