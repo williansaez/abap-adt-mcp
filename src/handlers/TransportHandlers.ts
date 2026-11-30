@@ -5,6 +5,7 @@ import { ADTClient } from "abap-adt-api";
 import { createTwoFilesPatch } from 'diff';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 import { findInUserTree, isEmptyTransportsOfUser, parseUserTreeWithoutTargets } from '../lib/transportTree740.js';
+import { createRequestViaTransportRequests } from '../lib/transportRequest.js';
 
 export class TransportHandlers extends BaseHandler {
     getTools(): ToolDefinition[] {
@@ -613,7 +614,7 @@ export class TransportHandlers extends BaseHandler {
     async handleCreateTransport(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const transportResult = await this.adtclient.createTransport(
+            const transportResult = await this.createRequest(
                 args.objSourceUrl,
                 args.REQUEST_TEXT,
                 args.DEVCLASS,
@@ -636,6 +637,61 @@ export class TransportHandlers extends BaseHandler {
             this.trackRequest(startTime, false);
             throw this.adtFailure(`Failed to create transport`, error);
         }
+    }
+
+    /**
+     * Creates a workbench request. A transport target group such as /XS4_ATO/ (S/4HANA Cloud) goes
+     * straight to the Eclipse ADT path (/cts/transportrequests, explicit target): the classic
+     * /cts/transports path creates the request there and then fails (CTSPRJ070, TK164), leaving an
+     * empty request behind (issue #107). Any other system keeps the classic path, with the new one
+     * as a retry when the classic call fails and a target is known.
+     */
+    private async createRequest(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any): Promise<string> {
+        const targetOf = async (): Promise<string> => {
+            try {
+                const ti: any = info ?? await this.adtclient.transportInfo(objSourceUrl, devClass);
+                const own = String(ti?.TARSYSTEM || '').trim();
+                if (own) return own;
+                // Some systems only report the target on the package's existing requests.
+                const tr = (Array.isArray(ti?.TRANSPORTS) ? ti.TRANSPORTS : []).find((t: any) => String(t?.TRFUNCTION || 'K').toUpperCase() === 'K' && t?.TARSYSTEM);
+                return String(tr?.TARSYSTEM || '').trim();
+            } catch { return ''; }
+        };
+        const viaRequests = async (target: string) => {
+            const owner = await this.logonUser();
+            return createRequestViaTransportRequests(this.adtclient.httpClient as any, { text, target, owner });
+        };
+
+        const target = await targetOf();
+        if (/^\/.+\/$/.test(target)) return viaRequests(target);
+        try {
+            return await this.adtclient.createTransport(objSourceUrl, text, devClass as string, transportLayer);
+        } catch (first: any) {
+            if (!target) throw first;
+            try {
+                return await viaRequests(target);
+            } catch (second: any) {
+                if (first && typeof first === 'object') {
+                    try { first.message = `${first.message} (retry on /sap/bc/adt/cts/transportrequests also failed: ${second?.message || second})`; } catch { /* read-only message */ }
+                }
+                throw first;
+            }
+        }
+    }
+
+    /**
+     * The SAP user of this session, owner of the new request's task (as Eclipse ADT sends it).
+     * SSO/OAuth clients carry a placeholder name, so the session asks the system; unknown leaves the
+     * request without a task, which the first save into it then creates.
+     */
+    private async logonUser(): Promise<string | undefined> {
+        const u = String((this.adtclient as any).username || '').toUpperCase();
+        if (u && !['SSO', 'SSO2', 'OAUTH', 'BROWSER'].includes(u)) return u;
+        try {
+            const res = await this.adtclient.httpClient.request('/sap/bc/adt/core/http/systeminformation', { headers: { Accept: 'application/vnd.sap.adt.core.http.systeminformation.v1+json, application/json' } });
+            const m = /"userName"\s*:\s*"([^"]+)"/.exec(String(res?.body || ''));
+            return m ? m[1].toUpperCase() : undefined;
+        } catch { return undefined; }
     }
 
     async handleHasTransportConfig(args: any): Promise<any> {
@@ -1071,7 +1127,7 @@ export class TransportHandlers extends BaseHandler {
             }
             if (args.createIfMissing === true) {
                 const text = args.requestText || `abap-adt-mcp: changes in ${devClass || 'package'}`;
-                const created = await this.adtclient.createTransport(args.objSourceUrl, text, devClass);
+                const created = await this.createRequest(args.objSourceUrl, text, devClass, undefined, info);
                 return done({ transport: created, needsTransport: true, created: true, reason: 'no modifiable transport existed; a new one was created' });
             }
             return done({ transport: null, needsTransport: true, reason: 'transportable package but no modifiable transport for the current user: call createTransport or rerun with createIfMissing=true' });
