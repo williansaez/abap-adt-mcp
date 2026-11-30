@@ -59,6 +59,13 @@ describe('IamHandlers', () => {
         expect(r.apps).toEqual([{ assignment: 'ZABC_CAT_0001', appId: 'ZABC_MBC' }, { assignment: 'ZABC_CAT_0003', appId: 'ZABC_OTHER' }]);
     });
 
+    it('iamPublishStatus does not claim an IAM App is published from its publishStatus', async () => {
+        const { handler } = makeHandler(() => SIA6_XML.replace('<sia6:publishStatus/>', '<sia6:publishStatus>p</sia6:publishStatus>'));
+        const r = parse(await handler.handle('iamPublishStatus', { type: 'SIA6', name: 'ZABC_MBC' }));
+        expect(r.publishStatus).toBe('p');
+        expect(r).not.toHaveProperty('published');
+    });
+
     it('createIamObject posts blues XML to the collection with the transport', async () => {
         const { client, handler } = makeHandler();
         const r = parse(await handler.handle('createIamObject', { type: 'SIA6', name: 'ZABC_MBC', packageName: 'ZPKG', transport: 'CB0000000001' }));
@@ -106,8 +113,8 @@ describe('IamHandlers', () => {
         await handler.handle('publishIamObject', { type: 'SIA1', name: 'ZABC_CAT' });
         await handler.handle('publishIamObject', { type: 'SIA6', name: 'ZABC_MBC' });
         expect(client.httpClient.request.mock.calls.map((c: any[]) => [c[0], c[1].method, c[1].qs])).toEqual([
-            ['/sap/bc/adt/aps/cloud/iam/sia1/$publish', 'POST', { name: 'ZABC_CAT' }],
-            ['/sap/bc/adt/aps/cloud/iam/sia6/publish', 'POST', { name: 'ZABC_MBC' }]
+            ['/sap/bc/adt/aps/cloud/iam/sia1/$publish', 'POST', { businessCatalogID: 'ZABC_CAT' }],
+            ['/sap/bc/adt/aps/cloud/iam/sia6/publish', 'POST', { application: 'ZABC_MBC' }]
         ]);
     });
 });
