@@ -72,7 +72,9 @@ describe('RapGeneratorHandlers over the feed', () => {
     expect(res.metadata.package).toBe('ZPKG');
     const [path, opts] = request.mock.calls[1];
     expect(path).toBe(`${ROOT}/smbc/content`);
-    expect(opts).toMatchObject({ method: 'GET', qs: { referencedObject: TABLE, package: 'ZPKG' }, headers: { Accept: CT } });
+    expect(opts).toMatchObject({ method: 'GET', qs: { referencedObject: TABLE, package: 'ZPKG' } });
+    // parameters off the Accept type: SAP answers 404 to "...+json; framework=generators.v1"
+    expect(opts.headers.Accept).toBe('application/vnd.sap.adt.serverdriven.content.v1+json, */*;q=0.8');
   });
 
   it('previews with a POST of the content, key order kept', async () => {
@@ -105,6 +107,12 @@ describe('RapGeneratorHandlers over the feed', () => {
     const { handler, request } = make(bad);
     await expect(handler.handle('rapGenPreview', { genId: 'smbc', refObjectUri: TABLE, content: CONTENT })).rejects.toThrow(/not at its expected path/);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts the id without hyphen (uiservice for ui-service)', async () => {
+    const { handler, request } = make(FEED, CONTENT);
+    await handler.handle('rapGenGetContent', { genId: 'uiservice', refObjectUri: TABLE, packageName: 'ZPKG' });
+    expect(request.mock.calls[1][0]).toBe(`${ROOT}/ui-service/content`);
   });
 
   it('names the offered ids when the generator is not in the feed', async () => {

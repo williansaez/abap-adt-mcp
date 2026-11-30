@@ -264,24 +264,22 @@ export class RapGeneratorHandlers extends BaseHandler {
     try { entries = await this.feed(args.refObjectUri); } catch (error: any) {
       if (!LEGACY_IDS.has(args.genId)) throw error;
     }
-    const entry = entries?.find(e => e.id === args.genId);
+    const entry = entries?.find(e => e.id === args.genId) || entries?.find(e => e.id.replace(/-/g, '') === args.genId);
     if (entry) return withFeed(entry);
     if (LEGACY_IDS.has(args.genId) && !entries?.length) return legacy();
     throw new McpError(ErrorCode.InvalidParams, `Generator ${args.genId} is not offered for ${args.refObjectUri}. Available: ${entries?.map(e => e.id).join(', ') || 'none'} (see rapGenList)`);
   }
 
   private async get(e: GeneratorEntry, key: string, qs: Record<string, any>): Promise<string> {
-    const accept = e.links[key]?.type || 'application/json, application/xml;q=0.9, */*;q=0.5';
-    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: accept } });
+    const resp = await this.adtclient.httpClient.request(endpointPath(e, key), { method: 'GET', qs: clean(qs), headers: { Accept: acceptFor(e.links[key]?.type) } });
     return resp.body;
   }
 
   private async post(e: GeneratorEntry, key: string, qs: Record<string, any>, content: any, keepEmpty = false): Promise<string> {
     const contentType = e.links.content?.type || 'application/vnd.sap.adt.repository.generator.content.v1+json';
-    const accept = e.links[key]?.type || 'application/xml, application/json;q=0.9, */*;q=0.5';
     const resp = await this.adtclient.httpClient.request(endpointPath(e, key), {
       method: 'POST', qs: clean(qs, keepEmpty), body: JSON.stringify(content),
-      headers: { 'Content-Type': contentType, Accept: accept }
+      headers: { 'Content-Type': contentType, Accept: acceptFor(e.links[key]?.type) }
     });
     return resp.body;
   }
@@ -312,6 +310,15 @@ export class RapGeneratorHandlers extends BaseHandler {
       throw this.adtFailure(`Failed to ${action}`, error);
     }
   }
+}
+
+/**
+ * Accept header for a feed link type. SAP answers 404 when Accept carries the type's parameters
+ * ("...content.v1+json; framework=generators.v1", seen on S/4HANA Cloud), so send the bare type.
+ */
+export function acceptFor(type?: string): string {
+  const bare = type?.split(';')[0].trim();
+  return bare ? `${bare}, */*;q=0.8` : 'application/json, application/xml;q=0.9, */*;q=0.8';
 }
 
 /** Drop empty query values; corrNr stays even when empty (SAP expects it on the run). */
