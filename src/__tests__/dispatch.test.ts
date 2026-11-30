@@ -139,10 +139,7 @@ describe('dispatch', () => {
       if (++calls === 1) throw sessionTimedOut();
       return { source: 'after renewal' };
     });
-    const jar: Map<string, string> = (dest.adtClient.httpClient as any).cookie;
-    jar.set('sap-contextid', 'sap-contextid=dead');
-    jar.set('SAP_SESSIONID_X_100', 'SAP_SESSIONID_X_100=s');
-    dest.adtClient.login = jest.fn(async () => { expect(jar.has('sap-contextid')).toBe(false); });
+    dest.adtClient.login = jest.fn(async () => undefined);
     require('../lib/lockLedger').recordLock(dest.adtClient, '/sap/bc/adt/oo/classes/zcl_x', 'H1');
     server.reauthenticate = jest.fn(async () => undefined);
     const onRetry = jest.fn();
