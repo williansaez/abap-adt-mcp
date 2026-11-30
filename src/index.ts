@@ -535,11 +535,10 @@ export class AbapAdtServer extends Server {
     const dest = this.getDestination(name);
     if (dest.rfcClient) return this.reauthenticate(name);
     dest.cookieClient?.forgetCookies(/^sap-contextid$/i);
-    const jar: Map<string, string> | undefined = (dest.adtClient.httpClient as any).cookie;
-    if (jar instanceof Map) for (const k of [...jar.keys()]) if (/^sap-contextid$/i.test(k)) jar.delete(k);
     try {
-      // login() starts a fresh cookie jar and CSRF token (basic, OAuth); over
-      // the cookie client the SSO cookies carry the logon.
+      // login() empties abap-adt-api's own cookie jar (dead sap-contextid
+      // included) and fetches a new CSRF token; over the cookie client the SSO
+      // cookies carry the logon.
       await dest.adtClient.login();
     } catch (e) {
       if (classifyAdtError(e).kind !== 'sessionExpired') throw e;
