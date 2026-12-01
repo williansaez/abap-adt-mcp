@@ -26,17 +26,15 @@ const CSS = `
 --warn-bg:#2b2210;--warn-line:#5a4516;--warn-ink:#f2cd7a;
 --fail-bg:#2d1718;--fail-line:#5e2b2d;--fail-ink:#ffb1b1;
 --chip-bg:#2a2a2a;--chip-ink:#d6d6d6}}
-@media (max-width:600px){:root{--h:44px;--gut:16px}}
 
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding:128px 0 80px}
-body{margin:0;-webkit-tap-highlight-color:transparent;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--ground);color:var(--text);font:15px/22px var(--font)}
+html{scroll-padding:128px 0 80px}
+body{margin:0;min-width:1024px;min-height:100vh;display:flex;flex-direction:column;background:var(--ground);color:var(--text);font:15px/22px var(--font)}
 h1,h2,h3,p,ul,ol,dl,dd,pre,fieldset{margin:0}
 ul{padding:0;list-style:none}
 fieldset{padding:0;border:0;min-width:0}
 legend{padding:0}
 button,input,select{font:inherit;color:inherit}
-a,button,input,select,label{touch-action:manipulation}
 h1,h2{text-wrap:balance}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -44,7 +42,7 @@ h1:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;left:8px;top:-48px;z-index:3;padding:8px 12px;border-radius:var(--r-ctl);background:var(--primary);color:var(--on-primary)}
 .skip:focus{top:8px}
-.wrap{width:100%;max-width:1008px;margin:0 auto;padding:0 var(--gut)}
+.wrap{width:100%;max-width:1400px;margin:0 auto;padding:0 var(--gut)}
 .num{font-variant-numeric:tabular-nums}
 .mono{font-family:var(--mono)}
 .sprite{position:absolute;width:0;height:0}
@@ -120,15 +118,17 @@ h2{font-size:17px;line-height:24px;font-weight:600}
 /* cards and the systems list */
 .card{margin-top:16px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface)}
 .card.dashed{border-style:dashed;border-color:var(--control);background:transparent}
-.row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:12px;row-gap:8px;padding:14px 16px;border-top:1px solid var(--rule)}
+.row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;column-gap:12px;row-gap:4px;padding:8px 16px;border-top:1px solid var(--rule)}
 .card>:first-child{border-top:0}
 .row.saved{animation:flash 1.2s ease-out}
-.row .lamp{grid-column:1;margin-top:2px}
-.row .body{grid-column:2;min-width:0}
-.row .acts{grid-column:3;display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start}
-.line1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.row .lamp{grid-column:1;margin-top:7px}
+.row .body{grid-column:2;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;min-height:32px}
+.row .acts{grid-column:3;display:flex;gap:4px;align-items:flex-start}
+.row .acts .btn{height:32px;padding:0 12px}
+.line1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;flex:0 1 440px}
 .name{font:600 15px/22px var(--mono);overflow-wrap:anywhere}
-.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;margin-top:2px;color:var(--muted);font-size:13px;line-height:18px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;color:var(--muted);font-size:13px;line-height:18px}
+.row .meta{flex:1 1 360px}
 .meta .url{font-family:var(--mono);overflow-wrap:anywhere}
 .meta .note{display:inline-flex;align-items:center;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;flex:none;height:20px;padding:0 8px;border-radius:999px;background:var(--chip-bg);color:var(--chip-ink);font-size:12px;line-height:20px;font-weight:500;white-space:nowrap}
@@ -142,17 +142,23 @@ h2{font-size:17px;line-height:24px;font-weight:600}
 .confirm p{flex:1 1 260px;min-width:0}
 .confirm p span{display:block;color:var(--muted);font-size:13px;line-height:18px}
 
-/* forms */
-.form{display:grid;gap:16px;padding:20px 16px;border-top:1px solid var(--rule);animation:rise .14s var(--ease)}
-dialog.modal{width:min(880px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 48px);margin:auto;padding:0;overflow:auto;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);box-shadow:0 12px 40px rgba(0,0,0,.28)}
+/* forms: the add and edit dialog keeps its title and its buttons in place; only the body scrolls */
+.form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;animation:rise .14s var(--ease)}
+dialog.modal{width:min(1100px,92vw);max-width:none;max-height:calc(100vh - 48px);margin:auto;padding:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);box-shadow:0 12px 40px rgba(0,0,0,.28)}
+dialog.modal[open]{display:flex;flex-direction:column}
 dialog.modal::backdrop{background:rgba(0,0,0,.45)}
-dialog.modal .form{border-top:0;padding:20px 24px 0}
-dialog.modal .form>.acts{position:sticky;bottom:0;margin:0 -24px;padding:12px 24px;border-top:1px solid var(--rule);background:var(--surface)}
 html:has(dialog.modal[open]){overflow:hidden}
-@media (max-width:600px){dialog.modal{width:100vw;max-height:100vh;height:100vh;border-radius:0;border:0}dialog.modal .form{padding:16px 16px 0}dialog.modal .form>.acts{margin:0 -16px;padding:12px 16px}}
-.fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.fhead{display:flex;align-items:center;gap:12px;flex:none;padding:14px 24px;border-bottom:1px solid var(--rule)}
+.fhead h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.fhead .btn{width:var(--h);padding:0}
+.fbody{display:grid;gap:16px;flex:1 1 auto;min-height:0;align-content:start;overflow:auto;padding:20px 24px}
+.ffoot{display:grid;gap:12px;flex:none;padding:12px 24px;border-top:1px solid var(--rule);background:var(--surface)}
+.ffoot .acts{justify-content:flex-end}
+.fields{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
 .field{display:grid;gap:6px;align-content:start;min-width:0}
-.field.s2{grid-column:span 2}.field.s3{grid-column:span 3}.field.s4{grid-column:span 4}.field.s6{grid-column:span 6}
+.field.s3{grid-column:span 3}.field.s4{grid-column:span 4}.field.s6{grid-column:span 6}.field.s8{grid-column:span 8}.field.s9{grid-column:span 9}.field.s12{grid-column:span 12}
+.switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.switches>:only-child{grid-column:1/-1}
 .field label,.field .lbl,legend{font-weight:500}
 .field label .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 legend{margin-bottom:6px}
@@ -161,8 +167,7 @@ legend{margin-bottom:6px}
 .err .ic{margin-top:1px}
 .input{width:100%;height:var(--h);padding:0 10px;border:1px solid var(--field);border-radius:var(--r-ctl);background:var(--surface);color:var(--text)}
 .input.mono{font-size:14px}
-.input.short{max-width:120px}
-.input::placeholder{color:var(--muted);opacity:1}
+.input::placeholder,.tags input::placeholder{color:var(--field);opacity:1}
 .input[aria-invalid=true]{border-color:var(--fail);box-shadow:inset 0 0 0 1px var(--fail)}
 .input:disabled{border-color:var(--border);background:var(--raised);color:var(--muted)}
 .check{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
@@ -177,13 +182,14 @@ legend{margin-bottom:6px}
 
 /* form groups: fixed sections, folding sections, "more options" */
 .fgroup{display:grid;gap:16px;padding-top:16px;border-top:1px solid var(--rule)}
+.fbody>.fgroup:first-child{padding-top:0;border-top:0}
 .fgroup h3,.fold>summary .gt{font-size:15px;line-height:22px;font-weight:600}
 .fold{display:block;padding-top:0}
 .fold>summary,.more>summary{list-style:none;cursor:pointer}
 .fold>summary::-webkit-details-marker,.more>summary::-webkit-details-marker{display:none}
-.fold>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:44px;padding:11px 0}
+.fold>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:40px;padding:9px 0}
 .fold>summary{position:relative;padding-right:28px}
-.fold>summary .chev{position:absolute;right:0;top:14px}
+.fold>summary .chev{position:absolute;right:0;top:12px}
 .fold>summary>.ic{color:var(--muted)}
 .fold>summary .gs{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 160px;min-width:0;color:var(--muted);font-size:13px;line-height:18px}
 .fold>summary .chev,.more>summary .chev{transition:transform .12s ease-out}
@@ -254,7 +260,7 @@ legend{margin-bottom:6px}
 
 /* status bar */
 .status{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--border);background:var(--ground)}
-.status .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:44px;padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom));color:var(--muted);font-size:13px;line-height:18px}
+.status .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:40px;padding-top:8px;padding-bottom:8px;color:var(--muted);font-size:13px;line-height:18px}
 .status .msg{display:flex;align-items:flex-start;gap:8px;flex:1 1 220px;min-width:0}
 .status .msg .ic{margin-top:1px}
 .status.done .msg{color:var(--text)}
@@ -299,15 +305,14 @@ legend{margin-bottom:6px}
 
 /* log rows */
 .lhead,.lbtn{display:grid;grid-template-columns:var(--lcols);column-gap:12px;align-items:center;padding:0 16px}
-.log.audit{--lcols:18px 128px minmax(0,1fr) 112px 104px 64px 16px}
-.log.trace{--lcols:18px 128px minmax(0,1fr) 112px 80px 64px 16px}
+.log.audit{--lcols:18px 150px minmax(0,5fr) minmax(110px,1fr) 112px 80px 16px}
+.log.trace{--lcols:18px 150px minmax(0,5fr) minmax(110px,1fr) 80px 80px 16px}
 .lhead{padding-top:9px;padding-bottom:9px;color:var(--muted);font-size:13px;line-height:18px}
 .lhead .r,.lbtn .dur{text-align:right}
-.lbtn{width:100%;min-height:44px;padding-top:6px;padding-bottom:6px;border:0;border-top:1px solid var(--rule);background:none;text-align:left;cursor:pointer}
+.lbtn{width:100%;min-height:40px;padding-top:6px;padding-bottom:6px;border:0;border-top:1px solid var(--rule);background:none;text-align:left;cursor:pointer}
 .lbtn:hover{background:var(--ground)}
 .lbtn:focus-visible{outline-offset:-2px}
 .lbtn .lamp{grid-column:1;grid-row:1;width:16px;height:16px}
-.lbtn .lm{display:contents}
 .lbtn .when{grid-column:2;grid-row:1;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lbtn .what{grid-column:3;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:14px/20px var(--mono)}
 .lbtn .what i{font-style:normal;color:var(--muted);margin-right:8px}
@@ -333,54 +338,14 @@ legend{margin-bottom:6px}
 .panel p>.hint{display:block}
 .page>.locked{margin-top:16px}
 
-@media (max-width:600px){
-html{scroll-padding-bottom:136px}
-.bar .wrap{flex-wrap:wrap;padding-top:6px}
-.brand{flex:1;min-height:36px}
-.nav{order:3;flex:1 0 100%;padding:6px 0 8px}
-.nav a{flex:1;height:36px}
-.seg button{padding-top:9px;padding-bottom:9px}
-.head .btn{flex:1 1 auto}
-.head h1{flex:1 0 100%}
-.row{grid-template-columns:18px minmax(0,1fr)}
-.row .acts{grid-column:2}
-.row .acts .btn.ghost{padding:0 10px}
-.tools{position:static}
-.result{grid-column:2}
-.field.s2,.field.s4{grid-column:span 6}
-.presets{grid-template-columns:minmax(0,1fr)}
-.tag{height:32px}
-.tag button{width:28px;height:28px}
-.eg button{height:32px}
-.picker .eg{padding-left:0}
-.picker .eg>span{position:static;flex:1 0 100%}
-.confirm .btn,.form .acts .btn,.empty .acts .btn,.panel .acts .btn{flex:1 1 auto}
-.irow .edit{grid-template-columns:minmax(0,1fr)}
-.irow .state{grid-column:2}
-.bulk .check{flex:1 0 100%}
-.status .btn{flex:1 1 auto}
-.status progress{flex:1 1 100%}
-.lhead{display:none}
-.log.audit,.log.trace{--lcols:16px minmax(0,1fr) auto 16px}
-.lbtn{row-gap:2px}
-.lbtn .what{grid-column:2}
-.lbtn .dur{grid-column:3}
-.lbtn .chev{grid-column:4}
-.lbtn .lm{display:flex;flex-wrap:wrap;gap:0 12px;grid-column:2/-1;grid-row:2}
-.ldet{padding-left:16px}
-.ldet dl,.panel dl{grid-template-columns:minmax(0,1fr);gap:0}
-.ldet dd,.panel dd{margin-bottom:6px}
-}
 @media (prefers-reduced-motion:reduce){
 *,*::before,*::after{animation:none!important;transition:none!important}
 }
 /* ===== CONSOLE CSS: END ===== */
-/* additions beyond the mockup: wrappers that take no box of their own, and every field full width at 600px (spec 3.3) */
+/* additions beyond the mockup: wrappers that take no box of their own */
 .sbody,.sbelow{display:contents}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
-@media (max-width:600px){.field.s3{grid-column:span 6}}
 .btn .lamp{width:16px;height:16px}
-@media (max-width:600px){.btn.small{height:44px}.tabs button{padding:11px 0 9px}}
 `;
 
 const SPRITE = `<svg class="sprite" aria-hidden="true">
@@ -407,6 +372,9 @@ const M = __MESSAGES__;
 let lang = (navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt-BR' : 'en';
 const t = (k) => (M[lang] && M[lang][k]) || M.en[k] || k;
 // {x} placeholders are replaced with split and join: a system name may contain a dollar sign.
+// A placeholder must not pass for a value: it always reads as an example.
+const eg = (v) => t('phEg') + ' ' + v;
+const EXAMPLE_URL = 'https:' + '//my-sap-host:44300';
 const tf = (k, vars) => { let s = t(k); for (const n of Object.keys(vars || {})) s = s.split('{' + n + '}').join(String(vars[n])); return s; };
 // Kept for this tab only, so a reload works after the fragment is cleared.
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || sessionStorage.getItem('adtConsoleToken');
@@ -556,6 +524,9 @@ function systemRow(s, i) {
   const chips = [];
   if (isOn(e.default)) chips.push($('span', { class: 'chip' }, t('default')));
   if (isOn(p.readOnly)) chips.push($('span', { class: 'chip' }, icon('lock'), t('readOnlyChip')));
+  // Write access is the default, so it is shown whenever nothing limits it.
+  const pk = p.allowedPackages;
+  if (!isOn(p.readOnly) && !(Array.isArray(pk) ? pk.length : String(pk || '').trim())) chips.push($('span', { class: 'chip warn' }, icon('warn'), t('polWritesAll')));
   if (isOn(p.allowFreeSql)) chips.push($('span', { class: 'chip warn' }, t('polSql')));
   else if (isOn(p.allowDataPreview)) chips.push($('span', { class: 'chip warn' }, t('polDataOpen')));
   if (isOn(e.insecureTls)) chips.push($('span', { class: 'chip warn' }, t('sumTlsOff')));
@@ -622,20 +593,21 @@ let saved = null; // the row that flashes after a save
 let editing = null; // the open form: { name, create, entry, draft, busy, error, ui }
 
 // ---- The form, generated from GET /api/schema -----------------------------
-// Presentation only: the width of each field in the 6-column grid. A field of the
+// Presentation only: the width of each field in the 12-column grid. A field of the
 // schema that is not named here still renders (raw key, no help, full width, last).
 const SPAN = {
-  url: 4, client: 6, language: 6, transport: 6, authType: 6, user: 3, password: 6,
-  'oauth.tokenUrl': 6, 'oauth.clientId': 6, 'oauth.clientSecret': 6, 'oauth.scope': 6,
-  'sso2.command': 6, 'sso2.args': 6, 'sso2.timeoutMs': 6,
-  'tls.ca': 6, 'tls.servername': 3, 'tls.cert': 3, 'tls.key': 3, 'tls.pfx': 3, 'tls.passphrase': 6,
-  'rfc.ashost': 4, 'rfc.sysnr': 2, 'rfc.mshost': 4, 'rfc.sysid': 2, 'rfc.group': 3, 'rfc.msserv': 3, 'rfc.saprouter': 6,
-  'rfc.gwhost': 3, 'rfc.gwserv': 3, 'rfc.sdkPath': 6, 'rfc.sessions': 6, gitUser: 3, gitPassword: 6,
+  name: 3, url: 6, client: 3, language: 4, transport: 8, authType: 4, user: 4, password: 4,
+  'oauth.tokenUrl': 8, 'oauth.clientId': 6, 'oauth.clientSecret': 6, 'oauth.scope': 6,
+  'sso2.command': 8, 'sso2.args': 9, 'sso2.timeoutMs': 3,
+  'tls.ca': 8, 'tls.servername': 4, 'tls.cert': 4, 'tls.key': 4, 'tls.pfx': 4, 'tls.passphrase': 6,
+  'rfc.ashost': 8, 'rfc.sysnr': 4, 'rfc.mshost': 8, 'rfc.sysid': 4, 'rfc.group': 6, 'rfc.msserv': 6, 'rfc.saprouter': 12,
+  'rfc.gwhost': 6, 'rfc.gwserv': 6, 'rfc.sdkPath': 12, 'rfc.sessions': 12, gitUser: 6, gitPassword: 6,
+  'policy.allowedPackages': 6, 'policy.allowedTransports': 6,
 };
 const ROWS = ['default', 'insecureTls', 'policy.readOnly', 'policy.allowDataPreview', 'policy.allowFreeSql', 'policy.allowedPackages', 'policy.allowedTransports', 'policy.deniedTables', 'policy.deniedTools'];
-const SHORT = ['client', 'language', 'sso2.timeoutMs', 'rfc.sysnr', 'rfc.sysid'];
 const MORE = ['language', 'transport']; // folded under "More options" in Connection
-const known = (key) => key === 'name' || key in SPAN || ROWS.includes(key);
+const known = (key) => key in SPAN || ROWS.includes(key);
+const spanOf = (f) => (known(f.key) && SPAN[f.key]) || 12;
 const idOf = (key) => key.split('.').join('_');
 const NAME = { key: 'name', type: 'string', group: 'connection' }; // the key of the entry, not a schema field
 
@@ -748,7 +720,7 @@ const paintPickers = () => { for (const p of pickerPaint) p(); };
 function listField(f, id, label, hint, did, bad) {
   if (isLocked(f)) {
     const lid = id + '-l';
-    return $('div', { class: 'field s6', 'data-f': f.key }, $('span', { class: 'lbl', id: lid }, label),
+    return $('div', { class: 'field s' + spanOf(f), 'data-f': f.key }, $('span', { class: 'lbl', id: lid }, label),
       $('div', { class: 'tags off', role: 'group', 'aria-labelledby': lid, 'aria-describedby': did }, curValue(f).map((s) => $('span', { class: 'tag', translate: 'no' }, s))), hint);
   }
   const input = $('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: t(LIST_HINT[f.key] || 'listAdd'), 'data-k': 'in-' + f.key, 'aria-describedby': did, 'aria-invalid': bad });
@@ -778,7 +750,7 @@ function listField(f, id, label, hint, did, bad) {
   input.addEventListener('blur', () => { if (input.value.trim()) { add([input.value]); input.value = ''; } });
   paint();
   const eg = EXAMPLES[f.key] ? $('div', { class: 'eg' }, $('span', {}, t('listExamples')), EXAMPLES[f.key].map((x) => $('button', { type: 'button', translate: 'no', onclick: () => add([x]) }, x))) : null;
-  return $('div', { class: 'field s6', 'data-f': f.key }, $('label', { for: id }, label), box, hint, eg, f.key === 'policy.deniedTools' ? toolPicker(f) : null);
+  return $('div', { class: 'field s' + spanOf(f), 'data-f': f.key }, $('label', { for: id }, label), box, hint, eg, f.key === 'policy.deniedTools' ? toolPicker(f) : null);
 }
 
 // A fixed short list of common tools; each button mirrors the list above it (section 5.4.5).
@@ -802,7 +774,7 @@ function secretField(f, id, label, note) {
   if (isLocked(f)) {
     const inp = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', disabled: true, 'aria-describedby': note });
     inp.value = curValue(f);
-    return $('div', { class: 'field s6 secret', 'data-f': f.key }, $('label', { for: id }, label), inp);
+    return $('div', { class: 'field s' + spanOf(f) + ' secret', 'data-f': f.key }, $('label', { for: id }, label), inp);
   }
   const d = editing.draft, wrap = $('div', { class: 'sbody' }), below = $('div', { class: 'sbelow' });
   const stored = () => baseValue(f) === '***' && !d.replace[f.key];
@@ -811,7 +783,7 @@ function secretField(f, id, label, note) {
   const use = (r) => { input.value = r; setValue(f, r); paintBelow(); input.focus(); };
   function paintBelow() {
     const v = String(curValue(f)).trim(), isKc = KC_RE.test(v), isRef = REF_RE.test(v) || isKc, err = d.errors[f.key], r = refFor(f), nodes = [];
-    input.placeholder = hasStore() ? '' : r;
+    input.placeholder = hasStore() ? '' : eg(r);
     // A secret typed here is hidden; a reference stays readable.
     input.type = hasStore() && v && !isRef && v !== '***' && v.slice(0, 2) !== '$' + '{' ? 'password' : 'text';
     input.setAttribute('autocomplete', hasStore() ? 'new-password' : 'off');
@@ -841,7 +813,7 @@ function secretField(f, id, label, note) {
   }
   secretPaint.push(() => { if (!stored()) paintBelow(); });
   paintBody();
-  return $('div', { class: 'field s6 secret', 'data-f': f.key }, $('label', { for: id }, label), wrap);
+  return $('div', { class: 'field s' + spanOf(f) + ' secret', 'data-f': f.key }, $('label', { for: id }, label), wrap);
 }
 
 function renderField(f) {
@@ -859,7 +831,7 @@ function renderField(f) {
   }
   if (f.type === 'list') return listField(f, id, label, hint, did, bad);
   if (f.secret) return secretField(f, id, label, note);
-  const span = SHORT.includes(f.key) || !kn ? 6 : f.key === 'name' ? 2 : SPAN[f.key];
+  const span = spanOf(f);
   let control;
   if (f.type === 'enum') {
     const opts = f.options.includes(v) ? f.options : [...f.options, v]; // a value the page does not know stays selectable
@@ -876,9 +848,9 @@ function renderField(f) {
     select.value = v;
     control = $('span', { class: 'select block' }, select, icon('chev'));
   } else {
-    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, disabled: lock,
+    const attrs = { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, disabled: lock,
       oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); if (f.key === 'name') for (const p of secretPaint) p(); } };
-    if (f.key === 'url') Object.assign(attrs, { placeholder: 'https://my-sap-host:44300', inputmode: 'url' });
+    if (f.key === 'url') Object.assign(attrs, { placeholder: eg(EXAMPLE_URL), inputmode: 'url' });
     if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
     if (f.key === 'language') attrs.maxlength = '2';
     control = $('input', attrs);
@@ -887,12 +859,13 @@ function renderField(f) {
   return $('div', { class: 'field s' + span, 'data-f': f.key }, $('label', { for: id }, label), control, hint);
 }
 
-// Consecutive controls share one grid; a switch stands on its own line.
+// Consecutive controls share one grid, consecutive switches another (two to a line).
 function bodyOf(fields) {
-  const out = []; let grid = null;
+  const out = []; let grid = null, sws = null;
   for (const f of fields) {
     const n = renderField(f);
-    if (f.type === 'boolean') { grid = null; out.push(n); } else { if (!grid) { grid = $('div', { class: 'fields' }); out.push(grid); } grid.append(n); }
+    if (f.type === 'boolean') { grid = null; if (!sws) { sws = $('div', { class: 'switches' }); out.push(sws); } sws.append(n); }
+    else { sws = null; if (!grid) { grid = $('div', { class: 'fields' }); out.push(grid); } grid.append(n); }
   }
   return out;
 }
@@ -908,7 +881,7 @@ function summaryOf(g) {
     const list = (key) => valueOf(key) || [], on = (key) => !!valueOf(key), chip = (cls, text, ic) => $('span', { class: 'chip' + (cls ? ' ' + cls : '') }, ic ? icon(ic) : null, text);
     const pk = list('policy.allowedPackages'), out = [];
     out.push(on('policy.readOnly') ? chip('', t('readOnlyChip'), 'lock')
-      : pk.length ? chip('', tf('polPackages', { list: pk.slice(0, 2).join(', ') + (pk.length > 2 ? ' +' + (pk.length - 2) : '') })) : chip('', t('polWritesAll')));
+      : pk.length ? chip('', tf('polPackages', { list: pk.slice(0, 2).join(', ') + (pk.length > 2 ? ' +' + (pk.length - 2) : '') })) : chip('warn', t('polWritesAll'), 'warn'));
     out.push(on('policy.allowFreeSql') ? chip('warn', t('polSql')) : on('policy.allowDataPreview') ? chip('warn', t('polDataOpen')) : chip('', t('polDataClosed')));
     if (list('policy.deniedTables').length) out.push(chip('', tf('polTables', { n: list('policy.deniedTables').length })));
     if (list('policy.deniedTools').length) out.push(chip('', tf('polTools', { n: list('policy.deniedTools').length })));
@@ -988,9 +961,10 @@ function reform() {
   const old = document.getElementById('form');
   if (!old) return;
   const active = document.activeElement, k = active && active.dataset ? active.dataset.k : null;
-  const fresh = buildForm();
+  const fresh = buildForm(), top = old.querySelector('.fbody').scrollTop;
   old.replaceWith(fresh);
-  if (k) { const el = fresh.querySelector('[data-k="' + k + '"]'); if (el) el.focus(); }
+  fresh.querySelector('.fbody').scrollTop = top; // the body is what scrolls: a rebuild keeps its place
+  if (k) { const el = fresh.querySelector('[data-k="' + k + '"]'); if (el) el.focus({ preventScroll: true }); }
 }
 
 function paintSave() {
@@ -1003,6 +977,26 @@ function paintSave() {
   if (!ed.error) return;
   ui.slot.append(icon('fail'), $('span', { class: 'txt' }, ed.error.key ? t(ed.error.key) : ed.error.text));
   if (ed.error.reload) ui.slot.append($('button', { class: 'btn small', type: 'button', onclick: load }, t('reload')));
+}
+
+// Draft changes: a changed field, or a name other than the one the form opened with.
+const dirty = () => editing.draft.changed.size > 0 || editing.draft.name !== editing.name;
+// Escape, Cancel and the close button never drop a typed draft without asking (the question sits above the buttons).
+function closeForm(fromKey) {
+  const ed = editing;
+  if (ed.asking) { if (fromKey) { ed.asking = false; paintAsk(); ed.ui.cancel.focus(); } else ed.ui.keep.focus(); return; } // Escape takes the question back
+  if (!dirty()) { cancelForm(); return; }
+  ed.asking = true; paintAsk();
+  ed.ui.keep.focus();
+}
+function paintAsk() {
+  const ed = editing, ui = ed.ui;
+  ui.ask.replaceChildren();
+  ui.ask.hidden = !ed.asking;
+  if (!ed.asking) return;
+  ui.keep = $('button', { class: 'btn', type: 'button', 'data-k': 'keep-editing', onclick: () => closeForm(true) }, t('keepEditing'));
+  ui.ask.setAttribute('aria-label', t('discardAsk'));
+  ui.ask.append($('p', {}, t('discardAsk'), $('span', {}, t('discardNote'))), ui.keep, $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'discard-go', onclick: cancelForm }, t('discard')));
 }
 
 function cancelForm() {
@@ -1021,15 +1015,20 @@ function buildForm() {
   for (const k of Object.keys(listCtl)) delete listCtl[k];
   const slot = $('div', { class: 'banner fail', role: 'alert', hidden: true });
   const save = $('button', { class: 'btn primary', type: 'submit', 'data-k': 'save' }, t('save'));
-  ed.ui = { save, slot };
+  const cancel = $('button', { class: 'btn', type: 'button', 'data-k': 'cancel-form', onclick: () => closeForm(false) }, t('cancel'));
+  const ask = $('div', { class: 'confirm', role: 'group', hidden: true });
+  ed.ui = { save, slot, ask, cancel };
   const form = $('form', { class: 'form', id: 'form', novalidate: true,
     onsubmit: (ev) => { ev.preventDefault(); saveForm(); },
-    onkeydown: (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); cancelForm(); } } },
-    $('h2', { tabindex: '-1', 'data-k': 'title', id: 'form-title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
-    fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git'),
-    slot, $('div', { class: 'acts' }, save, $('button', { class: 'btn', type: 'button', onclick: cancelForm }, t('cancel'))));
+    onkeydown: (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); closeForm(true); } } },
+    $('div', { class: 'fhead' },
+      $('h2', { tabindex: '-1', 'data-k': 'title', id: 'form-title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
+      $('button', { class: 'btn ghost', type: 'button', 'data-k': 'close-form', 'aria-label': t('close'), onclick: () => closeForm(false) }, icon('x'))),
+    $('div', { class: 'fbody' }, fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git')),
+    $('div', { class: 'ffoot' }, slot, ask, $('div', { class: 'acts' }, cancel, save)));
   paintSummaries();
   paintSave();
+  paintAsk();
   // The slide-in plays once, when the form opens; a rebuild must not replay it.
   if (!ed.fresh) {
     form.style.animation = 'none';
@@ -1043,13 +1042,11 @@ function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
   confirming = null; notice = null;
-  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: s ? {} : { policy: true }, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
   clearDone();
   render();
-  const first = main.querySelector(matchMedia('(pointer: fine)').matches ? '[data-k="in-name"]' : '[data-k="title"]');
+  const first = main.querySelector('[data-k="in-name"]:not(:disabled)') || main.querySelector('[data-k="title"]');
   if (first) first.focus();
-  const form = document.getElementById('form');
-  if (form) form.scrollIntoView({ block: 'nearest' });
 }
 
 // Only what the user changed is rewritten; everything else goes back as it arrived.
@@ -1100,7 +1097,7 @@ function validate() {
     }
     if (!v) { if (f.required || (f.key === 'client' && valueOf('transport') === 'rfc')) bad('errRequired'); continue; } // an RFC logon always names its client
     if (f.secret) { if (v !== '***' && !REF_RE.test(v) && !KC_RE.test(v) && !hasStore()) bad('errSecret', { ref: refFor(f) }); continue; }
-    if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, 'https:' + '//my-sap-host:44300'); continue; }
+    if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, EXAMPLE_URL); continue; }
     if (f.type === 'number') {
       const r = RANGE[f.key] || [0, Number.MAX_SAFE_INTEGER], n = Number(v);
       if (!/^[0-9]+$/.test(v) || n < r[0] || n > r[1]) bad('errNumber', { min: r[0], max: r[1] });
@@ -1159,7 +1156,6 @@ let imp = null; // null | { loading } | { error } | the model: { files, rows, q,
 let iu = null; // the nodes of the open import screen, updated in place
 const urlKey = (u) => String(u || '').trim().toLowerCase();
 const CLIENT_RE = new RegExp('^[0-9]{3}$');
-const EXAMPLE_URL = 'https:' + '//my-sap-host:44300';
 const impLocked = (r) => r.added || r.result === 'pending' || r.result === 'saving' || r.result === 'ok';
 
 function impModel(data) {
@@ -1276,7 +1272,7 @@ function impRow(r, pop) {
     state,
     edit ? $('div', { class: 'edit' },
       impField(r, 'name', t('name'), { spellcheck: 'false' }),
-      impField(r, 'url', t('f_url'), { placeholder: 'https://my-sap-host:44300', inputmode: 'url' }, r.notes.includes('saprouter') ? t('importRouterHint') : null),
+      impField(r, 'url', t('f_url'), { placeholder: eg(EXAMPLE_URL), inputmode: 'url' }, r.notes.includes('saprouter') ? t('importRouterHint') : null),
       impField(r, 'client', t('f_client'), { inputmode: 'numeric', maxlength: '3' })) : null,
     st === 'fail' ? $('p', { class: 'err rowerr', id: id + 'x' }, icon('fail'), $('span', {}, r.message)) : null);
   return r.li;
@@ -1444,7 +1440,7 @@ function importScreen(page) {
     tools = $('div', { class: 'tools' }, $('div', { class: 'toolrow' }, $('label', { class: 'search' }, $('span', { class: 'sr' }, t('importSearch')), icon('search'), search), seg));
     if (!(imp.done && imp.rows.some((r) => r.result === 'fail'))) { // the result of a partial run shows only the failed rows, as the mockup does
       const all = $('input', { type: 'checkbox', id: 'imp-all', 'data-k': 'imp-all', onchange: (ev) => impSelectShown(ev.target.checked) }), allText = $('span');
-      const bulk = $('input', { class: 'input mono num', id: 'imp-client', type: 'text', inputmode: 'numeric', maxlength: '3', autocomplete: 'off', placeholder: '100', 'data-k': 'imp-client', oninput: (ev) => { imp.bulk = ev.target.value; paintImp(); } });
+      const bulk = $('input', { class: 'input mono num', id: 'imp-client', type: 'text', inputmode: 'numeric', maxlength: '3', autocomplete: 'off', placeholder: eg('100'), 'data-k': 'imp-client', oninput: (ev) => { imp.bulk = ev.target.value; paintImp(); } });
       bulk.value = imp.bulk;
       const setBtn = $('button', { class: 'btn small', type: 'button', 'data-k': 'imp-set', onclick: impSetClient });
       Object.assign(iu, { all, allText, setBtn });
@@ -1542,17 +1538,17 @@ function detEl(kind, e) {
 }
 function logRow(kind, e, i) {
   const lg = L[kind], look = kind === 'audit' ? auditLook(e.outcome) : traceLook(e);
-  const what = kind === 'audit' ? $('span', { class: 'what', translate: 'no' }, e.tool == null ? '' : String(e.tool))
-    : $('span', { class: 'what', translate: 'no' }, e.method ? $('i', {}, String(e.method)) : null, e.uri == null ? '' : String(e.uri));
+  const what = kind === 'audit' ? $('span', { class: 'what', translate: 'no', title: e.tool == null ? null : String(e.tool) }, e.tool == null ? '' : String(e.tool))
+    : $('span', { class: 'what', translate: 'no', title: [e.method, e.uri].filter((v) => v != null && v !== '').join(' ') }, e.method ? $('i', {}, String(e.method)) : null, e.uri == null ? '' : String(e.uri));
   const btn = $('button', { class: 'lbtn', type: 'button', 'aria-expanded': String(lg.open.has(i)), 'data-k': 'lg-row-' + i, onclick: () => {
     const on = !lg.open.has(i);
     if (on) lg.open.add(i); else lg.open.delete(i);
     btn.setAttribute('aria-expanded', String(on));
     if (on) li.append(detEl(kind, e)); else li.querySelector('.ldet').remove();
   } },
-  icon(look[1], 'lamp ' + look[0]), what,
-  $('span', { class: 'lm' }, $('span', { class: 'when' }, fmtTime(e.ts)), $('span', { class: 'sys', translate: 'no' }, e.destination == null ? '' : String(e.destination)),
-    $('span', { class: 'out' + (look[3] ? ' fine' : '') + (kind === 'trace' ? ' num' : '') }, look[2])),
+  icon(look[1], 'lamp ' + look[0]), what, $('span', { class: 'when' }, fmtTime(e.ts)),
+  $('span', { class: 'sys', translate: 'no', title: e.destination == null ? null : String(e.destination) }, e.destination == null ? '' : String(e.destination)),
+  $('span', { class: 'out' + (look[3] ? ' fine' : '') + (kind === 'trace' ? ' num' : '') }, look[2]),
   $('span', { class: 'dur' }, durEl(e.durationMs)), icon('chev-r', 'chev'));
   const li = $('li', {}, btn, lg.open.has(i) ? detEl(kind, e) : null);
   return li;
@@ -1778,7 +1774,7 @@ const screens = {
       page.append($('ul', { class: 'card' }, state.systems.map((s, i) => systemRow(s, i))));
     }
     // Add and Edit open in a dialog above the list; the page behind stays as it is.
-    if (editing) page.append($('dialog', { class: 'modal', id: 'formdlg', 'aria-labelledby': 'form-title', oncancel: (ev) => { ev.preventDefault(); cancelForm(); } }, buildForm()));
+    if (editing) page.append($('dialog', { class: 'modal', id: 'formdlg', 'aria-labelledby': 'form-title', oncancel: (ev) => { ev.preventDefault(); closeForm(true); } }, buildForm()));
     return 'applies';
   },
   import: importScreen,
@@ -1830,7 +1826,7 @@ if (token) load();
 `;
 
 export const PAGE_HTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">

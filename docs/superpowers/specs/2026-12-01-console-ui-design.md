@@ -4,7 +4,7 @@ Date: 2026-12-01. Status: proposed, waiting for the owner's approval. Scope: the
 
 This document defines the design so that an implementer makes no design decision. Where it is silent, copy the reference mockup. Where the two disagree: **tokens, CSS and DOM structure come from the mockup; words come from the i18n table in section 10; behaviour comes from this document.**
 
-- Reference mockup: [`console-ui-mockup.html`](console-ui-mockup.html). Self-contained, placeholder data, a state picker at the top (mockup only). Open it in a browser and compare each state at 900x650, at 375 wide, and in dark mode.
+- Reference mockup: [`console-ui-mockup.html`](console-ui-mockup.html). Self-contained, placeholder data, a state picker at the top (mockup only). Open it in a browser and compare each state at 1280x800 and 1920x1080, and in dark mode.
 - The CSS between `CONSOLE CSS: BEGIN` and `CONSOLE CSS: END` in the mockup is the authoritative stylesheet. Copy it verbatim into the `CSS` constant.
 - The `<svg class="sprite">` block in the mockup is the authoritative icon set. Copy it verbatim into the page skeleton.
 
@@ -17,7 +17,7 @@ Why it fits these users:
 - **They read status lights already.** SAP GUI lists (SM59 connection test, job overview, ALV) mark each line with a green, yellow or red light. Here each system carries the same kind of lamp at the start of its row: grey ring (not tested), spinner (testing), green disc with a check, amber triangle, red disc with a cross. Shape and word differ per state, so colour is never the only signal.
 - **They look at the bottom bar for "saved".** SAP GUI reports "Data was saved" in the status bar. The page has a status bar pinned to the bottom of the window: it carries the standing note, then "Saved S4D" or "Deleted S4D", then the action bar of the import. No toast, no timer.
 - **They know systems by SID and client.** The system name is set in a monospace face, like the SID in the SAP GUI status bar, next to "Client 100". Monospace has one job on the page: things the user types literally (names, addresses, paths, tool names).
-- **Many are not technical.** Everything is inline: no modal, no native `confirm()`, no hidden menus. Buttons carry words, not bare icons. Errors appear next to the field or the row that caused them and say what to do.
+- **Many are not technical.** Everything is inline, except the add and edit form, which opens in one dialog above the list; no native `confirm()`, no hidden menus. Buttons carry words, not bare icons. Errors appear next to the field or the row that caused them and say what to do.
 - **It must feel like a small native utility.** System font stack (Segoe UI on Windows, San Francisco on macOS), `theme-color` so the app-mode title bar matches the ground, a top bar with three sections, no hero, no decoration, no web font (the CSP forbids it anyway).
 
 Method (for the record): app-screen run of the taste skill, style `achromatic-ledger`, seed 482839673, kind `devtools`, screens `settings,list`. Adaptations, each forced by the brief: system fonts instead of Geist (no external requests), no sidebar (three sections fit a top bar), a dark theme derived from the style's neutral darks (the page must follow `prefers-color-scheme`), blue-grey ground `#f2f4f7` as the style's "face". Signature elements: the lamp and the status bar. Sentence case is used everywhere (both design skills ask for it; it also reads naturally in Portuguese).
@@ -94,9 +94,9 @@ Four text sizes (22, 17, 15, 13) plus the chip at 12 and mono inputs at 14. Noth
 
 ### 2.3 Space, radius, border, shadow, focus
 
-- Spacing scale (px): 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32. Gutter `--gut`: 24 (16 at 600px and below). Gap between page blocks: 16. Card row padding: 14 16 (import rows 12 16). Form padding: 20 16. Field gap: 16. Label to input: 6.
-- Control height `--h`: 36 (44 at 600px and below). Small buttons and the top-bar controls: 32.
-- Inner space of bordered or filled containers is never below 8px beside text. Three controls get their height from declared padding, not from a fixed height, so the space is real: segmented buttons `5px 12px` (`9px 12px` at 600px and below) inside a track with 2px padding; tabs `9px 0 7px` over their 2px line; the header row of the log table `9px 16px`. Chips and tags stay 20px and 24px tall with 8px side padding: their pill shape and the 4px above and below a 12px or 13px glyph are intended.
+- Spacing scale (px): 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32. Gutter `--gut`: 24. Gap between page blocks: 16. Card row padding: 14 16 (import rows 12 16). Dialog padding: 20 24. Field gap: 16. Label to input: 6.
+- Control height `--h`: 36. Small buttons and the top-bar controls: 32.
+- Inner space of bordered or filled containers is never below 8px beside text. Three controls get their height from declared padding, not from a fixed height, so the space is real: segmented buttons `5px 12px` inside a track with 2px padding; tabs `9px 0 7px` over their 2px line; the header row of the log table `9px 16px`. Chips and tags stay 20px and 24px tall with 8px side padding: their pill shape and the 4px above and below a 12px or 13px glyph are intended.
 - Radius: `--r-card` 8 (cards, banners, panels), `--r-ctl` 6 (buttons, inputs, selects, nav items, confirm strip, `pre`), `--r-in` 4 (inner button of a segmented control, tags, example buttons), 999 (chips, progress bar, switch track).
 - Borders: 1px solid. Empty-state frames: 1px dashed `--control`, transparent fill.
 - Shadows: none. Nothing floats. (`.input[aria-invalid=true]` uses a 1px inset box-shadow as a second border line, not as elevation.)
@@ -122,7 +122,7 @@ Four text sizes (22, 17, 15, 13) plus the chip at 12 and mono inputs at 14. Noth
 |  card(s)                                                      |
 |                                                               |
 +--------------------------------------------------------------+
-| status bar (sticky bottom): message ............ [actions]    |  min 44px, top rule
+| status bar (sticky bottom): message ............ [actions]    |  min 40px, top rule
 +--------------------------------------------------------------+
 ```
 
@@ -137,19 +137,14 @@ Four text sizes (22, 17, 15, 13) plus the chip at 12 and mono inputs at 14. Noth
 - Import: title, sub line, file line, then a card whose toolbar (search, filter, select-all, bulk client) sticks to the top of the window while the rows scroll. The status bar holds the summary and the Import button.
 - Logs: title row with Refresh and Export, tabs, one description line, file line, filter row, then the list. The first log row starts at about half the window height.
 
-### 3.3 Breakpoint: 600px and below (must work at 375px)
+### 3.3 Desktop only
 
-One breakpoint. At `max-width: 600px`:
+The console is used on Mac and PC screens only. There is no phone layout, no breakpoint and no touch sizing. Minimum supported window width: 1024px; below it the page keeps its desktop layout and scrolls sideways (`body` has `min-width: 1024px`). Check every screen at 1280x800, 1440x900 and 1920x1080.
 
-- `--h: 44px`, `--gut: 16px`.
-- Top bar wraps to two rows: brand and language select on the first, the three nav items on the second (equal widths, 36px tall).
-- Title row: h1 on its own line, the action buttons below it, each growing to fill the row.
-- System row: the actions move under the body (column 2). Ghost buttons use 10px side padding so Test, Edit and Delete fit on one line.
-- Form: every field takes the full width. Presets stack. Tags are 32px tall with 28px remove buttons, example buttons 32px. In the tool picker each caption sits on its own line above its buttons.
-- Import: the toolbar is not sticky; the three per-row fields stack; the row state moves under the body.
-- Logs: the header row of the table is hidden; each entry becomes two lines (line 1: lamp, tool or request, duration, chevron; line 2: time, system, result). Details stack label over value.
-- Status bar: buttons grow to fill the row; the progress bar takes a full line.
-- No horizontal page scroll at 375px (checked in the mockup: `scrollWidth` equals `clientWidth`).
+- The page column (`.wrap`) is at most 1400px wide, so the list and the log tables use a large monitor instead of a narrow centred strip.
+- The add and edit dialog is `min(1100px, 92vw)` wide. Its title row (h2 and a close button) and its footer (the save error, the discard question, Cancel and Save) stay in place; only the body (`.fbody`) scrolls. Rebuilding the form keeps the scroll position.
+- System rows are one line on a wide window (name and chips, then address, client and sign-in type), about 48px tall; the line wraps when the window is narrower.
+- Log tables use flexible columns: the tool or request takes the free width, the system column grows, and the full value is in a `title` attribute when it is still cut.
 
 ## 4. Shared components
 
@@ -192,7 +187,7 @@ Inside the form, the same `.banner.fail` (margin 0) is the save-error slot (sect
 
 ### 4.4 Status bar (`footer.status`)
 
-- Sticky at the bottom, `--ground` fill, top rule, 13/18 text in `--muted`, minimum 44px tall.
+- Sticky at the bottom, `--ground` fill, top rule, 13/18 text in `--muted`, minimum 40px tall.
 - `.msg` (flex 1) holds the message. The element that carries the message has `role="status"`.
 - Idle: the standing note of the screen, no icon (`applies`, `importIdle`, `logsFooter`).
 - Done (`.status.done`): green `i-ok` icon and the message in `--text` (`savedNote`, `deletedNote`, `exportDone`, `clearDone`). It stays until the next user action that changes something (opening a form, starting a delete, a new save, changing screen), then returns to idle. No timer.
@@ -223,7 +218,7 @@ A dashed frame where the data will appear: h2, one or two short paragraphs in `-
 ### 4.9 Form groups (`.fgroup`, `.fold`, `.more`)
 
 - `.fgroup`: one group of the form, separated from the one above by a 1px `--rule` line and 16px. Its title is 15/22, weight 600 (an `<h3>`, or `.gt` inside a `<summary>`).
-- `.fold`: a native `<details>`. Its `<summary>` is a 44px row: title, optional lock icon, summary text or chips (`.gs`, 13/18, `--muted`), chevron `i-chev-r` at the right that turns 90 degrees when open. The body `.gbody` appears with `rise`.
+- `.fold`: a native `<details>`. Its `<summary>` is a 40px row: title, optional lock icon, summary text or chips (`.gs`, 13/18, `--muted`), chevron `i-chev-r` at the right that turns 90 degrees when open. The body `.gbody` appears with `rise`.
 - `.more`: a native `<details>` with a quiet `<summary>` (chevron and text in `--muted`, 32px tall) for "More options" and "Pick common tools".
 - `.intro`: one line under a group title, 13/18, `--muted`. `.cap`: a caption inside the policy group, 13/18, weight 600, `--text`.
 - `.learn`: the "Learn more" link, underlined, `--text`.
@@ -330,7 +325,7 @@ Groups appear in this order. A consultant who only adds a system sees the name, 
 
 #### 5.4.2 Fields
 
-Label key: `f_` plus the key, dots turned into underscores (`f_oauth_tokenUrl`). Help key: `h_` plus the same. Option label: `o_` plus the same, an underscore and the option (`o_transport_rfc`). A missing text falls back to the raw key or option. Fields render in the order of the schema inside their group, except in Policy (5.4.5). "Span" is out of the 6 columns of `.fields`; at 600px and below every span becomes 6.
+Label key: `f_` plus the key, dots turned into underscores (`f_oauth_tokenUrl`). Help key: `h_` plus the same. Option label: `o_` plus the same, an underscore and the option (`o_transport_rfc`). A missing text falls back to the raw key or option. Fields render in the order of the schema inside their group, except in Policy (5.4.5). "Span" is out of the 12 columns of `.fields` (`SPAN` in `page.ts`): related short fields share a row (name, address and client; user and password next to the sign-in type; the two package lists), long ones take all 12. Consecutive switches sit two to a line (`.switches`); a single switch takes the full line.
 
 | Key | Span | Control | Notes |
 | --- | --- | --- | --- |
@@ -415,7 +410,7 @@ A policy field that is in the schema but not in this table goes under a last blo
 4. `polTools` when `deniedTools` has items.
 5. `polTransports` when `allowedTransports` has items.
 
-**Presets.** Label `presetLabel`, then three buttons side by side (`.presets`; stacked at 600px and below), each with a name and one sentence. A click replaces all seven policy fields with the preset's values, opens nothing else, and writes `presetApplied` into the status bar. Nothing is saved until Save.
+**Presets.** Label `presetLabel`, then three buttons side by side (`.presets`), each with a name and one sentence. A click replaces all seven policy fields with the preset's values, opens nothing else, and writes `presetApplied` into the status bar. Nothing is saved until Save.
 
 | Button | Sentence | Values written (every other policy field is cleared) |
 | --- | --- | --- |
@@ -501,7 +496,8 @@ The rule is: **only what the user changed is rewritten; everything else goes bac
 
 #### 5.4.10 Opening, saving, closing
 
-- Opening: focus the Name field when `matchMedia('(pointer: fine)').matches`, otherwise the form's h2 (`tabindex="-1"`), so a phone does not open its keyboard at once. Scroll the form into view (`block: 'nearest'`).
+- Opening: focus the Name field (the form's h2 when the name is locked). A new system opens with the Policy group unfolded, because a system without a policy can change objects; the summary chip `polWritesAll` is a warning chip, and so is the chip in the systems list.
+- Closing: Escape, Cancel and the close button (x) close the dialog at once when nothing changed. With a typed draft they show an in-dialog question (`discardAsk`, `discardNote`, buttons `keepEditing` and `discard`) above the buttons; focus goes to Keep editing, and Escape takes the question back. The page opens no native dialog.
 - Typed values, the set of changed fields and the open groups are kept in `editing.draft` on every change and used to rebuild the form after a language switch or a screen change, so nothing is lost.
 - Save: while the request runs, Save has `aria-disabled="true"` and shows the `i-spin` icon before its label. On success the form closes, the row appears in place with class `saved` (flash), the status bar shows `savedNote`, and focus goes to that row's Edit button.
 - Cancel, or Escape inside the form: the form closes; focus returns to the Edit button of the row, or to Add system.
@@ -640,7 +636,7 @@ Every change fetches again with `limit=200`. Filters are kept per log kind while
 
 ### 7.3 List (`.card.log.audit` or `.card.log.trace`)
 
-Header row (`.lhead`, `aria-hidden`, hidden on narrow windows): audit `colWhen`, `colTool`, `logsSystem`, `colResult`, `colTook`; trace `colWhen`, `colRequest`, `logsSystem`, `colStatus`, `colTook`. The duration header is right aligned over its values.
+Header row (`.lhead`, `aria-hidden`, a desktop window is wide enough for it): audit `colWhen`, `colTool`, `logsSystem`, `colResult`, `colTook`; trace `colWhen`, `colRequest`, `logsSystem`, `colStatus`, `colTook`. The duration header is right aligned over its values.
 
 Each entry is an `li` with a full-width `<button class="lbtn" aria-expanded>`; newest first, as the API returns them.
 
@@ -815,6 +811,12 @@ Status column: K = kept as is, C = changed text, N = new key.
 | `reload` | Reload | Recarregar | K |
 | `retry` | Try again | Tentar de novo | N |
 | `cancel` | Cancel | Cancelar | K |
+| `close` | Close | Fechar | N |
+| `phEg` | e.g. | ex.: | N |
+| `discardAsk` | Discard changes? | Descartar as alterações? | N |
+| `discardNote` | What you typed in this window has not been saved. | O que você digitou nesta janela não foi salvo. | N |
+| `keepEditing` | Keep editing | Continuar editando | N |
+| `discard` | Discard | Descartar | N |
 | `yes` | Yes | Sim | N |
 | `no` | No | Não | N |
 | `tokenMissingTitle` | Open the console again | Abra o console de novo | N |
@@ -1096,7 +1098,7 @@ In the TypeScript source the Windows path needs doubled backslashes: `'%APPDATA%
 | `refresh` | Refresh | Atualizar | N |
 | `logsKind` | Log | Registro | N |
 | `logsAudit` | Audit | Auditoria | N |
-| `logsTrace` | Trace | Rastreamento | N |
+| `logsTrace` | HTTP trace | Trace HTTP | N |
 | `logsAuditSub` | Every tool the agent called, and how it ended. | Cada ferramenta que o agente chamou, e como terminou. | N |
 | `logsTraceSub` | Every HTTP request the server sent to SAP, and the answer. | Cada requisição HTTP que o servidor enviou ao SAP, e a resposta. | N |
 | `logsProblems` | Problems | Problemas | N |
@@ -1200,7 +1202,7 @@ Names and labels
 Keyboard and focus
 - [ ] Everything works with Tab, Shift+Tab, Enter and Space. No keyboard trap. Tab order follows the visual order.
 - [ ] Visible focus ring on every interactive element (2px `--focus`, 3:1 or more on every background).
-- [ ] Focus moves on purpose: to `h1` on a screen change; to the first field (or the form title on touch) when a form opens; back to the control that opened a form, a confirmation or a panel when it closes; to Cancel when a destructive confirmation opens; to the first invalid field on a failed submit; to the banner text when an import ends.
+- [ ] Focus moves on purpose: to `h1` on a screen change; to the first field when a form opens; back to the control that opened a form, a confirmation or a panel when it closes; to Cancel when a destructive confirmation opens; to the first invalid field on a failed submit; to the banner text when an import ends.
 - [ ] Escape closes the open form, confirmation or panel.
 - [ ] A control that becomes busy keeps focus (`aria-disabled`, not `disabled`).
 - [ ] Sticky bars never hide the focused element (`scroll-padding` on `html`).
@@ -1213,9 +1215,8 @@ Seeing
 - [ ] Text contrast 4.5:1 or more, boundaries of inputs and checkboxes 3:1 or more, in both themes (section 2.1).
 - [ ] Colour is never the only signal: each lamp differs in shape and has a word next to it.
 - [ ] Light and dark follow `prefers-color-scheme`; `color-scheme: light dark`; two `theme-color` metas (`#f2f4f7`, `#111111`).
-- [ ] The page works at 200% zoom and at 375px wide without horizontal scrolling. Zoom is never disabled.
+- [ ] The page works at 200% zoom. Zoom is never disabled. Below 1024px wide the page keeps its desktop layout and scrolls sideways.
 - [ ] `prefers-reduced-motion: reduce` removes every animation and transition.
-- [ ] Touch targets are 44px tall at 600px and below.
 
 Content
 - [ ] Data from files and from the server is inserted with `textContent` or `createTextNode` only.
@@ -1226,7 +1227,7 @@ Content
 ## 12. Hard constraints for the implementer
 
 1. **No external request.** The CSP is `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'`. No web font, no CDN, no remote image, no `data:` image (blocked by `default-src`). System font stacks and the inline sprite only.
-2. **The page test must keep passing.** `src/console/__tests__/page.test.ts` fails on any `http` or `https` address with its two slashes anywhere in `PAGE_HTML`, except inside `placeholder="..."` or `placeholder: '...'`. So: no `xmlns` on SVG, no `createElementNS` with a namespace string, no such address inside a message. Every address placeholder is written exactly as `placeholder: 'https://my-sap-host:44300'` (the form and the import rows). The example shown after `errUrl` is built in script as `'https:' + '//my-sap-host:44300'`.
+2. **The page test must keep passing.** `src/console/__tests__/page.test.ts` fails on any `http` or `https` address with its two slashes anywhere in `PAGE_HTML`, except inside `placeholder="..."` or `placeholder: '...'`. So: no `xmlns` on SVG, no `createElementNS` with a namespace string, no such address inside a message. Every address placeholder is `eg(EXAMPLE_URL)` (the form and the import rows), where `EXAMPLE_URL` is `'https:' + '//my-sap-host:44300'` and `eg` puts `phEg` ("e.g." / "ex.:") in front, so a placeholder never reads as a real value. The example shown after `errUrl` is built in script as `'https:' + '//my-sap-host:44300'`.
 3. **Data only through `textContent` or `createTextNode`.** No `innerHTML`, `insertAdjacentHTML`, `outerHTML` or `document.write`, not even for static strings. Build nodes with the existing `$()` helper and `icon()`.
 4. **Token handling stays.** Read `token` from `location.hash`, fall back to `sessionStorage` (`adtConsoleToken`), store it there, and send it in `X-Console-Token` on every request. Clear the fragment with `history.replaceState(null, '', location.pathname)` only when the fragment held the token (`location.hash.includes('token=')`), so a reload keeps the current screen.
 5. **API calls stay exactly as they are.** `GET /api/state`; `PUT /api/systems/<name>` with `{ version, entry, create, renameFrom }`; `DELETE /api/systems/<name>?version=`; `POST /api/systems/<name>/test`. New read and write calls, already on the server: `GET /api/schema` (the fields of the form); `GET /api/saplogon`; `GET /api/logs?kind=&destination=&tool=&problems=1&since=&limit=`; `GET /api/logs/export?kind=&...`; `DELETE /api/logs?kind=`. Do not touch `src/console/server.ts`, `src/console/schema.ts`, `src/index.ts`, `src/lib/*` or any other file than `src/console/page.ts`, `src/console/i18n.ts` and `src/console/__tests__/page.test.ts`.
@@ -1266,7 +1267,7 @@ Each one is decided in this document so that implementation can start, and can b
 
 ## 14. Implementation brief
 
-Rules for every task: work only in `src/console/page.ts`, `src/console/i18n.ts` and `src/console/__tests__/page.test.ts`. After each task run `npx jest src/console` and `npx tsc -p tsconfig.json --noEmit`; both must pass. Then `npm run build`, start the demo script, and compare the named states with the mockup at 900x650, at 375 wide, in dark mode and in pt-BR. Commit each task on its own.
+Rules for every task: work only in `src/console/page.ts`, `src/console/i18n.ts` and `src/console/__tests__/page.test.ts`. After each task run `npx jest src/console` and `npx tsc -p tsconfig.json --noEmit`; both must pass. Then `npm run build`, start the demo script, and compare the named states with the mockup at 1280x800, in dark mode and in pt-BR. Commit each task on its own.
 
 Demo script (write it in a scratch folder outside the repository; replace `<worktree>` and `<scratch>`):
 
@@ -1326,7 +1327,7 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 
 - File: `src/console/page.ts`.
 - Change: title block (section 5.1), rows (5.2) with lamps, chips, sign-in labels, row buttons with `aria-label` and `data-k` keys (`add`, `test-<i>`, `edit-<i>`, `del-<i>`) for focus return, the results map and the function that paints one row's lamp, button and result. The status bar shows `applies`.
-- Verify states: `sys-list` (run Test on ECC and on S4D; the demo hosts do not exist, so a failing test shows the red lamp and "No connection"), 375px, dark, pt-BR. Keyboard: Tab reaches every button; the Test button keeps focus while testing.
+- Verify states: `sys-list` (run Test on ECC and on S4D; the demo hosts do not exist, so a failing test shows the red lamp and "No connection"), dark, pt-BR. Keyboard: Tab reaches every button; the Test button keeps focus while testing.
 
 ### Task 4: the form from the schema
 
@@ -1356,7 +1357,7 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 
 - File: `src/console/page.ts`.
 - Change: section 6.1 to 6.5 and 6.7: fetch `GET /api/saplogon`, the model, the title block, the toolbar (search, filter with counts, select all shown, bulk client), rows with their not-selected, selected, invalid and already-added states, the status bar summary and the Import button with validation only (the run comes in task 9). Loading, error, no file, no systems, no match, nothing new, nothing selected.
-- Verify states: `imp-list`, `imp-nofile`. With the fixture: search narrows the rows without losing focus in the field; select all shown; set a client for the selected; a row without an address blocks the import and gets focus. 375px: the toolbar does not stick and nothing overflows.
+- Verify states: `imp-list`, `imp-nofile`. With the fixture: search narrows the rows without losing focus in the field; select all shown; set a client for the selected; a row without an address blocks the import and gets focus.
 
 ### Task 9: import, running and result
 
@@ -1368,7 +1369,7 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 
 - File: `src/console/page.ts`.
 - Change: section 7.1 to 7.4, 7.6 and 7.7: tabs bound to the two routes, the filter row, the fetch with `limit` steps, rows for the audit and the trace, expandable details, the foot of the card, the truncated and skipped lines, Refresh with the kept rows, every empty state, `updatedAt`.
-- Verify states: `logs-audit` (Problems shows three entries, All shows four; open the error entry), `logs-trace`, `logs-states` (files that do not exist, for both tabs; a filter with no match; Problems on a clean log). 375px: two-line entries, no header row.
+- Verify states: `logs-audit` (Problems shows three entries, All shows four; open the error entry), `logs-trace`, `logs-states` (files that do not exist, for both tabs; a filter with no match; Problems on a clean log).
 
 ### Task 11: logs, export and clear
 
@@ -1380,4 +1381,4 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 
 - Files: none new.
 - Change: fix what the checks below find.
-- Verify: `npx jest src/console`, `npx tsc -p tsconfig.json --noEmit`, `npm run build`. Walk the checklist of section 11 with the keyboard only. Compare every state of the mockup's picker in light and dark, en and pt-BR, at 900x650 and at 375 wide. Confirm in the network panel that only `127.0.0.1` is contacted. Confirm the console shows no error and no CSP violation. Stop the demo process.
+- Verify: `npx jest src/console`, `npx tsc -p tsconfig.json --noEmit`, `npm run build`. Walk the checklist of section 11 with the keyboard only. Compare every state of the mockup's picker in light and dark, en and pt-BR, at 1280x800 and at 1920x1080. Confirm in the network panel that only `127.0.0.1` is contacted. Confirm the console shows no error and no CSP violation. Stop the demo process.

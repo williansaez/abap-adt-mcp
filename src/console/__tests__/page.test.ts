@@ -49,10 +49,18 @@ describe('console page', () => {
     expect(PAGE_HTML).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|[^.\w](alert|confirm|prompt)\(/);
   });
 
-  it('keeps the narrow-screen fixes for the fold chevron and the Logs title', () => {
+  it('is a desktop page: no phone layout, a dialog that keeps its title and buttons in place', () => {
+    expect(PAGE_HTML).not.toContain('max-width:600px');
+    expect(PAGE_HTML).not.toContain('name="viewport"');
     expect(PAGE_HTML).toContain('.fold>summary{position:relative;padding-right:28px}');
-    expect(PAGE_HTML).toContain('.fold>summary .chev{position:absolute;right:0;top:14px}');
-    expect(PAGE_HTML).toContain('.head h1{flex:1 0 100%}');
+    expect(PAGE_HTML).toContain('.fold>summary .chev{position:absolute;right:0;top:12px}');
+    expect(PAGE_HTML).toContain('.fbody{');
+    expect(PAGE_HTML).toContain('class: \'fhead\'');
+  });
+
+  it('asks before a typed draft is dropped', () => {
+    expect(PAGE_HTML).toContain('function closeForm(');
+    expect(MESSAGES.en.discardAsk).toBe('Discard changes?');
   });
 
   it('treats list values that differ only in case as duplicates', () => {
