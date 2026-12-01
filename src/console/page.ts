@@ -466,7 +466,7 @@ const isOn = (v) => v === true || /^(1|true|yes)$/i.test(String(v || ''));
 const button = (cls, k, label, aria, onclick, ...kids) => $('button', { class: 'btn ' + cls, type: 'button', 'data-k': k, 'aria-label': aria, onclick }, ...kids, label);
 
 async function load() {
-  notice = null; editing = null; // a fresh state makes an open draft stale
+  notice = null; editing = null; confirming = null; // a fresh state makes an open draft and a question stale
   const [a, b] = await Promise.allSettled([api('GET', '/api/state'), api('GET', '/api/schema')]);
   if (a.status === 'fulfilled') state = a.value; else if (a.reason.status !== 401) notice = { kind: 'fail', text: a.reason.message, retry: true };
   if (b.status === 'fulfilled') schema = b.value.fields; else if (b.reason.status !== 401 && !notice) notice = { kind: 'fail', key: 'errSchema', retry: true };
@@ -549,13 +549,53 @@ function systemRow(s, i) {
     $('div', { class: 'body' },
       $('div', { class: 'line1' }, $('span', { class: 'name', translate: 'no' }, s.name), chips),
       $('div', { class: 'meta' }, $('span', { class: 'url', translate: 'no' }, e.url || ''), e.client ? $('span', {}, tf('clientN', { n: e.client })) : null, $('span', {}, signInLabel(e)))),
-    $('div', { class: 'acts' }, test,
-      readOnly ? null : button('ghost', 'edit-' + i, t('edit'), t('edit') + ' ' + s.name, () => openForm(i)),
-      readOnly || lockedDelete ? null : button('ghost danger', 'del-' + i, t('delete'), t('delete') + ' ' + s.name, () => {})),
+    confirming === s.name ? confirmStrip(s.name, i)
+      : $('div', { class: 'acts' }, test,
+        readOnly ? null : button('ghost', 'edit-' + i, t('edit'), t('edit') + ' ' + s.name, () => openForm(i)),
+        readOnly || lockedDelete ? null : button('ghost danger', 'del-' + i, t('delete'), t('delete') + ' ' + s.name, () => askDelete(s.name, i))),
     result);
   paintRow(s.name);
   return li;
 }
+// Delete asks first, in the row itself (section 5.3). One question is open at a time.
+let confirming = null, deleting = false;
+function confirmStrip(name, i) {
+  const q = tf('confirmDelete', { name });
+  return $('div', { class: 'confirm', role: 'group', 'aria-label': q },
+    $('p', {}, q, $('span', {}, t('confirmDeleteNote'))),
+    $('button', { class: 'btn', type: 'button', 'data-k': 'cancel-' + i, onclick: () => cancelDelete(i) }, t('cancel')),
+    $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'go-' + i, onclick: () => doDelete(name) }, t('confirmDeleteGo')));
+}
+function askDelete(name, i) {
+  confirming = name;
+  render();
+  const cancel = main.querySelector('[data-k="cancel-' + i + '"]');
+  if (cancel) cancel.focus();
+}
+function cancelDelete(i) {
+  confirming = null;
+  render();
+  const back = main.querySelector('[data-k="del-' + i + '"]');
+  if (back) back.focus();
+}
+async function doDelete(name) {
+  if (deleting) return;
+  deleting = true; confirming = null; notice = null; clearDone();
+  try {
+    state = await api('DELETE', '/api/systems/' + encodeURIComponent(name) + '?version=' + encodeURIComponent(state.version));
+    delete results[name];
+    doneNote = { key: 'deletedNote', vars: { name } };
+    render();
+    const h1 = main.querySelector('h1');
+    if (h1) h1.focus();
+  } catch (e) { fail(e); } finally { deleting = false; }
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || ev.defaultPrevented || !confirming) return;
+  const i = state.systems.findIndex((x) => x.name === confirming);
+  ev.preventDefault();
+  cancelDelete(i);
+});
 let saved = null; // the row that flashes after a save
 let editing = null; // the open form: { name, create, entry, draft, busy, error, ui }
 
@@ -967,6 +1007,7 @@ function buildForm() {
 function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
+  confirming = null; notice = null;
   editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
   clearDone();
   render();
@@ -1064,7 +1105,7 @@ async function saveForm() {
   try {
     state = await api('PUT', '/api/systems/' + encodeURIComponent(name), { version: state.version, entry: buildEntry(), create: ed.create, renameFrom: ed.create ? undefined : ed.name });
     delete results[name]; delete results[ed.name]; // a saved or renamed system has not been tested yet
-    editing = null; saved = name; doneNote = { key: 'savedNote', vars: { name } };
+    editing = null; notice = null; saved = name; doneNote = { key: 'savedNote', vars: { name } };
     render();
     const edit = main.querySelector('[data-k="edit-' + state.systems.findIndex((s) => s.name === name) + '"]');
     if (edit) edit.focus();

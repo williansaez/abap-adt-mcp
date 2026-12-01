@@ -39,4 +39,8 @@ describe('console page', () => {
       expect({ name, missing }).toEqual({ name, missing: [] });
     }
   });
+
+  it('writes data only as text and opens no native dialog', () => {
+    expect(PAGE_HTML).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|[^.\w](alert|confirm|prompt)\(/);
+  });
 });
