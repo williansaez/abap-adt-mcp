@@ -78,7 +78,8 @@ jobs:
           [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
 
           mkdir -p release
-          ditto -c -k --keepParent "$BIN" "release/$ZIP"
+          # No --keepParent: the binary sits at the root of the zip, where install.sh expects it.
+          ditto -c -k "$BIN" "release/$ZIP"
 
           if [ "$NOTARIZE" = 1 ]; then
             echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
@@ -104,6 +105,70 @@ jobs:
           [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
           mkdir -p release
           cp build/sea/abap-adt-mcp.exe release/abap-adt-mcp-win-x64.exe
+
+      # End to end: the real one-line installers against a local copy of the release.
+      - name: Installer smoke test (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          (cd release && shasum -a 256 abap-adt-mcp-* > "$RUNNER_TEMP/SHA256SUMS")
+          mkdir -p "$RUNNER_TEMP/rel"
+          cp release/abap-adt-mcp-* "$RUNNER_TEMP/SHA256SUMS" "$RUNNER_TEMP/rel/"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/rel" >/dev/null 2>&1 &
+          SERVER=$!
+          sleep 2
+          # Twice: the second run is the update path.
+          ABAP_ADT_MCP_BASE_URL=http://127.0.0.1:8765 sh < install.sh
+          ABAP_ADT_MCP_BASE_URL=http://127.0.0.1:8765 sh < install.sh
+          EXE="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
+          [ "$("$EXE" --version)" = "$(node -p "require('./package.json').version")" ]
+          test -x "$HOME/Applications/ABAP ADT MCP.app/Contents/MacOS/launcher"
+          test -e "$HOME/Desktop/ABAP ADT MCP"
+          for i in $(seq 1 30); do [ -f "$HOME/.abap-adt-mcp/console.lock" ] && break; sleep 1; done
+          PORT="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.abap-adt-mcp/console.lock","utf8")).port')"
+          curl -sS -o /dev/null "http://127.0.0.1:$PORT/"
+          "$EXE" uninstall
+          test ! -e "$HOME/Applications/ABAP ADT MCP.app"
+          pkill -f "$EXE ui" || true
+          kill "$SERVER"
+
+      - name: Installer smoke test (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rel = Join-Path $env:RUNNER_TEMP 'rel'
+          New-Item -ItemType Directory -Path $rel | Out-Null
+          Copy-Item release\abap-adt-mcp-win-x64.exe $rel
+          $hash = (Get-FileHash "$rel\abap-adt-mcp-win-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$rel\SHA256SUMS" -Value "$hash  abap-adt-mcp-win-x64.exe" -Encoding ascii
+          $server = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','--directory',$rel -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:ABAP_ADT_MCP_BASE_URL = 'http://127.0.0.1:8765'
+          $lock = Join-Path $HOME '.abap-adt-mcp\console.lock'
+          $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
+          # Twice: the second run is the update path, over a running executable.
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $lock); $i++) { Start-Sleep 1 }
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if (-not (Test-Path $exe)) { throw 'executable not installed' }
+          foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+            if (-not (Test-Path (Join-Path $d 'ABAP ADT MCP.lnk'))) { throw "shortcut missing in $d" }
+          }
+          $port = (Get-Content -Raw $lock | ConvertFrom-Json).port
+          Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/" | Out-Null
+          # A wrong checksum must install nothing and must not close the session.
+          Set-Content -Path "$rel\SHA256SUMS" -Value "0000  abap-adt-mcp-win-x64.exe" -Encoding ascii
+          $refused = $false
+          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*checksum mismatch*' }
+          if (-not $refused) { throw 'a wrong checksum was accepted' }
+          & $exe uninstall
+          if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk')) { throw 'shortcut left behind' }
+          Get-Process abap-adt-mcp -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $server.Id -Force
 
       - uses: actions/upload-artifact@v7
         with:

@@ -33,6 +33,22 @@ Der Server schreibt standardmäßig ein Audit-Protokoll in `~/.abap-adt-mcp/audi
 
 ## Eigenständige ausführbare Datei
 
+Ein Befehl lädt die ausführbare Datei aus dem neuesten Release, prüft sie gegen `SHA256SUMS`, legt die Verknüpfungen an und öffnet die Konsole. Zum Aktualisieren führen Sie ihn erneut aus.
+
+Mac (Terminal):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 | iex
+```
+
+Blockiert Ihr Unternehmen diese Befehle, laden Sie die Datei wie unten beschrieben von Hand herunter.
+
 Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom [neuesten Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) herunter (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` oder `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` listet die Prüfsummen). Sie bringt ihr eigenes Node mit, braucht keine Administratorrechte und arbeitet auch als MCP-Server. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
 
 - **Mac:** entpacken und öffnen. Die Datei ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.

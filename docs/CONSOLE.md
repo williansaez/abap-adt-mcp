@@ -33,6 +33,22 @@ The server writes an audit trail by default in `~/.abap-adt-mcp/audit.jsonl` (`M
 
 ## Standalone executable
 
+One command downloads the executable from the latest release, checks it against `SHA256SUMS`, creates the shortcuts and opens the console. Run it again to update.
+
+Mac (Terminal):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 | iex
+```
+
+If your company blocks these commands, download the file by hand as described below.
+
 If Node is not installed, download the executable for your system from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` or `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` lists the checksums). It carries its own Node, needs no administrator rights and works as the MCP server too. Transport `rfc` is not included; use the npm package for it.
 
 - **Mac:** unzip and open it. The executable is signed and notarized by Apple, so Gatekeeper opens it without a warning.
