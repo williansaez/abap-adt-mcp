@@ -12,6 +12,10 @@ function tmp(lines: unknown[]): string {
 const A = (over: Record<string, unknown>) => ({ ts: '2026-12-01T10:00:00.000Z', requestId: 1, tool: 'getObjectSource', destination: 'DEV', durationMs: 12, outcome: 'ok', args: { objectSourceUrl: '/sap/bc/adt/x' }, ...over });
 
 describe('logFiles', () => {
+  it('MCP_AUDIT_FILE=off leaves no audit path, so the console reads no file', () => {
+    expect(logFiles({ MCP_AUDIT_FILE: 'off' }, '/h').audit).toBe('');
+  });
+
   it('uses the variables when set, ~/.abap-adt-mcp otherwise', () => {
     expect(logFiles({ MCP_AUDIT_FILE: '/a.jsonl', MCP_ADT_TRACE_FILE: '/t.jsonl' }, '/h')).toEqual({ audit: '/a.jsonl', trace: '/t.jsonl' });
     expect(logFiles({}, '/h')).toEqual({ audit: path.join('/h', '.abap-adt-mcp', 'audit.jsonl'), trace: path.join('/h', '.abap-adt-mcp', 'trace.jsonl') });

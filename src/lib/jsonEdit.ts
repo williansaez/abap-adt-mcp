@@ -26,6 +26,7 @@ export function jsonPath(path: string): Array<string | number> {
     const m = seg.match(/^([^[\]]*)((?:\[\d+\])*)$/);
     if (!m || (m[1] === '' && !m[2])) throw new Error(`Invalid JSON path "${path}"`);
     if (m[1]) parts.push(m[1]);
+    if (parts.some((p) => p === '__proto__' || p === 'prototype' || p === 'constructor')) throw new Error(`Invalid JSON path "${path}": __proto__, prototype and constructor are not allowed`);
     for (const i of m[2].matchAll(/\[(\d+)\]/g)) parts.push(Number(i[1]));
   }
   return parts;

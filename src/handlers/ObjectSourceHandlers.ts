@@ -308,14 +308,17 @@ export class ObjectSourceHandlers extends BaseHandler {
       const fullSource = await this.adtclient.getObjectSource(args.objectSourceUrl);
 
       if (args.jsonSet !== undefined || args.jsonRemove !== undefined) {
+        if (args.replacements !== undefined) throw new McpError(ErrorCode.InvalidParams, 'Use either replacements or jsonSet/jsonRemove in one call, not both');
         // Mode (c): rewrite the whole JSON document through the line-range path below.
         const parseArg = (v: any, what: string) => {
           if (v === undefined || typeof v === 'object') return v;
           try { return JSON.parse(String(v)); } catch { throw new McpError(ErrorCode.InvalidParams, `${what} must be JSON`); }
         };
+        const toRemove = parseArg(args.jsonRemove, 'jsonRemove');
+        if (toRemove !== undefined && !Array.isArray(toRemove)) throw new McpError(ErrorCode.InvalidParams, 'jsonRemove must be an array of paths');
         let edited;
         try {
-          edited = applyJsonEdits(fullSource, parseArg(args.jsonSet, 'jsonSet'), parseArg(args.jsonRemove, 'jsonRemove'));
+          edited = applyJsonEdits(fullSource, parseArg(args.jsonSet, 'jsonSet'), toRemove);
         } catch (e: any) {
           throw new McpError(ErrorCode.InvalidParams, e.message);
         }

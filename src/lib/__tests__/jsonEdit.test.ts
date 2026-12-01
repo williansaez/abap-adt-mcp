@@ -32,4 +32,9 @@ describe('jsonEdit', () => {
     expect(jsonPath('a.b[2].c')).toEqual(['a', 'b', 2, 'c']);
     expect(() => jsonPath('a..b')).toThrow();
   });
+
+  it("refuses paths that would reach Object.prototype", () => {
+    for (const bad of ["__proto__.x", "a.constructor.b", "prototype"]) expect(() => applyJsonEdits(SMBC, { [bad]: 1 }, [])).toThrow(/not allowed/);
+    expect(({} as any).x).toBeUndefined();
+  });
 });

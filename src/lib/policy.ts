@@ -74,7 +74,7 @@ export interface PolicyDecision {
 const ALWAYS_ALLOWED = new Set(['login', 'logout', 'dropSession', 'listSystems', 'healthcheck', 'systemProfile', 'exportPackageSources']);
 
 /** Write tools whose target package cannot be determined from their arguments: refused in closed allowedPackages mode. */
-const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
+const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'rapGenRun', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
 
 /** Tools whose target object (by URL) decides the package for allowedPackages. */
 const OBJECT_URL_ARGS: Record<string, string> = {
@@ -94,7 +94,7 @@ const OBJECT_URL_ARGS: Record<string, string> = {
 /** Tools that take a transport request as argument. */
 const TRANSPORT_ARGS: Record<string, string> = {
   setObjectSource: 'transport', editObjectSource: 'transport', setMethodSource: 'transport', createObject: 'transport', deleteObject: 'transport',
-  atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport',
+  atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport', rapGenRun: 'transport',
   createTestInclude: 'transport', runSnippet: 'transport', setDomainProperties: 'transport', setDataElementProperties: 'transport',
   setTextElements: 'transport', changePackagePreview: 'transport', createIamObject: 'transport', setIamObjectContent: 'transport',
   transportRelease: 'transportNumber', transportDelete: 'transportNumber', transportSetOwner: 'transportNumber',

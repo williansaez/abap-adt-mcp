@@ -68,6 +68,21 @@ describe('hot reload', () => {
     expect(server.pool.get('DEV')).toBe(dev);
   });
 
+  it("moving the default flag alone does not retire any destination", async () => {
+    write({ DEV: { url: "https://dev.example:44300", default: true }, QAS: { url: "https://qas3.example:44300" } });
+    await server.reloadSystems();
+    const dev = fakeDest("https://dev.example:44300");
+    const qas = fakeDest("https://qas3.example:44300");
+    server.pool.set("DEV", dev);
+    server.pool.set("QAS", qas);
+    write({ DEV: { url: "https://dev.example:44300" }, QAS: { url: "https://qas3.example:44300", default: true } });
+    const res = await server.reloadSystems();
+    expect(res).toEqual({ added: [], changed: [], removed: [] });
+    expect(server.pool.get("DEV")).toBe(dev);
+    expect(server.pool.get("QAS")).toBe(qas);
+    expect(dev.httpsAgent.destroy).not.toHaveBeenCalled();
+  });
+
   it('new calls get the new configuration at once; the old one closes after its queue drains', async () => {
     write({ DEV: { url: 'https://dev.example:44300' }, QAS: { url: 'https://qas2.example:44300' } });
     await server.reloadSystems();

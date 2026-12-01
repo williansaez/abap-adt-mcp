@@ -232,3 +232,11 @@ describe('objectUrlOf and program includes', () => {
     expect(objectUrlOf('/sap/bc/adt/programs/programs/zrep/source/main#start=3')).toBe('/sap/bc/adt/programs/programs/zrep');
   });
 });
+
+describe("rapGenRun follows the gates of rapGenGenerate", () => {
+  it("is refused in closed allowedPackages mode and checks the transport list", async () => {
+    const c: any = { resolvePackage: async () => undefined };
+    expect(await evaluatePolicy({ allowedPackages: ["Z_OK"] }, "rapGenRun", { packageName: "ZOTHER", transport: "DEVK999999" }, c)).toMatchObject({ allowed: false });
+    expect(await evaluatePolicy({ allowedTransports: ["DEVK900001"] }, "rapGenRun", { packageName: "Z_OK", transport: "DEVK999999" }, c)).toMatchObject({ allowed: false, gate: "allowedTransports" });
+  });
+});

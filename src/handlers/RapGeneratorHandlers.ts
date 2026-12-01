@@ -131,7 +131,7 @@ export function setPaths(content: any, values: Record<string, unknown>): any {
   const out = JSON.parse(JSON.stringify(content));
   for (const [path, value] of Object.entries(values)) {
     const parts = path.split('.').flatMap(seg => seg.split(/\[(\d+)\]/).filter(Boolean).map(p => (/^\d+$/.test(p) ? Number(p) : p)));
-    if (!parts.length) throw new McpError(ErrorCode.InvalidParams, `Invalid override path "${path}"`);
+    if (!parts.length || parts.some((p) => p === '__proto__' || p === 'prototype' || p === 'constructor')) throw new McpError(ErrorCode.InvalidParams, `Invalid override path "${path}"`);
     let node = out;
     for (const p of parts.slice(0, -1)) {
       if (node[p] === undefined) node[p] = {};

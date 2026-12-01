@@ -330,7 +330,9 @@ export class AbapAdtServer extends Server {
         return { added: [], changed: [], removed: [], error };
       }
     }
-    const same = (a?: SystemConfig, b?: SystemConfig) => JSON.stringify(a) === JSON.stringify(b);
+    // Which system is the default is not part of a connection: moving it must not drop sessions or locks.
+    const conn = (c?: SystemConfig) => { if (!c) return c; const { default: _d, ...rest } = c as any; return rest; };
+    const same = (a?: SystemConfig, b?: SystemConfig) => JSON.stringify(conn(a)) === JSON.stringify(conn(b));
     const added = [...next.keys()].filter((n) => !this.systems.has(n));
     const removed = [...this.systems.keys()].filter((n) => !next.has(n));
     const changed = [...next.keys()].filter((n) => this.systems.has(n) && !same(this.systems.get(n), next.get(n)));
@@ -868,13 +870,16 @@ export class AbapAdtServer extends Server {
       if (!this.systems.has(d)) throw new McpError(ErrorCode.InvalidParams, `Unknown destination "${d}". Configured: ${[...this.systems.keys()].join(', ')}`);
     }
     const read = async (d: string): Promise<string | null> => {
+      let used = url;
       try {
-        await this.dispatch('getObjectSource', { destination: d, objectSourceUrl: url, maxLines: 1 }, onRetry);
+        const res = await this.dispatch('getObjectSource', { destination: d, objectSourceUrl: url, maxLines: 1 }, onRetry);
+        // getObjectSource may change the URL (class includes lose /source/main, bare URLs gain it) and says so.
+        try { used = JSON.parse(res?.content?.[0]?.text ?? '{}').objectSourceUrl || url; } catch { used = url; }
       } catch (e: any) {
         if (classifyAdtError(e, { destination: d }).kind === 'notFound') return null;
         throw e;
       }
-      const text = sourceCache.get(this.getDestination(d).adtClient, url);
+      const text = sourceCache.get(this.getDestination(d).adtClient, used);
       if (text === undefined) throw new McpError(ErrorCode.InternalError, `Read ${url} on ${d}, but its text was not kept; retry`);
       return text;
     };
@@ -1152,7 +1157,7 @@ async function runConsole(): Promise<void> {
   if (exitWhenClosed) {
     setInterval(() => {
       const now = Date.now();
-      if (lastAlive ? now - lastAlive > 15_000 : now - started > 120_000) process.exit(0);
+      if (lastAlive ? now - lastAlive > 120_000 : now - started > 120_000) process.exit(0);
     }, 1000);
   }
 }

@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import { redactSecrets } from './redact.js';
+import { auditFilePath } from './audit.js';
 
 export type LogKind = 'audit' | 'trace';
 
@@ -40,7 +41,8 @@ export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 export function logFiles(env: NodeJS.ProcessEnv, home: string): Record<LogKind, string> {
   const dir = path.join(home, '.abap-adt-mcp');
   return {
-    audit: env.MCP_AUDIT_FILE || path.join(dir, 'audit.jsonl'),
+    // MCP_AUDIT_FILE=off means no audit file at all: an empty path reads as "no file".
+    audit: auditFilePath(env, home) ?? '',
     trace: env.MCP_ADT_TRACE_FILE || path.join(dir, 'trace.jsonl'),
   };
 }
@@ -65,7 +67,7 @@ export function readLog(file: string, filter: LogFilter, maxBytes = DEFAULT_MAX_
     return { file, exists: false, sizeBytes: 0, entries: [], more: false, truncated: false, skipped: 0 };
   }
   const { text, truncated } = tail(file, size, maxBytes);
-  const limit = Math.max(1, Math.min(filter.limit ?? 500, 5000));
+  const limit = Math.max(1, Math.min(Number.isFinite(filter.limit) ? (filter.limit as number) : 500, 5000));
   const needle = filter.tool?.toLowerCase();
   const entries: any[] = [];
   let skipped = 0;

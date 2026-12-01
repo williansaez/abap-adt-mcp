@@ -1096,8 +1096,15 @@ export class TransportHandlers extends BaseHandler {
 
             const details = await this.transportDetailsAnyRelease(number);
             const tasks: any[] = Array.isArray(details?.tasks) ? details.tasks : [];
-            // A task number reads back as itself with no tasks; a request is addressed at its first task.
-            const task = tasks.length ? String(tasks[0]['tm:number']) : number;
+            // A task number reads back as itself with no tasks. A request is addressed at a modifiable task of the
+            // logged-on user; a released task, or one of a colleague, would refuse every entry.
+            let task = number;
+            if (tasks.length) {
+                const user = (await this.logonUser().catch(() => undefined)) || '';
+                const open = tasks.filter((t) => String(t['tm:status'] || '') === 'D');
+                const mine = open.find((t) => String(t['tm:owner'] || '').toUpperCase() === user);
+                task = String((mine || open[0] || tasks[0])['tm:number']);
+            }
             const present = new Set(TransportHandlers.objectEntries(details).map(key));
             const alreadyInRequest = wanted.filter((o: any) => present.has(key(o)));
             const toAdd = wanted.filter((o: any) => !present.has(key(o)));
