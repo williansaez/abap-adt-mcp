@@ -291,6 +291,16 @@ describe('console server', () => {
     expect(readStore(file).raw.DEV.tls.passphrase).toBe('inline-pass');
   });
 
+  it('a validation error names the system it belongs to', async () => {
+    const file = tmpFile({ ECC: { url: 'https://ecc.example:44300', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' } }, DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    const res = await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '200' } });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ system: 'ECC' });
+    expect(res.body.error).toMatch(/client is required/);
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });

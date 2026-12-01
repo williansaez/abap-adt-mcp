@@ -254,7 +254,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     } catch (e: any) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       if (e instanceof StoreConflictError) return send(409, { error: e.message });
-      send(422, { error: String(e?.message || e) });
+      // Validation runs over the whole file: say which system is wrong, it may not be the one being saved.
+      const message = String(e?.message || e);
+      const system = message.match(/^System "([^"]+)"/)?.[1];
+      send(422, { error: message, ...(system ? { system } : {}) });
     }
   });
 
