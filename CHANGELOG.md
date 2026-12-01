@@ -341,3 +341,11 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ## [Unreleased] - Generator wizard in one call
 - New tool `rapGenRun`: runs an ADT generator from start to Finish in one call, as the Eclipse wizard does. Initial validation, the proposal with name overrides (`overrides`, path -> value), content validation, preview, generation, activation of the planned objects and publishing of the service binding. It stops at the first failing step and names it; `dryRun=true` stops after the preview and writes nothing. For `smbc` it names the IAM steps that make the maintenance appear in "Custom Business Configurations".
+### Added
+- IAM Apps (SIA6) and Business Catalogs (SIA1) on S/4HANA Cloud, so a generated Business Configuration maintenance can reach the "Custom Business Configurations" app without Eclipse. New tools in the `services` toolset:
+  - `iamServiceDetail` (read): the internal service name (srvcName) and the ready `<sia6:service>` element for an OData V4 binding, from `sia6/service/detail`, the call Eclipse makes.
+  - `iamPublishStatus` (read): publishing state of an IAM App or catalog; for a catalog also the scope status and the assigned apps (`sia1/$bucapps`).
+  - `createIamObject`: creates an IAM App (appType MBC by default), a Business Catalog or the app-to-catalog assignment (SIA7, named `<CATALOG>_NNNN` by default).
+  - `setIamObjectContent`: writes the whole object XML (services, S_TABU_NAM authorizations), locking by itself when no lock is held; refuses XML of another object.
+  - `publishIamObject`: "Publish Locally" of an IAM App or catalog (`POST sia6/publish?application=` and `sia1/$publish?businessCatalogID=`, the parameter names SAP asks for, not the `name` of the discovery template).
+- All five tools checked live on a Public Cloud tenant: an MBC IAM App and a Business Catalog were created, filled, assigned and published locally (the catalog went from `u`/Off to `p`/On). The `publishStatus` of an IAM App already reads `p` right after creation, so `iamPublishStatus` reports `published` only for catalogs.

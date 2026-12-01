@@ -96,7 +96,7 @@ const TRANSPORT_ARGS: Record<string, string> = {
   setObjectSource: 'transport', editObjectSource: 'transport', setMethodSource: 'transport', createObject: 'transport', deleteObject: 'transport',
   atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport',
   createTestInclude: 'transport', runSnippet: 'transport', setDomainProperties: 'transport', setDataElementProperties: 'transport',
-  setTextElements: 'transport', changePackagePreview: 'transport',
+  setTextElements: 'transport', changePackagePreview: 'transport', createIamObject: 'transport', setIamObjectContent: 'transport',
   transportRelease: 'transportNumber', transportDelete: 'transportNumber', transportSetOwner: 'transportNumber',
   transportAddUser: 'transportNumber', transportRemoveObjects: 'transportNumber', transportAddObjects: 'transportNumber', transportSortAndCompress: 'transportNumber',
 };
@@ -224,6 +224,10 @@ export async function evaluatePolicy(
     let pkg: string | undefined;
     let where = '';
     if (toolName === 'createObject') { pkg = a.parentName || String(a.parentPath || '').match(/\/packages\/([^/?#]+)/)?.[1]; where = 'parentName'; }
+    else if (toolName === 'createIamObject') { pkg = a.packageName; where = 'packageName'; }
+    else if ((toolName === 'setIamObjectContent' || toolName === 'publishIamObject') && a.type && a.name) {
+      pkg = await ctx.resolvePackage(`/sap/bc/adt/aps/cloud/iam/${String(a.type).toLowerCase()}/${encodeURIComponent(String(a.name).toLowerCase())}`); where = 'object package';
+    }
     else if (toolName === 'runSnippet') { pkg = a.packageName || '$TMP'; where = 'packageName'; }
     else if (toolName === 'activatePackage') { pkg = a.packageName; where = 'packageName'; }
     else if (toolName === 'activateObjects') {
