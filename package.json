@@ -18,6 +18,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node ./dist/index.js",
     "dev": "npx @modelcontextprotocol/inspector ./dist/index.js",
+    "console:demo": "npm run build && node scripts/console-demo.js",
     "prepare": "npm run build",
     "tools:docs": "npm run build && node scripts/gen-tools-docs.js",
     "docs:check": "node scripts/check-docs-hygiene.js",
