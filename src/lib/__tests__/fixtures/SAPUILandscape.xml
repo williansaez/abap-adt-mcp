@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Landscape updated="2026-01-01T00:00:00Z" version="1" generator="test">
+  <Includes>
+    <Include url="file:///nonexistent/global/SAPUILandscapeGlobal.xml" index="0"/>
+  </Includes>
+  <Workspaces>
+    <Workspace uuid="w1" name="Local"><Item uuid="i1" serviceid="s1"/></Workspace>
+  </Workspaces>
+  <Services>
+    <Service type="SAPGUI" uuid="s1" name="S4D Development [10.0.0.5]" systemid="S4D" server="s4d.example.com:3201" mode="1" sncop="-1" dcpg="2"/>
+    <Service type="SAPGUI" uuid="s2" name="ECC &amp; Friends" systemid="ECC" server="10.0.0.9:3200" routerid="r1" mode="1"/>
+    <Service type="SAPGUI" uuid="s3" name="PRD via group" systemid="PRD" msid="m1" server="PUBLIC" mode="1"/>
+    <Service type="SAPGUI" uuid="s4" name="S4D second" systemid="S4D" server="s4d2.example.com:3202" mode="1"/>
+    <Service type="BWP" uuid="s5" name="Not SAP GUI" systemid="XYZ" server="x.example.com:3200"/>
+  </Services>
+  <Routers>
+    <Router uuid="r1" name="/H/router.example.com/S/3299" router="/H/router.example.com/S/3299" description="router"/>
+  </Routers>
+  <Messageservers>
+    <Messageserver uuid="m1" name="PRD" host="ms.example.com" port="3600" description="PRD message server"/>
+  </Messageservers>
+</Landscape>

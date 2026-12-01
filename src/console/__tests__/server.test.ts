@@ -208,6 +208,16 @@ describe('console server', () => {
     expect((await get()).statusCode).toBe(404);
   });
 
+  it('proposes systems from SAP Logon, marking names already configured', async () => {
+    const fixture = path.join(__dirname, '..', '..', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml');
+    const h = await start({ systemsFile: tmpFile({ ECC: SSO }), sapLogonFiles: [fixture, '/nonexistent/x.xml'] });
+    const res = await call(h, 'GET', '/api/saplogon');
+    expect(res.status).toBe(200);
+    expect(res.body.files).toEqual([fixture]);
+    expect(res.body.proposals.find((p: any) => p.name === 'ECC')).toMatchObject({ exists: true });
+    expect(res.body.proposals[0]).toMatchObject({ name: 'S4D', entry: { url: 'https://s4d.example.com:44301' } });
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });

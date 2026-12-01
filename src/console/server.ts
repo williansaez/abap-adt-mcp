@@ -12,12 +12,16 @@ import { readStore, writeStore, StoreConflictError, StoreSnapshot } from '../lib
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
+import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
+import os from 'os';
 
 export interface ConsoleOptions {
   systemsFile: string;
   policyEditable: boolean;
   env?: NodeJS.ProcessEnv;
   probeFn?: typeof probe;
+  /** SAP Logon landscapes to read; defaults to this platform's SAP GUI file. */
+  sapLogonFiles?: string[];
 }
 
 export interface ConsoleHandle {
@@ -169,6 +173,11 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
     if (m && m[2] && req.method === 'POST') return test(name);
+    if (url.pathname === '/api/saplogon' && req.method === 'GET') {
+      // Read-only proposals; saving goes through PUT /api/systems like any entry.
+      const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, os.homedir()));
+      return { files: found.files, proposals: proposeEntries(found.services, Object.keys(readStore(file).raw)) };
+    }
     throw new HttpError(url.pathname.startsWith('/api/') ? 405 : 404, 'Not found');
   }
 
