@@ -368,6 +368,7 @@ html{scroll-padding-bottom:136px}
 /* ===== CONSOLE CSS: END ===== */
 /* additions beyond the mockup: wrappers that take no box of their own, and every field full width at 600px (spec 3.3) */
 .sbody,.sbelow{display:contents}
+.field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 @media (max-width:600px){.field.s3{grid-column:span 6}}
 `;
 
@@ -539,7 +540,7 @@ function systemRow(s, i) {
   if (String(e.transport || '').toLowerCase() === 'rfc') chips.push($('span', { class: 'chip' }, 'RFC'));
   const readOnly = state.source === 'env';
   // A system with a protected value cannot be deleted from a window the agent opened.
-  const lockedDelete = !state.policyEditable && schema && schema.some((f) => f.protected && f.key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), e) !== undefined);
+  const lockedDelete = !state.policyEditable && hasProtected(e);
   const lamp = icon('idle', 'lamp idle');
   const test = button('', 'test-' + i, t('test'), t('test') + ': ' + s.name, () => runTest(s.name));
   const result = $('div', { class: 'result', 'aria-live': 'polite' });
@@ -581,6 +582,12 @@ const SPLIT = new RegExp('[, ' + String.fromCharCode(9, 10, 13) + ']+');
 const NAME_RE = new RegExp('^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$');
 const REF_RE = new RegExp('^[$][{](?:env:)?[A-Za-z_][A-Za-z0-9_]*[}]$');
 const getPath = (o, key) => key.split('.').reduce((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
+// In a window the agent opened, the protected fields are read-only (section 5.4.7).
+const hasProtected = (e) => !!schema && schema.some((f) => f.protected && getPath(e, f.key) !== undefined);
+const locked = (f) => !state.policyEditable && !!f.protected;
+const groupLocked = (g) => !state.policyEditable && schema.filter((f) => f.group === g).every((f) => f.protected);
+const nameLocked = () => !state.policyEditable && !editing.create && hasProtected(editing.entry);
+const isLocked = (f) => (f.key === 'name' ? nameLocked() : locked(f));
 function setPath(o, key, v) {
   const p = key.split('.'); let a = o;
   for (const k of p.slice(0, -1)) { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }
@@ -612,6 +619,7 @@ function setValue(f, value) {
   const d = editing.draft;
   clearError(f);
   if (f.key === 'name') { d.name = value; return; }
+  delete d.exact[f.key];
   d.v[f.key] = value;
   if (JSON.stringify(value) === JSON.stringify(baseValue(f))) d.changed.delete(f.key); else d.changed.add(f.key); // an untouched value keeps its exact spelling
 }
@@ -642,6 +650,8 @@ function errEl(f, err) {
     $('span', {}, err.ex ? [msg + ' ', $('span', { class: 'mono', translate: 'no' }, err.ex)] : withMono(msg, err.vars && err.vars.ref)));
 }
 function helpText(f) {
+  if (f.key === 'name' && nameLocked()) return t('lockedRename');
+  if (locked(f) && !groupLocked(f.group)) return t('lockedField');
   const hk = f.key === 'name' ? 'nameHint' : f.key === 'authType' ? 'h_authType_' + curValue(f) : 'h_' + idOf(f.key);
   const h = known(f.key) && M.en[hk] ? t(hk) : null;
   return h && f.key in EXAMPLES ? h + ' ' + t('globHelp') : h; // the lists of patterns explain the wildcards
@@ -665,13 +675,23 @@ function clearError(f) {
 
 const secretPaint = []; // repaints of every secret field, so the proposed reference follows the name
 
+const listCtl = {}; // list controls by key, so the tool picker can read and change a list
+const pickerPaint = []; // repaints of the tool picker's buttons
+const paintPickers = () => { for (const p of pickerPaint) p(); };
+
 function listField(f, id, label, hint, did, bad) {
+  if (isLocked(f)) {
+    const lid = id + '-l';
+    return $('div', { class: 'field s6', 'data-f': f.key }, $('span', { class: 'lbl', id: lid }, label),
+      $('div', { class: 'tags off', role: 'group', 'aria-labelledby': lid, 'aria-describedby': did }, curValue(f).map((s) => $('span', { class: 'tag', translate: 'no' }, s))), hint);
+  }
   const input = $('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: t(LIST_HINT[f.key] || 'listAdd'), 'data-k': 'in-' + f.key, 'aria-describedby': did, 'aria-invalid': bad });
   const box = $('div', { class: 'tags', onclick: (ev) => { if (ev.target === box) input.focus(); } }, input);
   const items = () => curValue(f);
   // The input stays in place, so focus is never lost.
   const paint = () => { for (const n of box.querySelectorAll('.tag')) n.remove(); input.before(...items().map(tag)); };
-  const set = (arr) => { setValue(f, arr); paint(); paintSummaries(); };
+  const set = (arr) => { setValue(f, arr); paint(); paintSummaries(); paintPickers(); };
+  listCtl[f.key] = { items, set };
   const add = (list) => {
     const next = items().slice();
     for (const s of list) { const x = s.trim(); if (x && !next.includes(x)) next.push(x); }
@@ -691,11 +711,32 @@ function listField(f, id, label, hint, did, bad) {
   input.addEventListener('blur', () => { if (input.value.trim()) { add([input.value]); input.value = ''; } });
   paint();
   const eg = EXAMPLES[f.key] ? $('div', { class: 'eg' }, $('span', {}, t('listExamples')), EXAMPLES[f.key].map((x) => $('button', { type: 'button', translate: 'no', onclick: () => add([x]) }, x))) : null;
-  return $('div', { class: 'field s6', 'data-f': f.key }, $('label', { for: id }, label), box, hint, eg);
+  return $('div', { class: 'field s6', 'data-f': f.key }, $('label', { for: id }, label), box, hint, eg, f.key === 'policy.deniedTools' ? toolPicker(f) : null);
+}
+
+// A fixed short list of common tools; each button mirrors the list above it (section 5.4.5).
+const PICK = [['polCapData', ['runQuery', 'tableContents']], ['pickRun', ['runSnippet', 'runClass']], ['pickTransports', ['transportRelease', 'transportDelete', 'deleteObject']],
+  ['pickExport', ['exportPackageSources']], ['pickToolsets', ['toolset:git', 'toolset:debugger', 'toolset:traces', 'toolset:rap', 'toolset:refactoring']]];
+function toolPicker(f) {
+  const d = editing.draft, ctl = () => listCtl[f.key];
+  const rows = PICK.map(([cap, names]) => $('div', { class: 'eg' }, $('span', {}, t(cap)), names.map((n) => $('button', { type: 'button', translate: 'no', 'aria-pressed': 'false', 'data-k': 'pick-' + n, onclick: () => {
+    const cur = ctl().items();
+    ctl().set(cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]);
+  } }, n))));
+  const paint = () => { const cur = ctl().items(); for (const b of picker.querySelectorAll('button')) b.setAttribute('aria-pressed', String(cur.includes(b.textContent))); };
+  const picker = $('div', { class: 'picker' }, rows);
+  pickerPaint.push(paint);
+  paint();
+  return $('details', { class: 'more', open: !!d.open.picker, ontoggle: (ev) => { d.open.picker = ev.target.open; } }, $('summary', {}, icon('chev-r', 'chev'), t('toolPick')), picker);
 }
 
 // A secret is a reference to an environment variable, never the secret itself (section 5.4.6).
-function secretField(f, id, label) {
+function secretField(f, id, label, note) {
+  if (isLocked(f)) {
+    const inp = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', disabled: true, 'aria-describedby': note });
+    inp.value = curValue(f);
+    return $('div', { class: 'field s6 secret', 'data-f': f.key }, $('label', { for: id }, label), inp);
+  }
   const d = editing.draft, wrap = $('div', { class: 'sbody' }), below = $('div', { class: 'sbelow' });
   const stored = () => baseValue(f) === '***' && !d.replace[f.key];
   const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'in-' + f.key, 'aria-describedby': id + '-d',
@@ -733,18 +774,19 @@ function secretField(f, id, label) {
 
 function renderField(f) {
   const d = editing.draft, id = fid(f), v = curValue(f), kn = known(f.key), err = d.errors[f.key];
-  const label = kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key);
-  const hint = helpEl(f), did = hint ? id + '-d' : null, bad = err ? 'true' : null;
+  const lock = isLocked(f), note = lock && f.key !== 'name' && groupLocked(f.group) ? 'note-' + f.group : null;
+  const label = [kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key), lock ? icon('lock') : null];
+  const hint = helpEl(f), did = [hint ? id + '-d' : null, note].filter(Boolean).join(' ') || null, bad = err ? 'true' : null;
   const k = (what) => what + '-' + f.key;
   if (f.type === 'boolean') {
     const risk = RISKY.includes(f.key), help = helpText(f);
     return $('label', { class: 'sw' + (risk ? ' risk' : ''), for: id, 'data-f': f.key },
       $('span', { class: 'st' }, label, risk ? $('span', { class: 'chip warn' }, icon('warn'), t('riskTag')) : null),
-      $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': help ? id + '-d' : null, checked: v, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
+      $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': [help ? id + '-d' : null, note].filter(Boolean).join(' ') || null, checked: v, disabled: lock, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
       help ? $('span', { class: 'sd', id: id + '-d' }, help) : null);
   }
   if (f.type === 'list') return listField(f, id, label, hint, did, bad);
-  if (f.secret) return secretField(f, id, label);
+  if (f.secret) return secretField(f, id, label, note);
   const span = SHORT.includes(f.key) || !kn ? 6 : f.key === 'name' ? 2 : SPAN[f.key];
   let control;
   if (f.type === 'enum') {
@@ -762,7 +804,7 @@ function renderField(f) {
     select.value = v;
     control = $('span', { class: 'select block' }, select, icon('chev'));
   } else {
-    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad,
+    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, disabled: lock,
       oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); if (f.key === 'name') for (const p of secretPaint) p(); } };
     if (f.key === 'url') Object.assign(attrs, { placeholder: 'https://my-sap-host:44300', inputmode: 'url' });
     if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
@@ -790,20 +832,68 @@ function summaryOf(g) {
     if (valueOf('insecureTls')) return [$('span', { class: 'chip warn' }, t('sumTlsOff'))];
     return [val('tls.cert') || val('tls.pfx') ? t('sumTlsClient') : val('tls.ca') ? t('sumTlsCa') : t('sumTlsNone')];
   }
+  if (g === 'policy') {
+    const list = (key) => valueOf(key) || [], on = (key) => !!valueOf(key), chip = (cls, text, ic) => $('span', { class: 'chip' + (cls ? ' ' + cls : '') }, ic ? icon(ic) : null, text);
+    const pk = list('policy.allowedPackages'), out = [];
+    out.push(on('policy.readOnly') ? chip('', t('readOnlyChip'), 'lock')
+      : pk.length ? chip('', tf('polPackages', { list: pk.slice(0, 2).join(', ') + (pk.length > 2 ? ' +' + (pk.length - 2) : '') })) : chip('', t('polWritesAll')));
+    out.push(on('policy.allowFreeSql') ? chip('warn', t('polSql')) : on('policy.allowDataPreview') ? chip('warn', t('polDataOpen')) : chip('', t('polDataClosed')));
+    if (list('policy.deniedTables').length) out.push(chip('', tf('polTables', { n: list('policy.deniedTables').length })));
+    if (list('policy.deniedTools').length) out.push(chip('', tf('polTools', { n: list('policy.deniedTools').length })));
+    if (list('policy.allowedTransports').length) out.push(chip('', tf('polTransports', { n: list('policy.allowedTransports').length })));
+    return out;
+  }
   if (g === 'git') return [val('gitUser') ? tf('sumGitUser', { name: val('gitUser') }) : t('sumGitNone')];
   return [];
 }
 // The text beside a folded group's title describes what will be saved, so it follows every change.
 function paintSummaries() { for (const g of Object.keys(summaryEls)) summaryEls[g].replaceChildren(...summaryOf(g)); }
 
+const DOC = 'https:' + '//github.com/williansaez/abap-adt-mcp/blob/main/docs/CONFIGURATION.md#';
+// Presets fill the policy fields; "exact" keeps what a preset means by an absent key or an explicit false.
+const PRESETS = [
+  { id: 'dev', name: 'presetDev', v: { 'policy.allowedPackages': ['Z*', '$*'], 'policy.deniedTools': ['transportRelease', 'transportDelete', 'deleteObject'] } },
+  { id: 'qas', name: 'presetQas', v: { 'policy.readOnly': true, 'policy.allowDataPreview': true, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'] } },
+  { id: 'prd', name: 'presetPrd', v: { 'policy.readOnly': true, 'policy.allowFreeSql': false, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'], 'policy.deniedTools': ['exportPackageSources', 'runQuery', 'tableContents'] } },
+];
+function applyPreset(p) {
+  const d = editing.draft;
+  for (const f of schema.filter((x) => x.group === 'policy')) {
+    const x = p.v[f.key];
+    d.v[f.key] = f.type === 'list' ? (x || []).slice() : !!x;
+    d.changed.add(f.key); d.exact[f.key] = Array.isArray(x) ? x.slice() : x; delete d.errors[f.key];
+  }
+  doneNote = { key: 'presetApplied', vars: { name: t(p.name) } };
+  paintStatus('applies');
+  reform();
+}
+const presetsEl = () => $('div', { class: 'field' }, $('span', { class: 'lbl', id: 'preset-l' }, t('presetLabel')),
+  $('div', { class: 'presets', role: 'group', 'aria-labelledby': 'preset-l' }, PRESETS.map((p) => $('button', { type: 'button', 'data-k': 'preset-' + p.id, onclick: () => applyPreset(p) }, $('b', {}, t(p.name)), $('span', {}, t(p.name + 'Text'))))));
+// Policy: captioned blocks in a fixed order; a field the page does not know goes last, without a caption.
+const POLICY = [['polCapWrites', ['policy.readOnly', 'policy.allowedPackages', 'policy.allowedTransports']],
+  ['polCapData', ['policy.allowDataPreview', 'policy.allowFreeSql', 'policy.deniedTables']], ['polCapTools', ['policy.deniedTools']]];
+function policyBody(fields, lk) {
+  const out = lk ? [] : [presetsEl()], used = new Set();
+  for (const [cap, keys] of POLICY) {
+    const fs = keys.map((k) => fields.find((f) => f.key === k)).filter(Boolean);
+    if (!fs.length) continue;
+    for (const f of fs) used.add(f.key);
+    out.push($('p', { class: 'cap' }, t(cap)), ...bodyOf(fs));
+  }
+  const rest = fields.filter((f) => !used.has(f.key));
+  if (rest.length) out.push(...bodyOf(rest));
+  return out;
+}
 function foldGroup(g) {
   const fields = inGroup(g), d = editing.draft;
   if (!fields.length) return null;
-  const gs = $('span', { class: 'gs' }); summaryEls[g] = gs;
-  const el = $('details', { class: 'fgroup fold', open: !!d.open[g], ontoggle: (ev) => { d.open[g] = ev.target.open; } },
-    $('summary', {}, $('span', { class: 'gt' }, t('g_' + g)), gs, icon('chev-r', 'chev')),
-    $('div', { class: 'gbody' }, $('p', { class: 'intro' }, t('i_' + g)), bodyOf(fields)));
-  return el;
+  const lk = groupLocked(g), gs = $('span', { class: 'gs' }); summaryEls[g] = gs;
+  const docs = [...new Set(fields.map((f) => f.doc).filter(Boolean))];
+  const intro = $('p', { class: 'intro' }, t('i_' + g), docs.flatMap((doc) => [' ', $('a', { class: 'learn', href: DOC + doc, target: '_blank', rel: 'noopener noreferrer' }, t('learnMore'))]));
+  const note = lk ? $('p', { class: 'locked', id: 'note-' + g }, icon('lock'), $('span', {}, t('lockedGroup'))) : null;
+  return $('details', { class: 'fgroup fold', open: !!d.open[g], ontoggle: (ev) => { d.open[g] = ev.target.open; } },
+    $('summary', {}, $('span', { class: 'gt' }, t('g_' + g)), lk ? icon('lock') : null, gs, icon('chev-r', 'chev')),
+    $('div', { class: 'gbody' }, intro, note, g === 'policy' ? policyBody(fields, lk) : bodyOf(fields)));
 }
 // Connection and Sign-in are always open; what only some users need sits under "More options".
 function fixedGroup(g, first) {
@@ -852,7 +942,8 @@ function cancelForm() {
 function buildForm() {
   const ed = editing, d = ed.draft;
   for (const g of Object.keys(summaryEls)) delete summaryEls[g];
-  secretPaint.length = 0;
+  secretPaint.length = 0; pickerPaint.length = 0;
+  for (const k of Object.keys(listCtl)) delete listCtl[k];
   const slot = $('div', { class: 'banner fail', role: 'alert', hidden: true });
   const save = $('button', { class: 'btn primary', type: 'submit', 'data-k': 'save' }, t('save'));
   ed.ui = { save, slot };
@@ -860,7 +951,7 @@ function buildForm() {
     onsubmit: (ev) => { ev.preventDefault(); saveForm(); },
     onkeydown: (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); cancelForm(); } } },
     $('h2', { tabindex: '-1', 'data-k': 'title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
-    fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('git'),
+    fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git'),
     slot, $('div', { class: 'acts' }, save, $('button', { class: 'btn', type: 'button', onclick: cancelForm }, t('cancel'))));
   paintSummaries();
   paintSave();
@@ -876,7 +967,7 @@ function buildForm() {
 function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
-  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {} }, fresh: true };
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
   clearDone();
   render();
   const first = main.querySelector(matchMedia('(pointer: fine)').matches ? '[data-k="in-name"]' : '[data-k="title"]');
@@ -890,10 +981,11 @@ function buildEntry() {
   const ed = editing, d = ed.draft, e = JSON.parse(JSON.stringify(ed.entry));
   const parents = new Set();
   for (const f of schema) {
-    if (!d.changed.has(f.key) || !visible(f)) continue; // a hidden field is left as the file has it
+    if (!d.changed.has(f.key) || !visible(f) || locked(f)) continue; // a hidden field is left as the file has it
     const v = d.v[f.key];
     if (f.key.includes('.')) parents.add(f.key.split('.')[0]);
-    if (f.type === 'list') { if (v.length) setPath(e, f.key, v); else delPath(e, f.key); }
+    if (f.key in d.exact) { if (d.exact[f.key] === undefined) delPath(e, f.key); else setPath(e, f.key, d.exact[f.key]); }
+    else if (f.type === 'list') { if (v.length) setPath(e, f.key, v); else delPath(e, f.key); }
     else if (f.type === 'boolean') { if (v) setPath(e, f.key, true); else if (getPath(e, f.key) !== undefined) setPath(e, f.key, false); else delPath(e, f.key); }
     else if (f.type === 'enum') { setPath(e, f.key, v); if (f.key === 'authType') delete e.auth; }
     else { const s = String(v).trim(); if (!s) delPath(e, f.key); else setPath(e, f.key, f.type === 'number' ? Number(s) : s); }
@@ -922,7 +1014,7 @@ function validate() {
   const RANGE = { 'sso2.timeoutMs': [1000, 300000] };
   const PATTERN_ERR = { client: 'errClient', language: 'errLanguage', 'rfc.sysnr': 'errSysnr' };
   for (const f of [NAME, ...schema]) {
-    if (!visible(f) || f.type === 'boolean' || f.type === 'enum' || f.type === 'list') continue;
+    if (!visible(f) || isLocked(f) || f.type === 'boolean' || f.type === 'enum' || f.type === 'list') continue;
     const v = String(curValue(f)).trim(), bad = (key, vars, ex) => { errs[f.key] = { key, vars, ex }; };
     if (f.key === 'name') {
       if (!v) bad('errRequired');
