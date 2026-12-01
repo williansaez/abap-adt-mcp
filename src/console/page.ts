@@ -941,7 +941,8 @@ const presetsEl = () => $('div', { class: 'field' }, $('span', { class: 'lbl', i
 const POLICY = [['polCapWrites', ['policy.readOnly', 'policy.allowedPackages', 'policy.allowedTransports']],
   ['polCapData', ['policy.allowDataPreview', 'policy.allowFreeSql', 'policy.deniedTables']], ['polCapTools', ['policy.deniedTools']]];
 function policyBody(fields, lk) {
-  const out = lk ? [] : [presetsEl()], used = new Set();
+  // Presets are a starting point for a new system; an existing one keeps the policy it has.
+  const out = lk || !editing.create ? [] : [presetsEl()], used = new Set();
   for (const [cap, keys] of POLICY) {
     const fs = keys.map((k) => fields.find((f) => f.key === k)).filter(Boolean);
     if (!fs.length) continue;
