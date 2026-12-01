@@ -451,10 +451,138 @@ function paintStatus(idleKey) {
 }
 
 const head = (title, ...actions) => $('div', { class: 'head' }, $('h1', { tabindex: '-1' }, title), ...actions);
+const noticeEl = () => bannerEl(notice.kind, notice.key ? t(notice.key) : notice.text, null,
+  notice.retry ? reloadBtn('retry') : notice.reload ? reloadBtn('reload') : null);
+
+// ---- Systems -------------------------------------------------------------
+let state = null, schema = null;
+let notice = null; // a failed request: { kind, key | text, detail, retry | reload }
+const results = {}; // connection tests by system name; they survive a re-render
+const isOn = (v) => v === true || /^(1|true|yes)$/i.test(String(v || ''));
+const button = (cls, k, label, aria, onclick, ...kids) => $('button', { class: 'btn ' + cls, type: 'button', 'data-k': k, 'aria-label': aria, onclick }, ...kids, label);
+
+async function load() {
+  notice = null;
+  const [a, b] = await Promise.allSettled([api('GET', '/api/state'), api('GET', '/api/schema')]);
+  if (a.status === 'fulfilled') state = a.value; else if (a.reason.status !== 401) notice = { kind: 'fail', text: a.reason.message, retry: true };
+  if (b.status === 'fulfilled') schema = b.value.fields; else if (b.reason.status !== 401 && !notice) notice = { kind: 'fail', key: 'errSchema', retry: true };
+  if (notice) window.scrollTo(0, 0);
+  render();
+}
+function fail(e) {
+  if (e.status === 401) return;
+  notice = e.status === 409 ? { kind: 'warn', key: 'conflict', reload: true } : { kind: 'fail', text: e.message };
+  window.scrollTo(0, 0);
+  render();
+}
+
+function bannerEl(kind, text, detail, action) {
+  const glyph = { '': 'lock', warn: 'warn', fail: 'fail', ok: 'ok' }[kind];
+  return $('div', { class: 'banner' + (kind ? ' ' + kind : ''), role: kind === 'warn' || kind === 'fail' ? 'alert' : 'status' },
+    icon(glyph), $('span', { class: 'txt' }, text, detail ? $('span', { class: 'detail' }, detail) : null), action);
+}
+const reloadBtn = (key) => $('button', { class: 'btn small', type: 'button', onclick: load }, t(key));
+
+// The sign-in type shown for an entry: authType, else the old auth key; browser reads as sso, ticket as sso2.
+function signInType(e) {
+  const v = String(e.authType ?? e.auth ?? '').toLowerCase();
+  return v === '' || v === 'browser' ? 'sso' : v === 'ticket' ? 'sso2' : v;
+}
+function signInLabel(e) {
+  const v = signInType(e);
+  return M.en['o_authType_' + v] ? t('o_authType_' + v) : String(e.authType ?? e.auth);
+}
+
+function setLamp(lamp, kind, pop) {
+  lamp.setAttribute('class', 'ic lamp ' + kind + (pop ? ' pop' : ''));
+  lamp.firstChild.setAttribute('href', '#i-' + (kind === 'busy' ? 'spin' : kind));
+}
+
+const rowRefs = new Map();
+// Paints one row's lamp, test button and result, and nothing else.
+function paintRow(name, pop) {
+  const ref = rowRefs.get(name);
+  if (!ref) return;
+  const r = results[name];
+  setLamp(ref.lamp, !r ? 'idle' : r.busy ? 'busy' : r.level === 'ok' || r.level === 'warn' ? r.level : 'fail', pop);
+  if (r && r.busy) ref.test.setAttribute('aria-disabled', 'true'); else ref.test.removeAttribute('aria-disabled');
+  ref.result.replaceChildren();
+  if (!r) return;
+  if (r.busy) { ref.result.append(t('testing')); return; }
+  const head = r.level === 'ok' ? 'testOk' : r.level === 'warn' ? 'testWarn' : 'testFail';
+  ref.result.append($('b', {}, t(head)), r.level === 'ok' || r.level === 'warn' ? ' ' + t('testNoSignIn') : '', r.text ? $('span', { class: 'd' }, r.text) : '');
+}
+
+async function runTest(name) {
+  if (results[name] && results[name].busy) return; // aria-disabled keeps focus, so the click is ignored here
+  const mine = results[name] = { busy: true };
+  paintRow(name);
+  let done;
+  try { const r = await api('POST', '/api/systems/' + encodeURIComponent(name) + '/test'); done = { level: r.level, text: r.text }; }
+  catch (e) { if (e.status === 401) return; done = { level: 'fail', text: e.message }; }
+  if (results[name] !== mine) return; // saved, renamed or deleted meanwhile
+  results[name] = done;
+  paintRow(name, true);
+}
+
+function systemRow(s, i) {
+  const e = s.entry || {}, p = e.policy || {};
+  const chips = [];
+  if (isOn(e.default)) chips.push($('span', { class: 'chip' }, t('default')));
+  if (isOn(p.readOnly)) chips.push($('span', { class: 'chip' }, icon('lock'), t('readOnlyChip')));
+  if (isOn(p.allowFreeSql)) chips.push($('span', { class: 'chip warn' }, t('polSql')));
+  else if (isOn(p.allowDataPreview)) chips.push($('span', { class: 'chip warn' }, t('polDataOpen')));
+  if (isOn(e.insecureTls)) chips.push($('span', { class: 'chip warn' }, t('sumTlsOff')));
+  if (String(e.transport || '').toLowerCase() === 'rfc') chips.push($('span', { class: 'chip' }, 'RFC'));
+  const readOnly = state.source === 'env';
+  // A system with a protected value cannot be deleted from a window the agent opened.
+  const lockedDelete = !state.policyEditable && schema && schema.some((f) => f.protected && f.key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), e) !== undefined);
+  const lamp = icon('idle', 'lamp idle');
+  const test = button('', 'test-' + i, t('test'), t('test') + ': ' + s.name, () => runTest(s.name));
+  const result = $('div', { class: 'result', 'aria-live': 'polite' });
+  rowRefs.set(s.name, { lamp, test, result });
+  const li = $('li', { class: 'row' + (saved === s.name ? ' saved' : '') }, lamp,
+    $('div', { class: 'body' },
+      $('div', { class: 'line1' }, $('span', { class: 'name', translate: 'no' }, s.name), chips),
+      $('div', { class: 'meta' }, $('span', { class: 'url', translate: 'no' }, e.url || ''), e.client ? $('span', {}, tf('clientN', { n: e.client })) : null, $('span', {}, signInLabel(e)))),
+    $('div', { class: 'acts' }, test,
+      readOnly ? null : button('ghost', 'edit-' + i, t('edit'), t('edit') + ' ' + s.name, () => {}),
+      readOnly || lockedDelete ? null : button('ghost danger', 'del-' + i, t('delete'), t('delete') + ' ' + s.name, () => {})),
+    result);
+  paintRow(s.name);
+  return li;
+}
+let saved = null; // the row that flashes after a save
 
 // Screens: each fills the page and returns the key of its standing status note.
 const screens = {
-  systems(page) { page.append(head(t('systems'))); return 'applies'; },
+  systems(page) {
+    rowRefs.clear();
+    if (!state) {
+      if (notice) page.append(noticeEl());
+      page.append(head(t('systems')));
+      return 'applies';
+    }
+    const env = state.source === 'env', bad = !!state.parseError, empty = !state.systems.length;
+    if (env) page.append(bannerEl('', t('envSource')));
+    if (bad) page.append(bannerEl('fail', t('parseError'), state.parseError, reloadBtn('reload')));
+    if (notice) page.append(noticeEl());
+    const actions = env || bad || empty ? [] : [
+      $('a', { class: 'btn', href: '#/import' }, icon('import'), t('importFromLogon')),
+      button('primary', 'add', t('add'), null, () => {}, icon('plus')),
+    ];
+    page.append(head(t('systems'), ...actions), $('p', { class: 'fileline' }, $('span', {}, t('file')), $('span', { class: 'path', translate: 'no' }, state.file)));
+    if (bad) return 'applies';
+    if (empty) {
+      page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, env ? $('p', {}, t('emptyLocked')) : [
+        $('h2', {}, t('emptyTitle')), $('p', {}, t('emptyText')),
+        $('ol', {}, $('li', {}, t('emptyStep1')), $('li', {}, t('emptyStep2')), $('li', {}, t('emptyStep3'))),
+        $('div', { class: 'acts' }, $('a', { class: 'btn primary', href: '#/import' }, icon('import'), t('importFromLogon')), button('', 'add', t('addByHand'), null, () => {}))])));
+    } else {
+      page.append($('ul', { class: 'card' }, state.systems.map(systemRow)));
+    }
+    return 'applies';
+  },
   import(page) { page.append(head(t('importTitle'))); return 'importIdle'; },
   logs(page) { page.append(head(t('logsTitle'))); return 'logsFooter'; },
 };
@@ -493,6 +621,7 @@ sel.addEventListener('change', () => { lang = sel.value; render(); });
 window.addEventListener('hashchange', render);
 document.getElementById('skip').addEventListener('click', (e) => { e.preventDefault(); main.focus(); });
 render();
+if (token) load();
 `;
 
 export const PAGE_HTML = `<!doctype html>
