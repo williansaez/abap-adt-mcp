@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 176,
+  "count": 177,
   "toolsets": {
     "core": [
       "login",
@@ -73,6 +73,7 @@
       "transportsByConfig",
       "transportDelete",
       "transportRemoveObjects",
+      "transportAddObjects",
       "transportSortAndCompress",
       "transportRelease",
       "transportSetOwner",
@@ -415,6 +416,20 @@
         "transportNumber",
         "objects",
         "all"
+      ]
+    },
+    {
+      "name": "transportAddObjects",
+      "toolset": "transports",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "transportNumber",
+        "objects"
+      ],
+      "params": [
+        "transportNumber",
+        "objects"
       ]
     },
     {
