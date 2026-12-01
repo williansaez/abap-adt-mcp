@@ -48,4 +48,14 @@ describe('console page', () => {
   it('writes data only as text and opens no native dialog', () => {
     expect(PAGE_HTML).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|[^.\w](alert|confirm|prompt)\(/);
   });
+
+  it('keeps the narrow-screen fixes for the fold chevron and the Logs title', () => {
+    expect(PAGE_HTML).toContain('.fold>summary{position:relative;padding-right:28px}');
+    expect(PAGE_HTML).toContain('.fold>summary .chev{position:absolute;right:0;top:14px}');
+    expect(PAGE_HTML).toContain('.head h1{flex:1 0 100%}');
+  });
+
+  it('treats list values that differ only in case as duplicates', () => {
+    expect(PAGE_HTML).toContain('x.toLowerCase()');
+  });
 });

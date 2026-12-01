@@ -176,6 +176,8 @@ legend{margin-bottom:6px}
 .fold>summary,.more>summary{list-style:none;cursor:pointer}
 .fold>summary::-webkit-details-marker,.more>summary::-webkit-details-marker{display:none}
 .fold>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:44px;padding:11px 0}
+.fold>summary{position:relative;padding-right:28px}
+.fold>summary .chev{position:absolute;right:0;top:14px}
 .fold>summary>.ic{color:var(--muted)}
 .fold>summary .gs{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 160px;min-width:0;color:var(--muted);font-size:13px;line-height:18px}
 .fold>summary .chev,.more>summary .chev{transition:transform .12s ease-out}
@@ -333,6 +335,7 @@ html{scroll-padding-bottom:136px}
 .nav a{flex:1;height:36px}
 .seg button{padding-top:9px;padding-bottom:9px}
 .head .btn{flex:1 1 auto}
+.head h1{flex:1 0 100%}
 .row{grid-template-columns:18px minmax(0,1fr)}
 .row .acts{grid-column:2}
 .row .acts .btn.ghost{padding:0 10px}
@@ -487,6 +490,8 @@ function fail(e) {
   notice = e.status === 409 ? { kind: 'warn', key: 'conflict', reload: true } : { kind: 'fail', text: e.message };
   window.scrollTo(0, 0);
   render();
+  const f = main.querySelector('.banner .btn') || main.querySelector('h1');
+  if (f) f.focus();
 }
 
 function bannerEl(kind, text, detail, action) {
@@ -576,7 +581,7 @@ function confirmStrip(name, i) {
     $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'go-' + i, onclick: () => doDelete(name) }, t('confirmDeleteGo')));
 }
 function askDelete(name, i) {
-  confirming = name;
+  confirming = name; clearDone();
   render();
   const cancel = main.querySelector('[data-k="cancel-' + i + '"]');
   if (cancel) cancel.focus();
@@ -743,7 +748,8 @@ function listField(f, id, label, hint, did, bad) {
   listCtl[f.key] = { items, set };
   const add = (list) => {
     const next = items().slice();
-    for (const s of list) { const x = s.trim(); if (x && !next.includes(x)) next.push(x); }
+    const have = new Set(next.map((v) => v.toLowerCase())); // the server matches patterns without regard to case
+    for (const s of list) { const x = s.trim(); if (x && !have.has(x.toLowerCase())) { next.push(x); have.add(x.toLowerCase()); } }
     if (next.length !== items().length) set(next);
   };
   const tag = (s) => $('span', { class: 'tag', translate: 'no' }, s,
@@ -1154,7 +1160,7 @@ async function fetchImport(refocus) {
   try { imp = impModel(await api('GET', '/api/saplogon')); }
   catch (e) { if (e.status === 401) return; imp = { error: e.message }; }
   render();
-  if (refocus) { const h1 = main.querySelector('h1'); if (h1) h1.focus(); }
+  if (refocus || document.activeElement === document.body) { const h1 = main.querySelector('h1'); if (h1) h1.focus(); }
 }
 function reread() { imp = { loading: true }; render(); fetchImport(true); }
 
@@ -1372,10 +1378,11 @@ function addByHandFromImport(ev) {
   location.hash = '#/systems';
   openForm(-1);
 }
+const impFileLine = () => $('p', { class: 'fileline' }, $('span', {}, t('importReadFrom')), $('span', { class: 'path', translate: 'no' }, imp.files[0]), imp.files.length > 1 ? $('span', {}, tf('importMoreFiles', { n: imp.files.length - 1 })) : null);
 function impEmpty(page, titleKey, textKey, withPath) {
   const ua = navigator.userAgent;
   const path = ua.includes('Windows') ? t('logonPathWin') : ua.includes('Mac') ? t('logonPathMac') : t('logonPathLinux');
-  page.append(head(t('importTitle')), $('div', { class: 'card dashed' }, $('div', { class: 'empty' },
+  page.append(head(t('importTitle')), ...(imp.files.length ? [impFileLine()] : []), $('div', { class: 'card dashed' }, $('div', { class: 'empty' },
     $('h2', {}, t(titleKey)), $('p', {}, t(textKey)), withPath ? $('p', { class: 'path', translate: 'no' }, path) : null,
     $('div', { class: 'acts' },
       $('a', { class: 'btn primary', href: '#/systems', onclick: addByHandFromImport }, t('addByHand')),
@@ -1425,7 +1432,7 @@ function importScreen(page) {
     }
   }
   page.append(head(t('importTitle')), ...(ran ? [] : [$('p', { class: 'sub' }, t('importSub'))]),
-    $('p', { class: 'fileline' }, $('span', {}, t('importReadFrom')), $('span', { class: 'path', translate: 'no' }, imp.files[0]), imp.files.length > 1 ? $('span', {}, tf('importMoreFiles', { n: imp.files.length - 1 })) : null),
+    impFileLine(),
     $('div', { class: 'card' }, tools, list, none));
   if (imp.running) {
     iu.progress = $('progress', { max: String(imp.m), value: String(Math.max(0, imp.n - 1)), 'aria-label': t('importProgress') });
