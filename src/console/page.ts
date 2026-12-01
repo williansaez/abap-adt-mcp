@@ -1146,7 +1146,7 @@ function impModel(data) {
 // The file may have changed since the model was built: a row is "added" when its proposed address is in the file now.
 function impSync() {
   const have = new Set(state.systems.map((s) => urlKey(s.entry && s.entry.url)));
-  for (const r of imp.rows) { r.added = !!r.purl && have.has(urlKey(r.purl)); if (r.added) r.sel = false; }
+  for (const r of imp.rows) { r.added = r.result === 'ok' || (!!r.purl && have.has(urlKey(r.purl))); if (r.added && !imp.running) r.sel = false; }
 }
 async function fetchImport(refocus) {
   try { imp = impModel(await api('GET', '/api/saplogon')); }
@@ -1162,6 +1162,7 @@ function impShown() {
 }
 function impStatus() {
   const sel = imp.rows.filter((r) => r.sel), missing = sel.filter((r) => !r.url.trim()).length;
+  if (imp.running) return { text: tf('importRunning', { n: imp.n, m: imp.m }) };
   if (imp.fix) return { text: t('importFix') };
   if (!sel.length) return { text: t('importIdle') };
   return { text: tf('importSummary', { n: sel.length }) + (missing ? ' ' + tf('importMissing', { n: missing }) : '') };
@@ -1169,21 +1170,27 @@ function impStatus() {
 // Counts, select-all, bulk button, Import button and status bar: everything that follows the selection.
 function paintImp() {
   if (!iu || !imp || !imp.rows) return;
-  const shown = impShown(), free = shown.filter((r) => !impLocked(r)), sel = imp.rows.filter((r) => r.sel);
+  const sel = imp.rows.filter((r) => r.sel);
+  iu.go.textContent = tf('importGo', { n: sel.length });
+  iu.go.setAttribute('aria-disabled', String(!sel.length || imp.running));
+  if (iu.seg) paintTools(sel);
+  paintStatus(impStatus());
+}
+function paintTools(sel) {
+  const shown = impShown(), free = shown.filter((r) => !impLocked(r));
   iu.counts.new.textContent = String(imp.rows.filter((r) => !r.added).length);
   iu.counts.sel.textContent = String(sel.length);
   iu.counts.all.textContent = String(imp.rows.length);
   for (const b of iu.seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === 'imp-f-' + imp.filter));
-  iu.allText.textContent = tf('importSelectShown', { n: free.length });
-  const on = free.filter((r) => r.sel).length;
-  iu.all.checked = free.length > 0 && on === free.length;
-  iu.all.indeterminate = on > 0 && on < free.length;
-  iu.all.disabled = !free.length;
-  iu.setBtn.textContent = tf('importBulkSet', { n: sel.length });
-  iu.setBtn.disabled = !sel.length || !(imp.bulk === '' || CLIENT_RE.test(imp.bulk));
-  iu.go.textContent = tf('importGo', { n: sel.length });
-  iu.go.setAttribute('aria-disabled', String(!sel.length || imp.running));
-  paintStatus(impStatus());
+  if (iu.all) {
+    iu.allText.textContent = tf('importSelectShown', { n: free.length });
+    const on = free.filter((r) => r.sel).length;
+    iu.all.checked = free.length > 0 && on === free.length;
+    iu.all.indeterminate = on > 0 && on < free.length;
+    iu.all.disabled = !free.length;
+  }
+  if (iu.setBtn) iu.setBtn.disabled = !sel.length || !(imp.bulk === '' || CLIENT_RE.test(imp.bulk));
+  if (iu.setBtn) iu.setBtn.textContent = tf('importBulkSet', { n: sel.length });
 }
 function paintImpList() {
   const shown = impShown(), q = imp.q.trim();
@@ -1196,12 +1203,14 @@ function paintImpList() {
   paintImp();
 }
 
+// A row in the run shows what it is saved as: the final name and address.
+const impBusy = (r) => r.result === 'pending' || r.result === 'saving' || r.result === 'ok';
 const impMeta = (r) => $('div', { class: 'meta' },
-  $('span', { class: 'mono', translate: 'no' }, r.systemId),
-  r.sel ? null : $('span', { class: 'url', translate: 'no' }, r.url),
+  $('span', { class: 'mono', translate: 'no' }, impBusy(r) ? r.name.trim() : r.systemId),
+  impBusy(r) ? $('span', { class: 'url', translate: 'no' }, r.url.trim()) : r.sel ? null : $('span', { class: 'url', translate: 'no' }, r.url),
   r.notes.includes('saprouter') ? $('span', { class: 'chip' }, t('importRouter')) : null,
-  r.needsUrl && !r.url.trim() ? $('span', { class: 'chip warn' }, t('importNoUrl')) : null,
-  r.added ? $('span', { class: 'chip' }, t('importAdded')) : null);
+  !impBusy(r) && r.needsUrl && !r.url.trim() ? $('span', { class: 'chip warn' }, t('importNoUrl')) : null,
+  r.added && r.result !== 'ok' ? $('span', { class: 'chip' }, t('importAdded')) : null);
 const impErrEl = (id, err) => $('p', { class: 'err', id }, icon('fail'), $('span', {}, tf(err.key, err.vars), err.ex ? [' ', $('span', { class: 'mono', translate: 'no' }, err.ex)] : null));
 
 function impField(r, key, label, attrs, hint) {
@@ -1226,16 +1235,22 @@ function impEdited(r, key, input) {
   imp.fix = false;
   paintImp();
 }
-function impRow(r) {
-  const id = r.id, edit = r.sel && !r.added;
+function impRow(r, pop) {
+  const id = r.id, edit = r.sel && !impLocked(r), st = r.result, p = pop ? ' pop' : '';
   r.metaEl = impMeta(r);
-  r.li = $('li', { class: 'irow' + (r.added ? ' added' : '') },
-    $('input', { class: 'pick', type: 'checkbox', id, 'data-k': 'imp-pick-' + id, checked: r.sel, disabled: impLocked(r), onchange: (ev) => impToggle(r, ev.target.checked) }),
+  const state = st === 'pending' ? $('span', { class: 'state' }, icon('idle', 'lamp idle'), t('importWaiting'))
+    : st === 'saving' ? $('span', { class: 'state' }, icon('spin', 'lamp busy'), t('importSaving'))
+    : st === 'ok' ? $('span', { class: 'state' }, icon('ok', 'lamp ok' + p), t('importOk'))
+    : st === 'fail' ? $('span', { class: 'state t-fail' }, icon('fail', 'lamp fail' + p), t('importFail')) : null;
+  r.li = $('li', { class: 'irow' + (r.added && st !== 'ok' ? ' added' : '') },
+    $('input', { class: 'pick', type: 'checkbox', id, 'data-k': 'imp-pick-' + id, checked: r.sel || st === 'ok', disabled: impLocked(r), 'aria-describedby': st === 'fail' ? id + 'x' : null, onchange: (ev) => impToggle(r, ev.target.checked) }),
     $('div', { class: 'body' }, $('label', { class: 'desc', for: id }, r.description || r.systemId), r.metaEl),
+    state,
     edit ? $('div', { class: 'edit' },
       impField(r, 'name', t('name'), { spellcheck: 'false' }),
       impField(r, 'url', t('f_url'), { placeholder: 'https://my-sap-host:44300', inputmode: 'url' }, r.notes.includes('saprouter') ? t('importRouterHint') : null),
-      impField(r, 'client', t('f_client'), { inputmode: 'numeric', maxlength: '3' })) : null);
+      impField(r, 'client', t('f_client'), { inputmode: 'numeric', maxlength: '3' })) : null,
+    st === 'fail' ? $('p', { class: 'err rowerr', id: id + 'x' }, icon('fail'), $('span', {}, r.message)) : null);
   return r.li;
 }
 // A checkbox re-renders its own row, then the counts follow.
@@ -1277,7 +1292,7 @@ function impValidate() {
   }
   if (!bad.length) return true;
   imp.fix = true; imp.filter = 'sel';
-  if (imp.q && bad.some((r) => !impShown().includes(r))) { imp.q = ''; iu.search.value = ''; } // a search must not hide the field to fix
+  if (imp.q && bad.some((r) => !impShown().includes(r))) { imp.q = ''; if (iu.search) iu.search.value = ''; } // a search must not hide the field to fix
   paintImpList();
   const first = iu.list.querySelector('[aria-invalid="true"]');
   if (first) first.focus();
@@ -1286,6 +1301,67 @@ function impValidate() {
 function impGo() {
   if (iu.go.getAttribute('aria-disabled') === 'true') return; // aria-disabled keeps focus on the button, so the click is ignored here
   if (!impValidate()) return;
+  impRun();
+}
+
+// Section 6.6: one PUT at a time, the version taken from each answer.
+function impPaint(r, pop) {
+  if (r.li && r.li.isConnected) r.li.replaceWith(impRow(r, pop));
+  if (iu && iu.progress) { iu.progress.value = imp.n - (r.result === 'saving' ? 1 : 0); paintStatus(impStatus()); }
+}
+// 'ok', 'fail', 'auth' (stop, token screen) or 'net' (stop, the console is gone).
+async function impSave(r) {
+  const name = r.name.trim(), entry = { url: r.url.trim(), authType: 'sso' };
+  if (r.client.trim()) entry.client = r.client.trim();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      state = await api('PUT', '/api/systems/' + encodeURIComponent(name), { version: state.version, entry, create: true });
+      r.result = 'ok';
+      return 'ok';
+    } catch (e) {
+      if (e.status === 401) return 'auth';
+      if (e.status === undefined) { r.result = 'fail'; r.message = e.message; return 'net'; }
+      if (e.status === 409) {
+        // Taken name or stale version: read the file again to tell which.
+        try { state = await api('GET', '/api/state'); } catch (e2) { if (e2.status === 401) return 'auth'; r.result = 'fail'; r.message = e2.message; return e2.status === undefined ? 'net' : 'fail'; }
+        if (attempt === 0 && !state.systems.some((s) => s.name === name)) continue; // the file changed outside: once more with the new version
+      }
+      const other = otherSystem(e, name);
+      r.result = 'fail';
+      r.message = other ? tf('importOtherSystem', { name: other }) : e.message; // never blame the row for another system's entry
+      return 'fail';
+    }
+  }
+}
+async function impRun() {
+  const rows = imp.rows.filter((r) => r.sel && !impLocked(r));
+  Object.assign(imp, { running: true, done: null, fix: false, filter: 'sel', q: '', n: 0, m: rows.length });
+  for (const r of rows) { r.result = 'pending'; r.message = ''; r.err = {}; }
+  render(); // the tools give way to the rows' states and the progress bar
+  let stop = null;
+  for (const r of rows) {
+    if (stop) { r.result = 'fail'; r.message = stop; impPaint(r); continue; }
+    imp.n++;
+    r.result = 'saving';
+    impPaint(r);
+    const out = await impSave(r);
+    if (out === 'auth') { imp.running = false; for (const x of rows) if (x.result === 'pending' || x.result === 'saving') x.result = null; return; } // the token screen is already up
+    if (out === 'net') stop = r.message;
+    impPaint(r, true);
+  }
+  const names = rows.filter((r) => r.result === 'ok').map((r) => r.name.trim());
+  for (const r of rows) if (r.result === 'ok') r.sel = false;
+  Object.assign(imp, { running: false, done: { n: names.length, m: rows.length, names }, filter: names.length === rows.length ? 'new' : 'sel' });
+  render();
+  const txt = main.querySelector('.banner .txt');
+  if (route().name === 'import' && txt) txt.focus();
+}
+// Test connection on each imported system, four at a time, on the Systems screen.
+async function impTestImported(names) {
+  location.hash = '#/systems';
+  render();
+  const queue = names.slice();
+  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => { while (queue.length) await runTest(queue.shift()); }));
 }
 
 // Opens the add form in the Systems screen the user is sent to.
@@ -1316,29 +1392,43 @@ function importScreen(page) {
   if (!imp.files.length) return impEmpty(page, 'importNoFileTitle', 'importNoFile', true);
   if (!imp.rows.length) return impEmpty(page, 'importNoSystemsTitle', 'importNoSystems', false);
   impSync();
-
-  const search = $('input', { class: 'input', type: 'search', placeholder: t('importSearchPh'), autocomplete: 'off', spellcheck: 'false', 'data-k': 'imp-q', oninput: (ev) => { imp.q = ev.target.value; paintImpList(); } });
-  search.value = imp.q;
-  const counts = {}, seg = $('div', { class: 'seg', role: 'group', 'aria-label': t('importShow') });
-  for (const [k, label] of [['new', 'importNew'], ['sel', 'importSelected'], ['all', 'importAll']]) {
-    counts[k] = $('span', { class: 'n' });
-    seg.append($('button', { type: 'button', 'aria-pressed': 'false', 'data-k': 'imp-f-' + k, onclick: () => { imp.filter = k; paintImpList(); } }, t(label), counts[k]));
+  if (imp.done) {
+    const d = imp.done, all = d.n === d.m;
+    const b = bannerEl(all ? 'ok' : 'warn', tf(all ? 'importDoneAll' : 'importDoneSome', { n: d.n, m: d.m }), null,
+      d.names.length ? $('button', { class: 'btn small', type: 'button', onclick: () => impTestImported(d.names) }, tf('importTest', { n: d.names.length })) : null);
+    b.querySelector('.txt').setAttribute('tabindex', '-1');
+    page.append(b);
   }
-  const all = $('input', { type: 'checkbox', id: 'imp-all', 'data-k': 'imp-all', onchange: (ev) => impSelectShown(ev.target.checked) }), allText = $('span');
-  const bulk = $('input', { class: 'input mono num', id: 'imp-client', type: 'text', inputmode: 'numeric', maxlength: '3', autocomplete: 'off', placeholder: '100', 'data-k': 'imp-client', oninput: (ev) => { imp.bulk = ev.target.value; paintImp(); } });
-  bulk.value = imp.bulk;
-  const setBtn = $('button', { class: 'btn small', type: 'button', 'data-k': 'imp-set', onclick: impSetClient });
-  const list = $('ul'), none = $('div', { class: 'empty' });
-  iu = { search, counts, seg, all, allText, setBtn, list, none };
-  page.append(head(t('importTitle')), $('p', { class: 'sub' }, t('importSub')),
-    $('p', { class: 'fileline' }, $('span', {}, t('importReadFrom')), $('span', { class: 'path', translate: 'no' }, imp.files[0]), imp.files.length > 1 ? $('span', {}, tf('importMoreFiles', { n: imp.files.length - 1 })) : null),
-    $('div', { class: 'card' },
-      $('div', { class: 'tools' },
-        $('div', { class: 'toolrow' }, $('label', { class: 'search' }, $('span', { class: 'sr' }, t('importSearch')), icon('search'), search), seg),
-        $('div', { class: 'bulk' }, $('label', { class: 'check' }, all, allText), $('label', { for: 'imp-client' }, t('importBulkClient')), bulk, setBtn)),
-      list, none));
+  const list = $('ul'), none = $('div', { class: 'empty' }), ran = imp.running || imp.done;
+  iu = { list, none };
   iu.go = $('button', { class: 'btn primary', type: 'button', 'data-k': 'imp-go', onclick: impGo });
-  footExtra = [$('a', { class: 'btn', href: '#/systems', 'data-k': 'imp-cancel', onclick: () => { imp = null; } }, t('cancel')), iu.go];
+  let tools = null; // while the import runs there is nothing to choose: the rows show their states
+  if (!imp.running) {
+    const search = $('input', { class: 'input', type: 'search', placeholder: t('importSearchPh'), autocomplete: 'off', spellcheck: 'false', 'data-k': 'imp-q', oninput: (ev) => { imp.q = ev.target.value; paintImpList(); } });
+    search.value = imp.q;
+    const counts = {}, seg = $('div', { class: 'seg', role: 'group', 'aria-label': t('importShow') });
+    for (const [k, label] of [['new', 'importNew'], ['sel', 'importSelected'], ['all', 'importAll']]) {
+      counts[k] = $('span', { class: 'n' });
+      seg.append($('button', { type: 'button', 'aria-pressed': 'false', 'data-k': 'imp-f-' + k, onclick: () => { imp.filter = k; paintImpList(); } }, t(label), counts[k]));
+    }
+    Object.assign(iu, { search, counts, seg });
+    tools = $('div', { class: 'tools' }, $('div', { class: 'toolrow' }, $('label', { class: 'search' }, $('span', { class: 'sr' }, t('importSearch')), icon('search'), search), seg));
+    if (!(imp.done && imp.rows.some((r) => r.result === 'fail'))) { // the result of a partial run shows only the failed rows, as the mockup does
+      const all = $('input', { type: 'checkbox', id: 'imp-all', 'data-k': 'imp-all', onchange: (ev) => impSelectShown(ev.target.checked) }), allText = $('span');
+      const bulk = $('input', { class: 'input mono num', id: 'imp-client', type: 'text', inputmode: 'numeric', maxlength: '3', autocomplete: 'off', placeholder: '100', 'data-k': 'imp-client', oninput: (ev) => { imp.bulk = ev.target.value; paintImp(); } });
+      bulk.value = imp.bulk;
+      const setBtn = $('button', { class: 'btn small', type: 'button', 'data-k': 'imp-set', onclick: impSetClient });
+      Object.assign(iu, { all, allText, setBtn });
+      tools.append($('div', { class: 'bulk' }, $('label', { class: 'check' }, all, allText), $('label', { for: 'imp-client' }, t('importBulkClient')), bulk, setBtn));
+    }
+  }
+  page.append(head(t('importTitle')), ...(ran ? [] : [$('p', { class: 'sub' }, t('importSub'))]),
+    $('p', { class: 'fileline' }, $('span', {}, t('importReadFrom')), $('span', { class: 'path', translate: 'no' }, imp.files[0]), imp.files.length > 1 ? $('span', {}, tf('importMoreFiles', { n: imp.files.length - 1 })) : null),
+    $('div', { class: 'card' }, tools, list, none));
+  if (imp.running) {
+    iu.progress = $('progress', { max: String(imp.m), value: String(Math.max(0, imp.n - 1)), 'aria-label': t('importProgress') });
+    footExtra = [iu.progress, iu.go];
+  } else footExtra = [$('a', { class: 'btn', href: '#/systems', 'data-k': 'imp-cancel', onclick: () => { imp = null; } }, t(imp.done ? 'importBack' : 'cancel')), iu.go];
   paintImpList();
   return impStatus();
 }
