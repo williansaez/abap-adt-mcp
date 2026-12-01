@@ -203,6 +203,15 @@ The most common question on such a system comes before RFC is set up: reads work
 
 `package.json` declares `engines.node >= 22.12.0`, the floor `puppeteer-core` 25 requires; CI runs 22 and 24. Node 18 and 20 are past end of life and no longer supported. `puppeteer-core` is ESM-only and loaded through a dynamic import at the first SSO login, so a server without SSO destinations never touches it and an unsupported Node fails at login time, not at startup. `node --version` in the environment the host uses settles it (Claude Desktop starts the server with a minimal `PATH` and does not inherit your shell environment, see [docs/HOSTS.md](HOSTS.md#claude-desktop)). The browser login needs a display: on a headless server or in a container use `basic` or `oauth` destinations.
 
+## Node is not installed
+
+The npm package and `npx` need Node 22.12 or newer. Without Node, use the standalone executable from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest); it carries its own Node ([CONSOLE.md](CONSOLE.md#standalone-executable)).
+
+## SmartScreen or Gatekeeper blocks the executable
+
+- **Windows:** the executable is not signed yet. At "Windows protected your PC" click **More info**, then **Run anyway**. No administrator rights are needed.
+- **Mac:** the executable from a release is notarized and opens normally. A local build (`npm run sea:build`) is not notarized: open System Settings, Privacy & Security, scroll to the blocked app and click **Open Anyway**. Do this only for a build you made yourself.
+
 ## Where the logs are
 
 **stderr** carries everything the server prints (`src/lib/logger.ts` routes every level there; stdout is the JSON-RPC stream). Dispatcher lines start with `[abap-adt-mcp]`: argument renames, re-authentication, locks released on close, gate warnings, the audit-file warning. **Host logs**: at the time of writing Claude Desktop writes `mcp.log` and `mcp-server-abap-adt-mcp.log` under `~/Library/Logs/Claude` (macOS) or `%APPDATA%\Claude\logs` (Windows); Claude Code shows server state and the last startup error with `/mcp`. **Audit file**: `MCP_AUDIT_FILE=<path>` appends one JSON line per call (`src/lib/audit.ts`) with `ts`, `requestId`, `tool`, `destination`, `durationMs`, `outcome` (`ok`, `error`, `denied`, `unavailable`), `errorKind`, `gate`, `message`, redacted `args` and `retried`; field semantics in [docs/CONFIGURATION.md](CONFIGURATION.md#7-audit-log-record-format), what the file may contain in [README: Audit log](../README.md#for-administrators).

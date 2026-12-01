@@ -31,6 +31,15 @@ Servers started before this version still need a restart of the MCP server after
 
 The server writes an audit trail by default in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` turns it off). The console reads it and the ADT trace (`MCP_ADT_TRACE_FILE`), and exports a version for support with metadata only: no arguments, headers or bodies, SAP users and hosts hidden. Clearing a log works only in a console you opened yourself.
 
+## Standalone executable
+
+If Node is not installed, download the executable for your system from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` or `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` lists the checksums). It carries its own Node, needs no administrator rights and works as the MCP server too. Transport `rfc` is not included; use the npm package for it.
+
+- **Mac:** unzip and open it. The executable is signed and notarized by Apple, so Gatekeeper opens it without a warning.
+- **Windows:** the executable is not signed yet. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
+- `abap-adt-mcp install` copies the executable to `~/.abap-adt-mcp/bin/` and creates the "ABAP ADT MCP" shortcuts that open the console.
+- `abap-adt-mcp uninstall` removes those shortcuts.
+
 ## Next
 
-Import from SAP Logon (SAP GUI), a log viewer and a standalone executable that needs no Node are planned for later versions.
+Import from SAP Logon (SAP GUI) is planned for a later version.

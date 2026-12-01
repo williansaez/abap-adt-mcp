@@ -434,6 +434,8 @@ async function api(method, path, body) {
   if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, system: data.system });
   return data;
 }
+// Heartbeat: the launcher exits a while after the last one (--exit-when-closed).
+if (token) { const beat = () => api('POST', '/api/alive').catch(() => {}); beat(); setInterval(beat, 5000); }
 
 // Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace.
 function route() {

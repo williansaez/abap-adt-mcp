@@ -28,6 +28,9 @@ import { watchSystemsFile } from './lib/systemsWatch.js';
 import { startupMode } from './lib/startupMode.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
+import { openAppWindow } from './lib/appWindow.js';
+import { readLiveLock, writeLock, removeLock } from './lib/consoleLock.js';
+import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -1049,6 +1052,47 @@ export class AbapAdtServer extends Server {
 }
 
 // Start only when executed directly (tests and tooling import the class).
+/** True inside the single executable (node:sea exists and says so). */
+function isSea(): boolean {
+  try { return Boolean(require('node:sea').isSea()); } catch { return false; }
+}
+
+/** The console: reuse a running one (second click), else start one, open its window and, with --exit-when-closed, stop when the page goes away. */
+async function runConsole(): Promise<void> {
+  const exitWhenClosed = process.argv.includes('--exit-when-closed');
+  const lock = readLiveLock();
+  if (lock) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${lock.port}/api/launch`, { method: 'POST', headers: { 'X-Console-Token': lock.token }, signal: AbortSignal.timeout(3000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      openAppWindow(String(((await res.json()) as any).url));
+      process.exit(0);
+    } catch {
+      removeLock(lock.pid);
+    }
+  }
+  // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
+  if (process.argv.length <= 2 && isSea() && path.dirname(process.execPath) !== binDir()) {
+    try { (await installShortcuts(process.execPath)).forEach((m) => console.error(`[abap-adt-mcp] created ${m}`)); }
+    catch (e: any) { console.error(`[abap-adt-mcp] could not create shortcuts: ${e?.message || e}`); }
+  }
+  let lastAlive = 0;
+  const started = Date.now();
+  const h = await startConsole({ systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); } });
+  writeLock({ pid: process.pid, port: h.port, token: h.token });
+  const cleanup = () => removeLock(process.pid);
+  process.on('exit', cleanup);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
+  console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
+  openAppWindow(h.launchUrl());
+  if (exitWhenClosed) {
+    setInterval(() => {
+      const now = Date.now();
+      if (lastAlive ? now - lastAlive > 15_000 : now - started > 120_000) process.exit(0);
+    }, 1000);
+  }
+}
+
 if (require.main === module) {
   switch (startupMode(process.argv, Boolean(process.stdin.isTTY))) {
     case 'version':
@@ -1059,13 +1103,22 @@ if (require.main === module) {
       runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
       break;
     case 'console':
-      startConsole({ systemsFile: systemsFilePath(), policyEditable: true }).then((h) => {
-        console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
-        openBrowser(h.launchUrl());
-      }).catch((error) => {
+      runConsole().catch((error) => {
         console.error(`[abap-adt-mcp] Fatal: could not start the console: ${error?.message || error}`);
         process.exit(1);
       });
+      break;
+    case 'install':
+      if (!isSea()) {
+        console.error('[abap-adt-mcp] install needs the standalone executable (not npx or node).');
+        process.exit(1);
+      }
+      installShortcuts(process.execPath).then((made) => { made.forEach((m) => console.log(m)); process.exit(0); })
+        .catch((e) => { console.error(`[abap-adt-mcp] install failed: ${e?.message || e}`); process.exit(1); });
+      break;
+    case 'uninstall':
+      uninstallShortcuts().then((gone) => { gone.forEach((m) => console.log(m)); process.exit(0); })
+        .catch((e) => { console.error(`[abap-adt-mcp] uninstall failed: ${e?.message || e}`); process.exit(1); });
       break;
     default: {
       let server: AbapAdtServer;

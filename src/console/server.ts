@@ -28,6 +28,8 @@ export interface ConsoleOptions {
   logFiles?: Record<LogKind, string>;
   /** Fixed port (development preview); default: any free port. */
   port?: number;
+  /** Called on every authenticated POST /api/alive (the page's heartbeat). */
+  onAlive?: () => void;
 }
 
 export interface ConsoleHandle {
@@ -107,6 +109,11 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const file = opts.systemsFile;
   let port = 0;
   const launches = new Map<string, number>();
+  const launchUrl = () => {
+    const code = crypto.randomBytes(18).toString('base64url');
+    launches.set(code, Date.now() + 60_000);
+    return `http://127.0.0.1:${port}/launch/${code}`;
+  };
 
   const state = (snap: StoreSnapshot = readStore(file)) => ({
     file,
@@ -189,6 +196,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const name = m ? decodeURIComponent(m[1]) : '';
     if (url.pathname === '/api/state' && req.method === 'GET') return state();
     if (url.pathname === '/api/schema' && req.method === 'GET') return { fields: FIELDS };
+    if (url.pathname === '/api/alive' && req.method === 'POST') { opts.onAlive?.(); return { ok: true }; }
+    if (url.pathname === '/api/launch' && req.method === 'POST') return { url: launchUrl() };
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
     if (m && m[2] && req.method === 'POST') return test(name);
@@ -271,11 +280,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         url: `http://127.0.0.1:${port}/#token=${token}`,
         port,
         token,
-        launchUrl: () => {
-          const code = crypto.randomBytes(18).toString('base64url');
-          launches.set(code, Date.now() + 60_000);
-          return `http://127.0.0.1:${port}/launch/${code}`;
-        },
+        launchUrl,
         close: () => new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
       });
     });

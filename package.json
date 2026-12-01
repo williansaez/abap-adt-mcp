@@ -23,7 +23,8 @@
     "tools:docs": "npm run build && node scripts/gen-tools-docs.js",
     "docs:check": "node scripts/check-docs-hygiene.js",
     "version:check": "node scripts/check-versions.js",
-    "site:build": "node scripts/gen-site.js"
+    "site:build": "node scripts/gen-site.js",
+    "sea:build": "npm run build && node scripts/build-sea.js"
   },
   "keywords": [
     "abap",
@@ -66,6 +67,7 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.10",
+    "esbuild": "^0.28.2",
     "jest": "^30.5.1",
     "ts-jest": "^29.4.12",
     "typescript": "^6.0.3"

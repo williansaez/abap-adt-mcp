@@ -325,3 +325,21 @@ describe('console server', () => {
     expect(probeFn.mock.calls[0][0]).toMatchObject({ name: 'DEV', url: SSO.url });
   });
 });
+
+describe('console server: launcher routes', () => {
+  it('alive calls onAlive, launch gives a one-time link, both need the token', async () => {
+    const onAlive = jest.fn();
+    const h = await startConsole({ policyEditable: true, systemsFile: tmpFile(), env: { SAP_SYSTEMS_FILE: '/nonexistent/s.json' }, onAlive });
+    try {
+      expect((await call(h, 'POST', '/api/alive', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+      expect((await call(h, 'POST', '/api/launch', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+      expect(onAlive).not.toHaveBeenCalled();
+      expect((await call(h, 'POST', '/api/alive')).body).toEqual({ ok: true });
+      expect(onAlive).toHaveBeenCalledTimes(1);
+      const { url } = (await call(h, 'POST', '/api/launch')).body;
+      const path = new URL(url).pathname;
+      expect((await call(h, 'GET', path)).status).toBe(302);
+      expect((await call(h, 'GET', path)).status).toBe(404);
+    } finally { await h.close(); }
+  });
+});

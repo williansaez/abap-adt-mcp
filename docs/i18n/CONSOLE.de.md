@@ -31,6 +31,15 @@ Server, die vor dieser Version gestartet wurden, brauchen nach einer Änderung w
 
 Der Server schreibt standardmäßig ein Audit-Protokoll in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` schaltet es ab). Die Konsole liest es und den ADT-Trace (`MCP_ADT_TRACE_FILE`) und exportiert eine Fassung für den Support nur mit Metadaten: ohne Argumente, Header oder Inhalte, SAP-Benutzer und Hosts verborgen. Leeren geht nur in einer Konsole, die Sie selbst geöffnet haben.
 
+## Eigenständige ausführbare Datei
+
+Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom [neuesten Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) herunter (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` oder `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` listet die Prüfsummen). Sie bringt ihr eigenes Node mit, braucht keine Administratorrechte und arbeitet auch als MCP-Server. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
+
+- **Mac:** entpacken und öffnen. Die Datei ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.
+- **Windows:** die Datei ist noch nicht signiert. SmartScreen zeigt "Der Computer wurde durch Windows geschützt": klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
+- `abap-adt-mcp install` kopiert die Datei nach `~/.abap-adt-mcp/bin/` und legt die Verknüpfungen "ABAP ADT MCP" an, die die Konsole öffnen.
+- `abap-adt-mcp uninstall` entfernt diese Verknüpfungen.
+
 ## Als Nächstes
 
-Der Import aus SAP Logon (SAP GUI), eine Protokollansicht und eine eigenständige ausführbare Datei ohne Node sind für spätere Versionen geplant.
+Der Import aus SAP Logon (SAP GUI) ist für eine spätere Version geplant.
