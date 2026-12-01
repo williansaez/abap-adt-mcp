@@ -26,7 +26,7 @@ import { getSso2Cookies } from './lib/sso2TicketProvider.js';
 import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
 import { watchSystemsFile } from './lib/systemsWatch.js';
 import { startupMode } from './lib/startupMode.js';
-import { startConsole } from './console/server.js';
+import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
@@ -223,6 +223,7 @@ export class AbapAdtServer extends Server {
   /** Tool calls running per destination; a hot reload waits for them before closing it. */
   private inflight = new Map<string, number>();
   private reloading: Promise<unknown> = Promise.resolve();
+  private console?: Promise<ConsoleHandle>;
 
   constructor() {
     super(
@@ -500,6 +501,7 @@ export class AbapAdtServer extends Server {
   async close(): Promise<void> {
     this.stopResumeWatch?.();
     this.stopSystemsWatch?.();
+    if (this.console) { const c = this.console; this.console = undefined; await c.then((h) => h.close(), () => undefined); }
     for (const name of [...this.pool.keys()]) await this.closeDestination(name);
     await super.close();
   }
@@ -682,7 +684,14 @@ export class AbapAdtServer extends Server {
       inputSchema: { type: 'object', properties: {} },
       annotations: { title: 'Healthcheck', ...toolAnnotations('healthcheck') },
     });
-    if (this.setupNeeded) return tools.filter((t) => t.name === 'listSystems' || t.name === 'healthcheck');
+    tools.push({
+      name: 'openConsole',
+      title: 'Open Console',
+      description: "Open the local abap-adt-mcp console in the user's browser to add, edit and test SAP systems. The page runs on this computer; policy settings are read-only there. Changes apply to this server within a few seconds. Returns no URL: tell the user to look at their browser.",
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { title: 'Open Console', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    });
+    if (this.setupNeeded) return tools.filter((t) => ['listSystems', 'healthcheck', 'openConsole'].includes(t.name));
     tools.push(this.withDestination({
       name: 'systemProfile',
       description: 'Capability profile of a destination: platform (S/4HANA Cloud vs on-prem), system information, which ADT features the backend exposes (debugger, traces, abapGit, ATC, RAP generator, text search, API releases…) and therefore which toolsets/tools will not work there. Cached per destination; pass refresh=true to rebuild. Call it once before using debugger/traces/abapGit/RAP tools on an unfamiliar system.',
@@ -863,6 +872,17 @@ export class AbapAdtServer extends Server {
         activeToolsets: this.toolsets.active,
         tools: this.getToolCatalog().length,
       });
+    }
+
+    if (name === 'openConsole') {
+      // The URL carries the token: it goes to the browser only, never into the model context.
+      if (!this.console) {
+        this.console = startConsole({ systemsFile: systemsFilePath(), policyEditable: false });
+        this.console.catch(() => { this.console = undefined; }); // a failed start may be retried
+      }
+      const handle = await this.console;
+      openBrowser(handle.url);
+      return this.serializeResult({ opened: true, file: systemsFilePath(), note: 'The console is open in the browser on this computer.' });
     }
 
     if (this.setupNeeded) throw new McpError(ErrorCode.InvalidRequest, this.setupNeeded);

@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 173,
+  "count": 174,
   "toolsets": {
     "core": [
       "login",
@@ -8,6 +8,7 @@
       "dropSession",
       "listSystems",
       "healthcheck",
+      "openConsole",
       "systemProfile"
     ],
     "source": [
@@ -2632,6 +2633,14 @@
       "name": "healthcheck",
       "toolset": "core",
       "readOnly": true,
+      "destructive": false,
+      "required": [],
+      "params": []
+    },
+    {
+      "name": "openConsole",
+      "toolset": "core",
+      "readOnly": false,
       "destructive": false,
       "required": [],
       "params": []
