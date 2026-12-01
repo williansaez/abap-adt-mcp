@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 175,
+  "count": 176,
   "toolsets": {
     "core": [
       "login",
@@ -162,6 +162,7 @@
       "rapGenValidateContent",
       "rapGenPreview",
       "rapGenGenerate",
+      "rapGenRun",
       "rapGenPublishService"
     ],
     "services": [
@@ -2427,6 +2428,27 @@
         "transport",
         "content",
         "packageName"
+      ]
+    },
+    {
+      "name": "rapGenRun",
+      "toolset": "rap",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "genId",
+        "refObjectUri",
+        "packageName"
+      ],
+      "params": [
+        "genId",
+        "refObjectUri",
+        "packageName",
+        "transport",
+        "overrides",
+        "dryRun",
+        "activate",
+        "publish"
       ]
     },
     {

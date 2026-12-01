@@ -84,7 +84,7 @@ Sistemas produtivos e on-premise vêm no [passo 4](#4-acrescente-sistemas-produt
 
 ### 2. Registre o servidor no seu host
 
-O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 114 ferramentas de desenvolvimento do dia a dia em vez de todas as 175 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
+O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 114 ferramentas de desenvolvimento do dia a dia em vez de todas as 176 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
 
 **Claude Desktop**, sem terminal:
 
@@ -318,13 +318,13 @@ Nomes em **negrito** carregam `destructiveHint: true` (23 ferramentas): elas sob
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
 | `runtime` (3)<br>Runtime errors | `feeds`, `dumps`, `dumpDetails` |
 
-**Só com `MCP_TOOLSETS=all` ou pelo nome do toolset (61 ferramentas)**
+**Só com `MCP_TOOLSETS=all` ou pelo nome do toolset (62 ferramentas)**
 
 | Toolset | Ferramentas |
 |---|---|
 | `discovery` (7)<br>Discovery & metadata | `featureDetails`, `collectionFeatureDetails`, `findCollectionByUrl`, `loadTypes`, `adtDiscovery`, `adtCoreDiscovery`, `adtCompatibilityGraph` |
 | `refactoring` (8)<br>Refactoring | `renameEvaluate`, `renamePreview`, **`renameExecute`**, `extractMethodEvaluate`, `extractMethodPreview`, **`extractMethodExecute`**, `changePackagePreview`, **`changePackageExecute`** |
-| `rap` (9)<br>RAP generation | `rapGenList`, `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenPublishService` |
+| `rap` (10)<br>RAP generation | `rapGenList`, `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenRun`, `rapGenPublishService` |
 | `services` (5)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `fioriPreviewUrl`, `bindingDetails` |
 | `git` (10)<br>abapGit | `gitRepos`, `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, **`gitUnlinkRepo`**, `stageRepo`, **`pushRepo`**, `checkRepo`, `remoteRepoInfo`, `switchRepoBranch` |
 | `debugger` (13)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`** |
