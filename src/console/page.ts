@@ -637,6 +637,10 @@ const NAME = { key: 'name', type: 'string', group: 'connection' }; // the key of
 const SPLIT = new RegExp('[, ' + String.fromCharCode(9, 10, 13) + ']+');
 const NAME_RE = new RegExp('^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$');
 const REF_RE = new RegExp('^[$][{](?:env:)?[A-Za-z_][A-Za-z0-9_]*[}]$');
+// A keychain reference: the secret is in the system's own store (Keychain, Windows protected storage, Secret Service).
+const KC_RE = new RegExp('^[$][{]keychain:[A-Za-z0-9._/-]+[}]$');
+const hasStore = () => !!(state && state.keychain && state.keychain.available);
+const storeName = () => (state && state.keychain && state.keychain.label) || 'keychain';
 const getPath = (o, key) => key.split('.').reduce((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
 // In a window the agent opened, the protected fields are read-only (section 5.4.7).
 const hasProtected = (e) => !!schema && schema.some((f) => f.protected && getPath(e, f.key) !== undefined);
@@ -800,11 +804,15 @@ function secretField(f, id, label, note) {
     oninput: (ev) => { setValue(f, ev.target.value); paintBelow(); } });
   const use = (r) => { input.value = r; setValue(f, r); paintBelow(); input.focus(); };
   function paintBelow() {
-    const v = String(curValue(f)).trim(), isRef = REF_RE.test(v), err = d.errors[f.key], r = refFor(f), nodes = [];
-    input.placeholder = r;
+    const v = String(curValue(f)).trim(), isKc = KC_RE.test(v), isRef = REF_RE.test(v) || isKc, err = d.errors[f.key], r = refFor(f), nodes = [];
+    input.placeholder = hasStore() ? '' : r;
+    // A secret typed here is hidden; a reference stays readable.
+    input.type = hasStore() && v && !isRef && v !== '***' && v.charAt(0) !== '$' ? 'password' : 'text';
     if (err) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     if (err) nodes.push(errEl(f, err));
+    else if (isKc) nodes.push($('p', { class: 'sline', id: id + '-d' }, icon('check'), $('span', {}, tf('secretKcOk', { store: storeName() }))));
     else if (isRef) nodes.push($('p', { class: 'sline', id: id + '-d' }, icon('check'), $('span', {}, withMono(tf('secretRefOk', { var: varOf(v) }), varOf(v)), ' ', t('secretWhere'))));
+    else if (hasStore()) nodes.push($('p', { class: 'hint', id: id + '-d' }, tf('secretKcHelp', { store: storeName() })));
     else nodes.push($('p', { class: 'hint', id: id + '-d' }, withMono(tf('secretHelp', { ref: r }), r)));
     const btns = [];
     if (!isRef) btns.push($('button', { class: 'btn small', type: 'button', 'data-k': 'use-' + f.key, onclick: () => use(r) }, withMono(tf('secretUse', { ref: r }), r)));
@@ -816,8 +824,8 @@ function secretField(f, id, label, note) {
   }
   function paintBody() {
     if (stored()) {
-      wrap.replaceChildren($('div', { class: 'sline stored', id: id + '-d' }, icon('warn', 't-warn'), $('span', {}, t('secretStored')),
-        $('button', { class: 'btn small', type: 'button', id, 'data-k': 'in-' + f.key, onclick: () => { d.replace[f.key] = true; setValue(f, refFor(f)); paintBody(); input.focus(); } }, t('secretReplace'))));
+      wrap.replaceChildren($('div', { class: 'sline stored', id: id + '-d' }, icon('warn', 't-warn'), $('span', {}, hasStore() ? tf('secretStoredKc', { store: storeName() }) : t('secretStored')),
+        $('button', { class: 'btn small', type: 'button', id, 'data-k': 'in-' + f.key, onclick: () => { d.replace[f.key] = true; setValue(f, hasStore() ? '' : refFor(f)); paintBody(); input.focus(); } }, t(hasStore() ? 'secretReplaceKc' : 'secretReplace'))));
       return;
     }
     input.value = curValue(f);
@@ -1083,7 +1091,7 @@ function validate() {
       continue;
     }
     if (!v) { if (f.required || (f.key === 'client' && valueOf('transport') === 'rfc')) bad('errRequired'); continue; } // an RFC logon always names its client
-    if (f.secret) { if (v !== '***' && !REF_RE.test(v)) bad('errSecret', { ref: refFor(f) }); continue; }
+    if (f.secret) { if (v !== '***' && !REF_RE.test(v) && !KC_RE.test(v) && !hasStore()) bad('errSecret', { ref: refFor(f) }); continue; }
     if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, 'https:' + '//my-sap-host:44300'); continue; }
     if (f.type === 'number') {
       const r = RANGE[f.key] || [0, Number.MAX_SAFE_INTEGER], n = Number(v);

@@ -18,6 +18,7 @@ import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
+import { KEYCHAIN_REF_RE, secretStore } from './secretStore.js';
 import { parseTlsConfig, TlsConfig } from './tls.js';
 import type { RfcDestinationConfig } from './rfc/types.js';
 
@@ -75,18 +76,35 @@ export interface SystemConfig {
  * configuration with the environment value; a missing variable is an error
  * that names the variable but never its value.
  */
-export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems'): T {
+/** Keys that may hold a ${keychain:NAME} reference: the secrets of an entry (the same list as the console's secret fields). */
+const KEYCHAIN_KEYS = ['password', 'gitPassword', 'oauth.clientSecret', 'tls.passphrase'];
+
+/** Reads a stored secret; `undefined` when it is not there. Tests and validation pass their own. */
+export type SecretReader = (name: string) => string | undefined;
+const systemSecrets: SecretReader = (name) => secretStore()?.get(name);
+
+export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems', secrets: SecretReader = systemSecrets): T {
   if (typeof value === 'string') {
+    if (value.includes('${keychain:')) {
+      const m = value.match(KEYCHAIN_REF_RE);
+      if (!m) throw new Error(`${where}: a \${keychain:NAME} reference must be the whole value`);
+      // Anywhere else it would let a file edit read a stored secret into an address or a command.
+      if (!KEYCHAIN_KEYS.some((k) => where.endsWith('.' + k))) throw new Error(`${where}: \${keychain:...} is only accepted in password, gitPassword, oauth.clientSecret and tls.passphrase`);
+      let v: string | undefined;
+      try { v = secrets(m[1]); } catch (e: any) { throw new Error(`${where}: the system keychain failed for ${m[1]}: ${e.message}`); }
+      if (v === undefined) throw new Error(`${where}: secret ${m[1]} referenced by \${keychain:${m[1]}} is not in the system keychain; enter it again in the console`);
+      return v as unknown as T;
+    }
     return value.replace(/\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => {
       const v = env[name];
       if (v === undefined) throw new Error(`${where}: environment variable ${name} referenced by \${env:${name}} is not set`);
       return v;
     }) as unknown as T;
   }
-  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`)) as unknown as T;
+  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`, secrets)) as unknown as T;
   if (value && typeof value === 'object') {
     const out: any = {};
-    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`);
+    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`, secrets);
     return out;
   }
   return value;
@@ -289,11 +307,11 @@ function fromRawEntry(name: string, raw: any, defaultAuth: AuthType): SystemConf
   return cfg;
 }
 
-function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.ProcessEnv): Map<string, SystemConfig> {
+function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.ProcessEnv, secrets?: SecretReader): Map<string, SystemConfig> {
   const map = new Map<string, SystemConfig>();
   for (const [name, raw] of Object.entries(obj)) {
     if (name.startsWith('_')) continue; // comment/metadata keys like "_comment"
-    const cfg = fromRawEntry(name, resolveEnvRefs(raw, env, `systems.${name}`), defaultAuth);
+    const cfg = fromRawEntry(name, resolveEnvRefs(raw, env, `systems.${name}`, secrets), defaultAuth);
     validateSystem(cfg);
     map.set(name, cfg);
   }
@@ -334,12 +352,13 @@ export function validateSystemsObject(obj: unknown): void {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('The systems file must hold a JSON object');
   const entries = Object.entries(obj).filter(([k]) => !k.startsWith('_'));
   if (entries.length === 0) return;
-  parseMap(obj as Record<string, any>, 'sso', PLACEHOLDER_ENV);
+  // Validation never reads the keychain: a reference counts as a present value.
+  parseMap(obj as Record<string, any>, 'sso', PLACEHOLDER_ENV, () => 'placeholder');
 }
 
 /** One raw entry as a SystemConfig (connection test of a single entry). */
 export function toSystemConfig(name: string, raw: any): SystemConfig {
-  const cfg = fromRawEntry(name, resolveEnvRefs(raw, PLACEHOLDER_ENV, `systems.${name}`), 'sso');
+  const cfg = fromRawEntry(name, resolveEnvRefs(raw, PLACEHOLDER_ENV, `systems.${name}`, () => 'placeholder'), 'sso');
   validateSystem(cfg);
   return cfg;
 }

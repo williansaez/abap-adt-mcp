@@ -43,7 +43,8 @@ const BASIC = { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV'
 describe('console server', () => {
   const open: ConsoleHandle[] = [];
   const start = async (opts: Partial<Parameters<typeof startConsole>[0]> & { systemsFile: string }) => {
-    const h = await startConsole({ policyEditable: true, env: { SAP_SYSTEMS_FILE: opts.systemsFile }, ...opts });
+    // No secret store unless a test brings its own: these tests must never touch the Keychain of the machine.
+    const h = await startConsole({ policyEditable: true, secrets: null, env: { SAP_SYSTEMS_FILE: opts.systemsFile }, ...opts });
     open.push(h);
     return h;
   };
@@ -207,6 +208,69 @@ describe('console server', () => {
     const { version } = (await call(h, 'GET', '/api/state')).body;
     expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: { url: 'https://new.example:44300' }, create: true })).status).toBe(200);
     expect(readStore(file).raw.NEW.policy).toEqual({ readOnly: true });
+  });
+
+  describe('system secret store', () => {
+    const fake = () => {
+      const m = new Map<string, string>();
+      return { m, label: 'Fake store', set: (n: string, v: string) => { m.set(n, v); }, get: (n: string) => m.get(n), remove: (n: string) => { m.delete(n); } };
+    };
+    const BASIC_TYPED = { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: 'Tr1cky $ecret!' };
+
+    it('a typed secret goes to the store and the file keeps only a reference', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store });
+      const state = (await call(h, 'GET', '/api/state')).body;
+      expect(state.keychain).toEqual({ available: true, label: 'Fake store' });
+      const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: BASIC_TYPED, create: true });
+      expect(res.status).toBe(200);
+      expect(store.m.get('ECC.password')).toBe('Tr1cky $ecret!');
+      expect(readStore(file).raw.ECC.password).toBe('${keychain:ECC.password}');
+      expect(JSON.stringify(res.body)).not.toContain('Tr1cky');
+      expect(fs.readFileSync(file, 'utf8')).not.toContain('Tr1cky');
+    });
+
+    it('without a store a typed secret is still refused, and nothing is written', async () => {
+      const file = tmpFile();
+      const h = await start({ systemsFile: file });
+      const { version, keychain } = (await call(h, 'GET', '/api/state')).body;
+      expect(keychain).toEqual({ available: false });
+      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).status).toBe(400);
+    });
+
+    it('a failed save takes the stored secret back out', async () => {
+      const store = fake();
+      const file = tmpFile({ DEV: SSO });
+      const h = await start({ systemsFile: file, secrets: store });
+      await call(h, 'GET', '/api/state');
+      const res = await call(h, 'PUT', '/api/systems/ECC', { version: 'stale-version', entry: BASIC_TYPED, create: true });
+      expect(res.status).toBe(409);
+      expect(store.m.size).toBe(0);
+    });
+
+    it('a reference typed by hand must exist; deleting the system removes its secret', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store });
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      const ghost = { ...BASIC_TYPED, password: '${keychain:NOPE.password}' };
+      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: ghost, create: true })).status).toBe(400);
+      version = (await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).body.version;
+      expect(store.m.size).toBe(1);
+      expect((await call(h, 'DELETE', `/api/systems/ECC?version=${encodeURIComponent(version)}`)).status).toBe(200);
+      expect(store.m.size).toBe(0);
+    });
+
+    it('a console opened by the agent offers no store and cannot write secrets', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store, policyEditable: false });
+      const { version, keychain } = (await call(h, 'GET', '/api/state')).body;
+      expect(keychain).toEqual({ available: false });
+      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).status).toBeGreaterThanOrEqual(400);
+      expect(store.m.size).toBe(0);
+    });
   });
 
   it('refuses names the server would ignore', async () => {

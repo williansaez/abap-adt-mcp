@@ -322,12 +322,15 @@ Most installations need no change. These behave differently from 2.8.4:
 - **Two new tools in the always-on `core` toolset:** `openConsole` and `compareSystems`. Tool counts are now 191 with `all` and 124 with `focused`. `openConsole` is refused on the HTTP transport. No tool was removed or renamed.
 - **The RAP generator tools are stricter.** `rapGenGenerate` needs a package, validates and previews first and refuses when an object would not be created new; the `rapGen*` tools refuse while explicit locks are held; `rapGenPreview` returns the nested tree of newer releases.
 - **Policy.** `rapGenRun`, `transportAddObjects` and `transportRemoveObjects` follow `allowedPackages` and `allowedTransports` like the other write tools (the last two are refused when `allowedPackages` is set, since their package cannot be derived). `logpointLogs` returns runtime values and needs `allowDataPreview`; `logpointCreate` defaults to your own user.
+- **Secrets in the console.** A password or token typed in the console is stored in the system's secret store (macOS Keychain, Windows protected storage, Secret Service on Linux) and the file keeps `${keychain:NAME}`. Environment references keep working. Existing files need no change.
 - **A console opened by the agent** (`openConsole`) can no longer change secret references, the address of a password or OAuth entry, or put `${env:...}` in a non-secret field, and a system it adds starts read-only.
 
 ### Added
 
 - **Local console and single executable.** `npx abap-adt-mcp ui`, the `openConsole` tool, or the "ABAP ADT MCP" shortcut open a console in the browser to manage systems, import them from SAP Logon, read the audit log and the ADT trace, and export a log for support. Executables for Windows (x64) and macOS (arm64, x64) need no Node and no administrator rights; the Mac builds are signed and notarized, the Windows build is not signed. One-line installers: `install.sh` (Mac) and `install.ps1` (Windows). See docs/CONSOLE.md.
 - New tools, described below: `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete`, `compareSystems`, `rapGenRun`, `rapGenList`, `fioriPreviewUrl`, `transportRemoveObjects`, `transportAddObjects`, `transportSortAndCompress`, `deletionCheck`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, `setIamObjectContent`, `publishIamObject`, `openConsole`; `editObjectSource` gains `jsonSet` and `jsonRemove`.
+
+- **System secret store.** `${keychain:NAME}` references in `password`, `gitPassword`, `oauth.clientSecret` and `tls.passphrase`; the console writes them when you type a secret, and removes them when you delete the system. Values travel through stdin, never a command line. See docs/CONFIGURATION.md.
 
 ### Fixed
 

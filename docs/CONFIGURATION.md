@@ -23,6 +23,16 @@ With none of the four the server exits with `[abap-adt-mcp] Fatal: No ABAP syste
 
 Any string anywhere in the map, at any depth, may contain `${env:VAR}` or the shorter `${VAR}`. Every reference is replaced with the environment value before the entry is validated, so it works for `password`, `oauth.clientSecret`, `gitPassword`, `tls.passphrase`, `tls.key` and even `url` or `client`. A variable that is not set aborts startup with `systems.<entry>.<key>: environment variable NAME referenced by ${env:NAME} is not set`: the message names the variable and the key, never a value. Several references in one string are all resolved; the variable name must match `[A-Za-z_][A-Za-z0-9_]*`.
 
+### `${keychain:NAME}` references: the system secret store
+
+A secret can also live in the secret store of the operating system, so that neither the file nor an environment variable holds it: the macOS Keychain, Windows protected storage (DPAPI, readable only by your Windows user, one encrypted file per secret under `~/.abap-adt-mcp/secrets/`), or the Secret Service on Linux (`secret-tool`, from libsecret; without it there is no store and the console asks for environment references instead).
+
+- The console writes it for you: type the password or token in the field, save, and the file keeps `"password": "${keychain:ECC.password}"`. The name is the system name, a dot and the field.
+- It is accepted only as the whole value of `password`, `gitPassword`, `oauth.clientSecret` or `tls.passphrase`. Anywhere else, or mixed into other text, the entry is refused, so a file edit cannot read a stored secret into an address or a command.
+- If the secret is missing from the store (another computer, another Windows user, a deleted item), the server names the entry and the secret and keeps the previous configuration; enter it again in the console.
+- Deleting a system in the console removes its stored secrets.
+- A console opened by the agent (`openConsole`) neither shows nor changes secrets.
+
 ### Validation at startup
 
 Entries are parsed and validated eagerly so that a broken destination fails the start instead of the first tool call, with the entry name in the message:

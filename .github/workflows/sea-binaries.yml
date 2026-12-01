@@ -18,6 +18,8 @@ on:
       - install.sh
       - install.ps1
       - scripts/build-sea.js
+      - scripts/secret-probe.js
+      - src/lib/secretStore.ts
       - src/lib/shortcuts.ts
       - src/lib/appWindow.ts
       - src/lib/consoleLock.ts
@@ -149,6 +151,8 @@ jobs:
           for i in $(seq 1 30); do [ -f "$HOME/.abap-adt-mcp/console.lock" ] && break; sleep 1; done
           PORT="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.abap-adt-mcp/console.lock","utf8")).port')"
           curl -sS -o /dev/null "http://127.0.0.1:$PORT/"
+          # The system secret store: a runner Keychain can be locked, so a failure only warns here.
+          node scripts/secret-probe.js || echo "::warning::the Keychain round trip failed on this runner"
           "$EXE" uninstall
           test ! -e "$HOME/Applications/ABAP ADT MCP.app"
           pkill -f "$EXE ui" || true
@@ -185,6 +189,9 @@ jobs:
           $refused = $false
           try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*checksum mismatch*' }
           if (-not $refused) { throw 'a wrong checksum was accepted' }
+          # Windows protected storage (DPAPI) must round-trip a secret with awkward characters.
+          node scripts/secret-probe.js
+          if ($LASTEXITCODE -ne 0) { throw 'the secret store did not round-trip' }
           & $exe uninstall
           if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk')) { throw 'shortcut left behind' }

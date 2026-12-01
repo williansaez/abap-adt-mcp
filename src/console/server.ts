@@ -12,7 +12,8 @@ import { readStore, writeStore, StoreConflictError, StoreValidationError, StoreS
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
-import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef } from './schema.js';
+import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isSecretRef } from './schema.js';
+import { secretStore, SecretStore } from '../lib/secretStore.js';
 import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
 import os from 'os';
 import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
@@ -26,6 +27,8 @@ export interface ConsoleOptions {
   sapLogonFiles?: string[];
   /** Audit and trace files; defaults to MCP_AUDIT_FILE / MCP_ADT_TRACE_FILE, else ~/.abap-adt-mcp. */
   logFiles?: Record<LogKind, string>;
+  /** The secret store; null for none. Default: the one of this machine. */
+  secrets?: SecretStore | null;
   /** Fixed port (development preview); default: any free port. */
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
@@ -72,7 +75,7 @@ function mask(entry: any): any {
   const out: any = JSON.parse(JSON.stringify(entry));
   for (const k of SECRET_FIELDS) {
     const v = getField(out, k);
-    if (typeof v === 'string' && v && !isEnvRef(v)) setField(out, k, '***');
+    if (typeof v === 'string' && v && !isSecretRef(v)) setField(out, k, '***');
   }
   return out;
 }
@@ -120,6 +123,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const file = opts.systemsFile;
   let port = 0;
   const launches = new Map<string, number>();
+  // Typed secrets go to the system's store, but only from a console the user opened.
+  const secrets: SecretStore | undefined = opts.policyEditable ? (opts.secrets === undefined ? secretStore() : opts.secrets ?? undefined) : undefined;
   const launchUrl = () => {
     const code = crypto.randomBytes(18).toString('base64url');
     launches.set(code, Date.now() + 60_000);
@@ -133,6 +138,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     version: snap.version,
     ...(snap.parseError ? { parseError: snap.parseError } : {}),
     policyEditable: opts.policyEditable,
+    keychain: secrets ? { available: true, label: secrets.label } : { available: false },
     systems: Object.entries(snap.raw)
       .filter(([name]) => !name.startsWith('_'))
       .map(([name, entry]) => ({ name, editable: true, entry: mask(entry) })),
@@ -155,10 +161,23 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
     // Masked secrets are put back first, so an unchanged "***" is not a change.
     const next: any = JSON.parse(JSON.stringify(entry));
+    const pending: Array<[string, string]> = [];
     for (const k of SECRET_FIELDS) {
       const v = getField(next, k);
       if (v === '***') { setField(next, k, getField(current, k)); continue; } // unchanged masked value
-      if (typeof v === 'string' && v && !isEnvRef(v)) {
+      if (secrets && typeof v === 'string' && /^\$\{keychain:/.test(v) && isSecretRef(v) && v !== getField(current, k)) {
+        // A reference typed by hand must point at something that exists, or the server could not start the entry.
+        let there: string | undefined;
+        try { there = secrets.get(v.slice('${keychain:'.length, -1)); } catch { there = undefined; }
+        if (there === undefined) throw new HttpError(400, `${k}: nothing is stored in the ${secrets.label} under that name. Type the secret itself, and it is stored for you.`);
+      }
+      if (typeof v === 'string' && v && !isSecretRef(v)) {
+        if (secrets) {
+          const ref = `${name}.${k}`;
+          pending.push([ref, v]);
+          setField(next, k, `\${keychain:${ref}}`);
+          continue;
+        }
         throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
       }
     }
@@ -177,7 +196,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         throw new HttpError(403, 'Secret references are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
       }
       for (const [path, value] of stringLeaves(next)) {
-        if (value.includes('${env:') && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
+        if ((value.includes('${env:') || value.includes('${keychain:')) && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
           throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
         }
       }
@@ -195,7 +214,20 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
     }
     if (current === undefined) raw[name] = next;
-    return state(writeStore(file, raw, String(body.version)));
+    // Store the typed secrets last, after every check; a failed write takes them back out.
+    try {
+      for (const [ref, value] of pending) secrets!.set(ref, value);
+    } catch (e: any) {
+      for (const [ref] of pending) { try { secrets!.remove(ref); } catch { /* best effort */ } }
+      console.error(`[abap-adt-mcp] console: could not store a secret: ${e?.message || e}`);
+      throw new HttpError(500, `The ${secrets!.label} refused the secret. Check that it is unlocked, or write an environment reference instead.`);
+    }
+    try {
+      return state(writeStore(file, raw, String(body.version)));
+    } catch (e) {
+      for (const [ref] of pending) { try { secrets!.remove(ref); } catch { /* best effort */ } }
+      throw e;
+    }
   }
 
   async function remove(name: string, version: string) {
@@ -207,7 +239,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
     }
     const { [name]: _gone, ...raw } = snap.raw;
-    return state(writeStore(file, raw, version));
+    const result = state(writeStore(file, raw, version));
+    // The secrets this entry kept in the store go with it, unless another entry still points at them.
+    if (secrets) {
+      const refs = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter((v): v is string => typeof v === 'string' && /^\$\{keychain:/.test(v));
+      const still = new Set(Object.values(raw).flatMap(refs));
+      for (const r of refs(existing)) if (!still.has(r)) { try { secrets.remove(r.slice('${keychain:'.length, -1)); } catch { /* best effort */ } }
+    }
+    return result;
   }
 
   async function test(name: string) {

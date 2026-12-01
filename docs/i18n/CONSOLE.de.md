@@ -10,7 +10,7 @@ Die Konsole ist eine Seite im Browser, auf der Sie Ihre SAP-Systeme hinzufügen,
 ## Was sie tut
 
 - Listet alle Systeme der Datei, mit einer Schaltfläche **Verbindung testen** pro System. Der Test prüft, dass die Adresse über HTTPS mit gültigem Zertifikat antwortet; er sendet keine Anmeldedaten und meldet sich nicht an.
-- Fügt Systeme hinzu, bearbeitet, benennt und löscht sie, mit jedem Feld von `systems.json` und jeder Anmeldeart (Browser-SSO, `sso2`, Benutzer und Kennwort, OAuth). Kennwörter und Client-Secrets stehen als `${env:VAR}`-Verweise, nie als Text in der Datei. Richtlinie und TLS ändern Sie nur in einer Konsole, die Sie selbst geöffnet haben.
+- Fügt Systeme hinzu, bearbeitet, benennt und löscht sie, mit jedem Feld von `systems.json` und jeder Anmeldeart (Browser-SSO, `sso2`, Benutzer und Kennwort, OAuth). Geben Sie ein Kennwort oder Token ein, legt die Konsole es im Geheimnisspeicher des Systems ab (Schlüsselbund am Mac, geschützter Speicher unter Windows); die Datei enthält nur einen Verweis. Ohne Speicher schreiben Sie einen `${env:VAR}`-Verweis. Richtlinie und TLS ändern Sie nur in einer Konsole, die Sie selbst geöffnet haben.
 - Importiert Systeme aus SAP Logon (SAP GUI), zeigt das Audit-Protokoll und den ADT-Trace und exportiert ein Protokoll für den Support nur mit Metadaten.
 - Speichert sicher: Die Datei behält den Modus 0600, die vorige Fassung liegt in `systems.json.bak`, und eine zwischenzeitliche Änderung in einem Editor wird nie überschrieben (die Konsole bittet um Neuladen).
 
@@ -58,4 +58,4 @@ Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom
 
 ## Als Nächstes
 
-Kennwörter und OAuth-Secrets können nur `${env:VAR}`-Verweise sein, bis der Schlüsselbund des Systems unterstützt wird.
+Geheimnisse liegen im Geheimnisspeicher des Systems oder in Umgebungsvariablen, nie als Text in der Datei. Siehe [CONFIGURATION.md](../CONFIGURATION.md#keychainname-references-the-system-secret-store).

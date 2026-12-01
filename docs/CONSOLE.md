@@ -10,7 +10,7 @@ The console is a page in your browser where you add, edit and test your SAP syst
 ## What it does
 
 - Lists every system in the file, with a **Test connection** button per system. The test checks that the address answers over HTTPS with a valid certificate; it sends no credentials and does not sign in.
-- Adds, edits, renames and deletes systems, with every field of `systems.json` and every sign-in type (browser SSO, `sso2`, user and password, OAuth). Passwords and client secrets are written as `${env:VAR}` references, never as text in the file. Policy and TLS settings can be changed only in a console you opened yourself.
+- Adds, edits, renames and deletes systems, with every field of `systems.json` and every sign-in type (browser SSO, `sso2`, user and password, OAuth). Type a password or token and the console stores it in the system's secret store (Keychain on a Mac, protected storage on Windows); the file keeps only a reference. Without a store, write a `${env:VAR}` reference. Policy and TLS settings can be changed only in a console you opened yourself.
 - Imports systems from SAP Logon (SAP GUI), shows the audit log and the ADT trace, and exports a log for support with metadata only.
 - Saves safely: the file keeps mode 0600, the previous version stays in `systems.json.bak`, and a change you made in an editor meanwhile is never overwritten (the console asks you to reload).
 
@@ -58,4 +58,4 @@ If Node is not installed, download the executable for your system from the [late
 
 ## Next
 
-The password and OAuth secrets can only be `${env:VAR}` references until a system keychain is supported.
+Secrets live in the system's secret store or in environment variables, never as text in the file. See [CONFIGURATION.md](CONFIGURATION.md#keychainname-references-the-system-secret-store).

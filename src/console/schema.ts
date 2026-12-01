@@ -6,7 +6,7 @@
  * - protected: cannot be changed from a console the agent opened. These keys
  *   widen or narrow what the agent may do (policy), weaken TLS, or make this
  *   computer run code (sso2.command, rfc.sdkPath, tls files).
- * - secret: accepted only as a ${env:VAR} reference until an OS keychain exists.
+ * - secret: written as a ${env:VAR} or ${keychain:NAME} reference; typed text goes to the system's secret store.
  * - when: the field applies only to these sign-in types or transport.
  */
 import type { AuthType } from '../lib/systems.js';
@@ -95,4 +95,8 @@ export function changedKeys(a: any, b: any): string[] {
 export const SECRET_FIELDS = FIELDS.filter((f) => f.secret).map((f) => f.key);
 export const PROTECTED_FIELDS = FIELDS.filter((f) => f.protected).map((f) => f.key);
 export const isEnvRef = (v: unknown) => typeof v === 'string' && /^\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/.test(v);
+/** ${keychain:NAME}: the secret sits in the system's own store, the file keeps only this reference. */
+export const isKeychainRef = (v: unknown) => typeof v === 'string' && /^\$\{keychain:[A-Za-z0-9._/-]{1,120}\}$/.test(v);
+/** A value that is a reference, not a secret in clear. */
+export const isSecretRef = (v: unknown) => isEnvRef(v) || isKeychainRef(v);
 export { get as getField };
