@@ -133,15 +133,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const current = own(snap.raw, currentName);
     if ((body.create || from) && own(snap.raw, name) !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
-    if (!opts.policyEditable) {
-      const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
-      if (!isDeepStrictEqual(protectedView(entry), protectedView(current))) throw new HttpError(403, locked);
-      if (from && isProtected(current)) throw new HttpError(403, locked);
-      // A second entry for the same system would bypass the restrictions of the first.
-      const origin = originOf(entry.url);
-      const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
-      if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
-    }
+    // Masked secrets are put back first, so an unchanged "***" is not a change.
     const next: any = JSON.parse(JSON.stringify(entry));
     for (const k of SECRET_FIELDS) {
       const v = getField(next, k);
@@ -149,6 +141,15 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (typeof v === 'string' && v && !isEnvRef(v)) {
         throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
       }
+    }
+    if (!opts.policyEditable) {
+      const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
+      if (!isDeepStrictEqual(protectedView(next), protectedView(current))) throw new HttpError(403, locked);
+      if (from && isProtected(current)) throw new HttpError(403, locked);
+      // A second entry for the same system would bypass the restrictions of the first.
+      const origin = originOf(next.url);
+      const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
+      if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
     }
     const raw: Record<string, any> = {};
     for (const [k, v] of Object.entries(snap.raw)) {

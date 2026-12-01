@@ -281,6 +281,16 @@ describe('console server', () => {
     });
   });
 
+  it('agent console: a masked protected secret does not count as a change', async () => {
+    const file = tmpFile({ DEV: { ...SSO, tls: { pfx: '/x.pfx', passphrase: 'inline-pass' } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    const entry = { ...state.systems[0].entry, client: '200' };
+    expect(entry.tls.passphrase).toBe('***');
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: state.version, entry })).status).toBe(200);
+    expect(readStore(file).raw.DEV.tls.passphrase).toBe('inline-pass');
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
