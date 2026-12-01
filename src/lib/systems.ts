@@ -14,6 +14,7 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
@@ -300,6 +301,43 @@ function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.P
   return map;
 }
 
+/** True inside a Node single executable (node:sea), where paths relative to dist mean nothing. */
+function isSea(): boolean {
+  try { return require('node:sea').isSea(); } catch { return false; }
+}
+
+/** Where the systems file lives: SAP_SYSTEMS_FILE, ~/.abap-adt-mcp in the executable, else next to the build. */
+export function systemsFilePath(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SAP_SYSTEMS_FILE) return env.SAP_SYSTEMS_FILE;
+  if (isSea()) return path.join(os.homedir(), '.abap-adt-mcp', 'systems.json');
+  return path.resolve(__dirname, '../../systems.json');
+}
+
+/** Which source readSystems uses: inline/legacy environment variables, or the systems file. */
+export function configSource(env: NodeJS.ProcessEnv = process.env): 'env' | 'file' {
+  if (env.SAP_SYSTEMS) return 'env';
+  if (fs.existsSync(systemsFilePath(env))) return 'file';
+  return env.SAP_URL ? 'env' : 'file';
+}
+
+// Any ${env:VAR} resolves, so a file can be checked outside the host that sets the variables.
+const PLACEHOLDER_ENV: NodeJS.ProcessEnv = new Proxy({}, { get: () => 'placeholder' });
+
+/** Validate a raw systems map the way readSystems would; an empty map is allowed (nothing configured yet). */
+export function validateSystemsObject(obj: unknown): void {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('The systems file must hold a JSON object');
+  const entries = Object.entries(obj).filter(([k]) => !k.startsWith('_'));
+  if (entries.length === 0) return;
+  parseMap(obj as Record<string, any>, 'sso', PLACEHOLDER_ENV);
+}
+
+/** One raw entry as a SystemConfig (connection test of a single entry). */
+export function toSystemConfig(name: string, raw: any): SystemConfig {
+  const cfg = fromRawEntry(name, resolveEnvRefs(raw, PLACEHOLDER_ENV, `systems.${name}`), 'sso');
+  validateSystem(cfg);
+  return cfg;
+}
+
 /** Read the configured systems. Throws if the configuration is present but invalid. */
 export function readSystems(env: NodeJS.ProcessEnv = process.env): Map<string, SystemConfig> {
   const systems = readSystemsRaw(env);
@@ -335,7 +373,7 @@ function readSystemsRaw(env: NodeJS.ProcessEnv): Map<string, SystemConfig> {
     return parseMap(obj, defaultAuth, env);
   }
 
-  const filePath = env.SAP_SYSTEMS_FILE || path.resolve(__dirname, '../../systems.json');
+  const filePath = systemsFilePath(env);
   if (fs.existsSync(filePath)) {
     let obj: any;
     try {
