@@ -371,6 +371,7 @@ html{scroll-padding-bottom:136px}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 @media (max-width:600px){.field.s3{grid-column:span 6}}
 .btn .lamp{width:16px;height:16px}
+@media (max-width:600px){.btn.small{height:44px}.tabs button{padding:11px 0 9px}}
 `;
 
 const SPRITE = `<svg class="sprite" aria-hidden="true">
@@ -1760,8 +1761,8 @@ const screens = {
 
 let shown = null;
 function render() {
-  const r = route(), key = r.name + (r.kind || '');
-  const moved = shown !== null && !shown.startsWith(r.name); // the Audit and Trace tabs are one screen
+  const r = route(), key = unauth ? 'token' : r.name + (r.kind || '');
+  const moved = shown !== null && !shown.startsWith(unauth ? 'token' : r.name); // the Audit and Trace tabs are one screen; the token screen is one of its own
   if (shown !== key) clearDone();
   document.documentElement.lang = lang; document.title = t('title');
   sel.setAttribute('aria-label', t('uiLanguage'));
