@@ -1,6 +1,6 @@
 # Console UI: design definition
 
-Date: 2026-12-01. Status: proposed, waiting for the owner's approval. Scope: the page served by `src/console/page.ts` (three screens: Systems, Import from SAP Logon, Logs).
+Date: 2026-12-01. Status: proposed, waiting for the owner's approval. Scope: the page served by `src/console/page.ts` (three screens: Systems, Import from SAP Logon, Logs). The system form edits every key of `systems.json` and is generated from `GET /api/schema`.
 
 This document defines the design so that an implementer makes no design decision. Where it is silent, copy the reference mockup. Where the two disagree: **tokens, CSS and DOM structure come from the mockup; words come from the i18n table in section 10; behaviour comes from this document.**
 
@@ -96,7 +96,8 @@ Four text sizes (22, 17, 15, 13) plus the chip at 12 and mono inputs at 14. Noth
 
 - Spacing scale (px): 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32. Gutter `--gut`: 24 (16 at 600px and below). Gap between page blocks: 16. Card row padding: 14 16 (import rows 12 16). Form padding: 20 16. Field gap: 16. Label to input: 6.
 - Control height `--h`: 36 (44 at 600px and below). Small buttons and the top-bar controls: 32.
-- Radius: `--r-card` 8 (cards, banners, panels), `--r-ctl` 6 (buttons, inputs, selects, nav items, confirm strip, `pre`), `--r-in` 4 (inner button of a segmented control), 999 (chips, progress bar).
+- Inner space of bordered or filled containers is never below 8px beside text. Three controls get their height from declared padding, not from a fixed height, so the space is real: segmented buttons `5px 12px` (`9px 12px` at 600px and below) inside a track with 2px padding; tabs `9px 0 7px` over their 2px line; the header row of the log table `9px 16px`. Chips and tags stay 20px and 24px tall with 8px side padding: their pill shape and the 4px above and below a 12px or 13px glyph are intended.
+- Radius: `--r-card` 8 (cards, banners, panels), `--r-ctl` 6 (buttons, inputs, selects, nav items, confirm strip, `pre`), `--r-in` 4 (inner button of a segmented control, tags, example buttons), 999 (chips, progress bar, switch track).
 - Borders: 1px solid. Empty-state frames: 1px dashed `--control`, transparent fill.
 - Shadows: none. Nothing floats. (`.input[aria-invalid=true]` uses a 1px inset box-shadow as a second border line, not as elevation.)
 - Focus ring: `outline: 2px solid var(--focus); outline-offset: 2px` on `:focus-visible` for every interactive element. Log row buttons use `outline-offset: -2px` so the ring stays inside the card. `h1:focus { outline: none }` is allowed because h1 receives focus only from script (section 11).
@@ -144,7 +145,7 @@ One breakpoint. At `max-width: 600px`:
 - Top bar wraps to two rows: brand and language select on the first, the three nav items on the second (equal widths, 36px tall).
 - Title row: h1 on its own line, the action buttons below it, each growing to fill the row.
 - System row: the actions move under the body (column 2). Ghost buttons use 10px side padding so Test, Edit and Delete fit on one line.
-- Form: Name and Address take the full width; Client and Language stay side by side.
+- Form: every field takes the full width. Presets stack. Tags are 32px tall with 28px remove buttons, example buttons 32px. In the tool picker each caption sits on its own line above its buttons.
 - Import: the toolbar is not sticky; the three per-row fields stack; the row state moves under the body.
 - Logs: the header row of the table is hidden; each entry becomes two lines (line 1: lamp, tool or request, duration, chevron; line 2: time, system, result). Details stack label over value.
 - Status bar: buttons grow to fill the row; the progress bar takes a full line.
@@ -173,7 +174,7 @@ Class names are those of the mockup. Each component lists every state.
 | `.small` | 32px tall, 12px side padding | | | Inside banners, the file line, toolbars |
 
 - Disabled (`:disabled` or `aria-disabled="true"`): `--raised` fill, `--border` edge, `--muted` label, default cursor. Legible on purpose. Use `aria-disabled="true"` (and ignore the click in script) for a button that becomes busy while it has focus, so focus is not lost: Test connection, Refresh, Import, Save, Download.
-- A button with an icon puts the icon first, 6px gap. No icon-only buttons exist in this design.
+- A button with an icon puts the icon first, 6px gap. The only icon-only button is the remove button of a tag (4.11); it has an `aria-label`.
 - Links that look like buttons (`<a class="btn">`) are used when the action is navigation: "Import from SAP Logon", "Cancel" and "Back to systems" in the import, "Add a system by hand" in the no-file state.
 
 ### 4.3 Banners (`.banner`)
@@ -206,7 +207,7 @@ Inside the form, the same `.banner.fail` (margin 0) is the save-error slot (sect
 
 ### 4.6 Chips (`.chip`)
 
-20px tall pill, 12/20, weight 500, never wraps or shrinks. Neutral: `--chip-bg` / `--chip-ink` (Default, Read-only with a 12px lock icon, Through SAProuter, Already in your list). `.chip.warn`: Address missing. One row never carries two chips that say the same thing.
+20px tall pill, 12/20, weight 500, never wraps or shrinks. Neutral: `--chip-bg` / `--chip-ink` (Default, Read-only with a 12px lock icon, RFC, the policy and group summaries, Through SAProuter, Already in your list). `.chip.warn`: Address missing, Risky, Table rows open, Any SELECT allowed, Certificate checks off. One row never carries two chips that say the same thing.
 
 ### 4.7 Empty frames (`.card.dashed` > `.empty`)
 
@@ -218,6 +219,44 @@ A dashed frame where the data will appear: h2, one or two short paragraphs in `-
 - Tabs (Logs only): a `role="group"` with `aria-label`, two buttons with `aria-pressed`, on a full-width 1px rule; the pressed one has a 2px bottom line in `--text`.
 - Select: native `<select>` with `appearance: none`, explicit `background-color` and `color`, a chevron icon over the right edge.
 - Search: a `<label class="search">` with a visually hidden text (`.sr`), a search icon at the left, an `input type="search"`.
+
+### 4.9 Form groups (`.fgroup`, `.fold`, `.more`)
+
+- `.fgroup`: one group of the form, separated from the one above by a 1px `--rule` line and 16px. Its title is 15/22, weight 600 (an `<h3>`, or `.gt` inside a `<summary>`).
+- `.fold`: a native `<details>`. Its `<summary>` is a 44px row: title, optional lock icon, summary text or chips (`.gs`, 13/18, `--muted`), chevron `i-chev-r` at the right that turns 90 degrees when open. The body `.gbody` appears with `rise`.
+- `.more`: a native `<details>` with a quiet `<summary>` (chevron and text in `--muted`, 32px tall) for "More options" and "Pick common tools".
+- `.intro`: one line under a group title, 13/18, `--muted`. `.cap`: a caption inside the policy group, 13/18, weight 600, `--text`.
+- `.learn`: the "Learn more" link, underlined, `--text`.
+
+### 4.10 Switch (`label.sw`)
+
+A native checkbox with `role="switch"`, drawn as a 36x20 track with a 16px knob. Title `.st` (weight 500) and consequence `.sd` (13/18, `--muted`) at the left, the track at the right; the whole label toggles it.
+
+| State | Track | Knob |
+| --- | --- | --- |
+| Off | `--field` | `--surface`, left |
+| On | `--primary` | `--surface`, right |
+| Risky (`.sw.risk`), on | `--warn`; the box turns `--warn-bg` with a `--warn-line` edge and `--warn-ink` text | `--surface`, right |
+| Disabled, off | `--control` | `--surface`, left |
+| Disabled, on | `--muted` | `--surface`, right |
+
+Focus: the standard ring on the track. A risky switch is always boxed (1px `--rule`, radius 6, padding 10 12) and carries the `riskTag` chip.
+
+### 4.11 List field (`.tags`, `.tag`, `.eg`, `.picker`)
+
+- `.tags`: a box with the `--field` border, radius 6, padding 5 8, at least one control tall; it holds the tags and one borderless input (monospace 14). The focus ring surrounds the box (`:focus-within`).
+- `.tag`: 24px tall, radius 4, `--chip-bg` / `--chip-ink`, monospace 13, with a 20px remove button (`i-x`, 12px).
+- `.tags.off`: the locked look: `--raised` fill, `--border` edge, no input, no remove buttons.
+- `.eg`: a row of example or picker buttons: 24px tall, radius 4, 1px dashed `--control`, monospace 13. A pressed picker button (`aria-pressed="true"`) has a solid `--field` edge and the `--chip-bg` fill.
+- `.picker`: the rows of the tool picker; each caption is 168px wide and its buttons wrap in their own column.
+
+### 4.12 Secret field (`.secret`, `.sline`)
+
+An input for a reference, or a boxed line when the file holds the secret itself. `.sline`: 13/18 line with an icon, a text and an optional small button. `.sline.stored`: the same line in a box (`--raised` fill, `--border` edge, radius 6, one control tall, `--text`). States in 5.4.6.
+
+### 4.13 Presets (`.presets`)
+
+Three equal buttons in a row, 8px apart: 1px `--control` border, radius 6, padding 10 12, a name (weight 500) and one sentence (13/18, `--muted`). Hover: `--raised`. They are buttons that fill fields, not toggles: none stays selected.
 
 ## 5. Systems screen (`#/systems`, also the empty hash)
 
@@ -231,12 +270,14 @@ A dashed frame where the data will appear: h2, one or two short paragraphs in `-
 
 Row grid: lamp (18px) | body (1fr) | actions (auto). Rows are separated by a 1px `--rule` line.
 
-- Line 1 (`.line1`): `.name` (the system name), then chips: `default` when `entry.default` is truthy; `readOnlyChip` with a lock icon when `entry.policy && entry.policy.readOnly`.
-- Line 2 (`.meta`, wraps): `.url` (`entry.url`), then `clientN` when `entry.client` is set, then the sign-in label, then, for a row that cannot be edited here, `.note` with a lock icon and `byHandHint` (the `{file}` is the base name of `state.file`).
-- Sign-in label: `authSso` when `s.editable`; else `authBasic` when the lower-cased `entry.authType ?? entry.auth` is `basic`, `authOauth` when it is `oauth`, otherwise that raw string.
+- Line 1 (`.line1`): `.name` (the system name), then chips.
+- Line 1 chips, after the name, in this order: `default` when `entry.default` is truthy; `readOnlyChip` with a lock icon when `policy.readOnly` is on; `polSql` (`.chip.warn`) when `policy.allowFreeSql` is on, else `polDataOpen` (`.chip.warn`) when `policy.allowDataPreview` is on; `sumTlsOff` (`.chip.warn`) when `insecureTls` is on; the literal `RFC` when `transport` is `rfc`.
+- Line 2 (`.meta`, wraps): `.url` (`entry.url`), then `clientN` when `entry.client` is set, then the sign-in label.
+- Sign-in label: `o_authType_` plus the sign-in type. The type is `entry.authType ?? entry.auth`, lower-cased, with `browser` read as `sso` and `ticket` as `sso2`; no value means `sso`. An unknown value is shown as it is.
 - Actions (`.acts`):
-  - Editable (SSO) row, not locked: `test` (default button), `edit` (ghost), `delete` (ghost danger).
-  - Row of a `basic` or `oauth` entry, or any row when the configuration is read-only: `test` only.
+  - Every row: `test` (default button), `edit` (ghost), `delete` (ghost danger). Every sign-in type is edited in the form; there is no "edit by hand" note any more.
+  - When the configuration is read-only (`state.source === 'env'`): `test` only.
+  - In a window the agent opened (`state.policyEditable` is false), a system that has a value in any protected field has no `delete` button (5.4.7).
   - Each button has `aria-label` = its text, a colon or space, and the system name (`Test connection: S4D`, `Edit S4D`, `Delete S4D`).
 - Result (`.result`, `aria-live="polite"`, spans columns 2 to 3; hidden while empty).
 
@@ -262,30 +303,209 @@ Clicking Delete replaces the row's `.acts` with a `.confirm` strip that spans th
 - Cancel: the strip goes away, focus returns to the row's Delete button.
 - Confirm: `DELETE`. On success the row disappears, the status bar shows `deletedNote`, focus moves to h1. On failure the strip closes and an error banner shows the server message (409: warning banner with `conflict` and Reload).
 
-### 5.4 Form (inline, inside the list card)
+### 5.4 Form (inline, generated from the schema)
 
 Position: when editing, the form replaces that system's row; when adding, it is the last item of the card (or the only one). One form at a time. Title (h2): `formAdd` or `formEdit`.
 
-Field order and layout (6-column grid, 16px gaps):
+**Source of the fields.** `GET /api/schema` returns `{ fields }`; fetch it once, together with the state. The form renders every field of that list, so a key the server reads can never be missing from the page. The page holds only presentation: a table keyed by the field's `key` (5.4.2). A schema field that is not in that table still renders: its label is its `key` in monospace, it has no help line, its control follows its `type`, it takes the full width, and it goes to the end of its group (inside "More options" for the two fixed groups). If the schema request fails, show an error banner with `errSchema` and `retry`; Add and Edit open nothing until it has loaded.
 
-| # | Field | Span | Control | Hint | Validation (client) | Error key |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | `name` | 2 | text, mono, required, `autocomplete="off"`, `spellcheck="false"` | `nameHint` | matches `^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$` | `errName` |
-| 2 | `url` (label "Address") | 4 | text, mono, required, `inputmode="url"`, `autocomplete="off"`, `spellcheck="false"`, placeholder exactly as today | `urlHint` | `new URL(value)` succeeds and its protocol is `https:` or `http:` | `errUrl`, followed by the example address in monospace |
-| 3 | `client` | 3 | text, mono, `.short` (max 120px), `inputmode="numeric"`, `autocomplete="off"` | `clientHint` | empty, or exactly three digits | `errClient` |
-| 4 | `language` | 3 | text, mono, `.short`, `maxlength="2"`, `autocomplete="off"`, `spellcheck="false"` | `languageHint` | empty, or exactly two letters | `errLanguage` |
-| 5 | `default` | row | checkbox + `isDefault` | | | |
-| 6 | `readOnly` | row | `fieldset` with `legend` = `policy`, checkbox + `readOnlySystem` | | | |
-| 7 | Save error slot | row | `.banner.fail`, `role="alert"`, hidden while empty | | | |
-| 8 | Actions | row | `save` (primary, submit), `cancel` (default) | | | |
+#### 5.4.1 Groups
 
-- Labels sit above the inputs (`<label for>`), hints below (`aria-describedby`). The checkbox and its text share one `<label class="check">`, so the whole line is the hit target.
-- Validation: the form has `novalidate`. On submit, check the fields in order. For each invalid field set `aria-invalid="true"`, replace its hint by `<p class="err">` (red `i-fail` icon + message) with the same id, and focus the first invalid field. Clear a field's error on its next `input` event (restore the hint). Do not validate on blur.
-- Save: while the request runs, Save has `aria-disabled="true"` and shows the `i-spin` icon before its label. On success: the form closes, the row appears in place with class `saved` (flash), the status bar shows `savedNote`, focus goes to that row's Edit button. On error: the form stays open with the typed values; the save error slot shows the server message. On 409: the slot shows `conflict` and a Reload button; Reload closes the form and reloads the state.
-- Cancel (or Escape inside the form): the form closes; focus returns to the Edit button of the row, or to Add system.
+Groups appear in this order. A consultant who only adds a system sees the name, the address, the client, the default switch and the sign-in type; everything else is folded.
+
+| `group` | Title | Kind | Text beside the title when folded | Intro line |
+| --- | --- | --- | --- | --- |
+| `connection` | `g_connection` | Fixed, always open | | |
+| `signIn` | `g_signIn` | Fixed, always open | | |
+| `tls` | `g_tls` | Folding, closed | `sumTlsOff` (warning chip) when `insecureTls` is on; else `sumTlsClient` when `tls.cert` or `tls.pfx` is set; else `sumTlsCa` when `tls.ca` is set; else `sumTlsNone` | `i_tls` |
+| `rfc` | `g_rfc` | Fixed, rendered only while `transport` is `rfc` | | `i_rfc` |
+| `policy` | `g_policy` | Folding, closed | The policy chips (5.4.5) | `i_policy` |
+| `git` | `g_git` | Folding, closed | `sumGitUser` when `gitUser` is set, else `sumGitNone` | `i_git` |
+
+- Fixed group: `<section class="fgroup">` with an `<h3>`.
+- Folding group: `<details class="fgroup fold">`. Its `<summary>` holds the title (`.gt`), a lock icon when the group is locked (5.4.7), the summary (`.gs`) and a chevron that turns when open. The body is `.gbody`: the intro line (`.intro`), then the fields.
+- A folding group starts closed. Script opens it when one of its fields gets an error. What the user opened or closed is kept while the form is open (also across a language switch).
+- The summary beside the title is recomputed on every change in the group, so it always describes what will be saved.
+- "More options": inside Connection, a `<details class="more">` with the summary `moreOptions` holds the fields flagged "more" (`language`, `transport`, and any unknown field of a fixed group). It starts open when one of them has a value.
+
+#### 5.4.2 Fields
+
+Label key: `f_` plus the key, dots turned into underscores (`f_oauth_tokenUrl`). Help key: `h_` plus the same. Option label: `o_` plus the same, an underscore and the option (`o_transport_rfc`). A missing text falls back to the raw key or option. Fields render in the order of the schema inside their group, except in Policy (5.4.5). "Span" is out of the 6 columns of `.fields`; at 600px and below every span becomes 6.
+
+| Key | Span | Control | Notes |
+| --- | --- | --- | --- |
+| (name) | 2 | text, mono | Not in the schema: it is the key of the entry. First field of Connection. Label `name`, help `nameHint`. Required. Must match `^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$` (`errName`) |
+| `url` | 4 | text, mono, `inputmode="url"`, placeholder as today | Required. Valid when `new URL(value)` succeeds with protocol `https:` or `http:`; otherwise `errUrl` followed by the example address in monospace |
+| `client` | 6, `.short` | text, mono, `inputmode="numeric"` | Schema `pattern`; error `errClient` |
+| `default` | row | switch | |
+| `language` | 6, `.short` | text, mono, `maxlength="2"` | More options. Schema `pattern`; error `errLanguage` |
+| `transport` | row | segmented | More options. No value in the file means `http` |
+| `authType` | 6 (the select is at most 420px wide) | select | No value means `sso`. Read `entry.authType ?? entry.auth`, lower-cased; `browser` counts as `sso`, `ticket` as `sso2`. The help line under it is `h_authType_` plus the chosen value and changes with the choice |
+| `user` | 3 | text, mono | Shown for `basic` |
+| `password` | 6 | secret | Shown for `basic` |
+| `oauth.tokenUrl` | 6 | text, mono | Shown for `oauth` |
+| `oauth.clientId` | 6 | text, mono | Shown for `oauth` |
+| `oauth.clientSecret` | 6 | secret | Shown for `oauth` |
+| `oauth.scope` | 6 | text, mono | Shown for `oauth` |
+| `sso2.command` | 6 | text, mono | Shown for `sso2`. Protected |
+| `sso2.args` | 6 | list, placeholder `listAddArg`, no examples | Shown for `sso2`. Protected. The order of the items is kept |
+| `sso2.timeoutMs` | 6, `.short` | number | Shown for `sso2`. Empty, or a whole number from 1000 to 300000 (`errNumber`) |
+| `insecureTls` | row | switch, risky | Protected |
+| `tls.ca` | 6 | text, mono | Protected |
+| `tls.servername` | 3 | text, mono | Protected |
+| `tls.cert` | 3 | text, mono | Protected |
+| `tls.key` | 3 | text, mono | Protected |
+| `tls.pfx` | 3 | text, mono | Protected |
+| `tls.passphrase` | 6 | secret | Protected |
+| `rfc.ashost` | 4 | text, mono | |
+| `rfc.sysnr` | 2, `.short` | text, mono | Schema `pattern`; error `errSysnr` |
+| `rfc.mshost` | 4 | text, mono | |
+| `rfc.sysid` | 2, `.short` | text, mono | |
+| `rfc.group` | 3 | text, mono | |
+| `rfc.msserv` | 3 | text, mono | |
+| `rfc.saprouter` | 6 | text, mono | |
+| `rfc.gwhost` | 3 | text, mono | |
+| `rfc.gwserv` | 3 | text, mono | |
+| `rfc.sdkPath` | 6 | text, mono | Protected |
+| `rfc.sessions` | row | segmented | No value means `split` |
+| `policy.*` | | | See 5.4.5 |
+| `gitUser` | 3 | text, mono | |
+| `gitPassword` | 6 | secret | |
+
+Every text input has `autocomplete="off"` and `spellcheck="false"`, a `<label for>` above it and its help line (`.hint`) below it, tied with `aria-describedby`.
+
+#### 5.4.3 Controls by type
+
+- **string**: `.input`, monospace for everything in the table above.
+- **number**: `.input.mono.short`, `inputmode="numeric"`. Saved as a number.
+- **boolean**: a switch (`label.sw`): a native checkbox with `role="switch"`, the title (`.st`, weight 500) and one line that states the consequence (`.sd`, the field's help text), with the switch at the right. Off: `--field` track. On: `--primary` track. The whole row is the hit target.
+- **Risky switch** (`insecureTls`, `policy.allowDataPreview`, `policy.allowFreeSql`): `.sw.risk`. It is always boxed (1px `--rule`, radius 6, padding 10 12) and carries the chip `riskTag` (`.chip.warn` with the `i-warn` icon) after its title. When on, the track is `--warn`, the box turns `--warn-bg` with a `--warn-line` edge, and its text turns `--warn-ink`. The word, the icon and the box mark the risk, not colour alone.
+- **enum**: two options: a segmented control (`.seg`, `aria-labelledby` its label). More options: a native select (`.select.block`).
+- **list** (`.tags`): a bordered box that holds one tag per item and a text input.
+  - Enter or a comma adds what was typed (trimmed; empty and duplicate items are ignored). Leaving the input adds it too. Pasting text with commas, spaces or line breaks adds one item per piece.
+  - Each tag (`.tag`, monospace) has a remove button with the `i-x` icon and `aria-label` = `listRemove`. Backspace in the empty input removes the last tag. After a removal, focus returns to the input.
+  - Under the box: the help line, then, when the field has examples, a row `.eg` with the word `listExamples` and one dashed button per example; a click adds that item.
+  - Placeholder: `listAdd` (patterns), `listAddTool` (`policy.deniedTools`), `listAddArg` (`sso2.args`).
+  - The focus ring is drawn around the whole box (`:focus-within`).
+- **secret**: see 5.4.6.
+
+#### 5.4.4 Fields that depend on a choice (`when`)
+
+- A field with `when.authType` is rendered only while the sign-in select holds one of those values. A field with `when.transport` is rendered only while the connection type is RFC; with it comes the RFC group.
+- Changing the select or the connection type re-renders the affected group in place and keeps what was typed (the draft).
+- A hidden field is not validated and is not touched on save: what the file holds for it stays there.
+
+#### 5.4.5 Policy group
+
+Order inside the body: intro line `i_policy` followed by the link `learnMore`; the lock note when locked; the presets; then three captioned blocks (`.cap`):
+
+| Caption | Fields, in this order |
+| --- | --- |
+| `polCapWrites` | `policy.readOnly` (switch), `policy.allowedPackages` (list), `policy.allowedTransports` (list) |
+| `polCapData` | `policy.allowDataPreview` (risky switch), `policy.allowFreeSql` (risky switch), `policy.deniedTables` (list) |
+| `polCapTools` | `policy.deniedTools` (list, with the tool picker) |
+
+A policy field that is in the schema but not in this table goes under a last block without a caption.
+
+**Summary chips** (beside the group title, open or closed, and recomputed on every change). One chip per true line, in this order:
+
+1. `readOnlyChip` with the lock icon when `readOnly` is on; else `polPackages` (`{list}` = the first two patterns joined by a comma, plus `+N` when there are more) when `allowedPackages` has items; else `polWritesAll`.
+2. `polSql` (`.chip.warn`) when `allowFreeSql` is on; else `polDataOpen` (`.chip.warn`) when `allowDataPreview` is on; else `polDataClosed`.
+3. `polTables` when `deniedTables` has items.
+4. `polTools` when `deniedTools` has items.
+5. `polTransports` when `allowedTransports` has items.
+
+**Presets.** Label `presetLabel`, then three buttons side by side (`.presets`; stacked at 600px and below), each with a name and one sentence. A click replaces all seven policy fields with the preset's values, opens nothing else, and writes `presetApplied` into the status bar. Nothing is saved until Save.
+
+| Button | Sentence | Values written (every other policy field is cleared) |
+| --- | --- | --- |
+| `presetDev` | `presetDevText` | `allowedPackages: ["Z*", "$*"]`, `deniedTools: ["transportRelease", "transportDelete", "deleteObject"]` |
+| `presetQas` | `presetQasText` | `readOnly: true`, `allowDataPreview: true`, `deniedTables: ["PA*", "HR*", "USR*"]` |
+| `presetPrd` | `presetPrdText` | `readOnly: true`, `allowFreeSql: false`, `deniedTables: ["PA*", "HR*", "USR*"]`, `deniedTools: ["exportPackageSources", "runQuery", "tableContents"]` |
+
+**Lists with patterns.** `allowedPackages`, `allowedTransports` and `deniedTables` add `globHelp` after their own help line. Examples: `allowedPackages`: `Z*`, `Y*`, `$TMP`, `/ACME/*`. `allowedTransports`: `DEVK9*`. `deniedTables`: `PA0*`, `HRP*`, `USR02`, `T000`.
+
+**Tool picker.** Under `policy.deniedTools`, a `<details class="more">` with the summary `toolPick`. Inside (`.picker`), one row per line below: a caption, then one toggle button per name (`aria-pressed`, monospace). Pressing adds the name to the list or removes it; the buttons always mirror the list. Free typing stays possible (a name, a pattern, or `toolset:` and a toolset name).
+
+| Caption | Names |
+| --- | --- |
+| `polCapData` | `runQuery`, `tableContents` |
+| `pickRun` | `runSnippet`, `runClass` |
+| `pickTransports` | `transportRelease`, `transportDelete`, `deleteObject` |
+| `pickExport` | `exportPackageSources` |
+| `pickToolsets` | `toolset:git`, `toolset:debugger`, `toolset:traces`, `toolset:rap`, `toolset:refactoring` |
+
+**Learn more.** When a field has `doc`, the link `learnMore` opens `docs/CONFIGURATION.md` at that anchor in the browser (`target="_blank"`, `rel="noopener noreferrer"`). Render it once per distinct `doc` value in a group, at the end of the group's intro line. The address is built in script from parts (section 12).
+
+#### 5.4.6 Secret fields (`secret: true`)
+
+The server accepts a secret only as a reference to an environment variable. The proposed reference is `SAP_<NAME>_<LAST PART OF THE KEY>`, upper case, where every character of the system name that is not a letter or a digit becomes an underscore (the same rule as the server): system `QAS`, field `password` gives `SAP_QAS_PASSWORD`; `oauth.clientSecret` gives `SAP_QAS_CLIENTSECRET`. It follows the Name field as the user types.
+
+| State | What is shown |
+| --- | --- |
+| Empty | An input (monospace) whose placeholder is the proposed reference. Help line `secretHelp` (`{ref}` = the proposed reference). Under it a small button `secretUse`, which writes the proposed reference into the input |
+| Holds a reference | The input with the reference. Under it one line (`.sline`) with the `i-check` icon: `secretRefOk`, then `secretWhere` (`{var}` = the variable's name) |
+| Holds a plain value (typed or pasted) | Client-side error under the input: `errSecret` with the proposed reference, plus the `secretUse` button. The form is not sent |
+| The file holds the secret itself (the value arrives as `***`) | No input. A boxed line (`.sline.stored`): `i-warn` icon in `--warn`, `secretStored`, and a small button `secretReplace`. The button swaps the line for the input, filled with the proposed reference, and adds a small button `secretKeep` that brings the boxed line back. While the boxed line shows, the field is sent back as `***`, which keeps the stored value |
+
+A value is a reference when it matches `${env:NAME}` or `${NAME}`, with `NAME` made of letters, digits and underscores and not starting with a digit. The input is `type="text"`: it holds a name, never the secret.
+
+#### 5.4.7 Protected fields in a window the agent opened
+
+Applies when `state.policyEditable` is false, to every field with `protected: true`.
+
+- The control is disabled and keeps showing its value: inputs take the `--raised` fill, lists show their items without remove buttons and without the input, switches show their state on a grey track. A lock icon follows the label (or the switch title).
+- A group whose fields are all protected (Policy, TLS and certificates) shows a lock icon beside its title and one `.locked` note at the top of its body: lock icon and `lockedGroup`. Its controls point to that note with `aria-describedby`. The presets and the tool picker are not rendered.
+- A protected field in a mixed group (`sso2.command`, `sso2.args`, `rfc.sdkPath`) replaces its help line with `lockedField`.
+- An entry that has a value in any protected field cannot be renamed or deleted there: its Name field is disabled, with a lock icon and the help line `lockedRename`, and its row has no Delete button.
+- Protected fields are never marked as changed, so they are sent back exactly as they arrived.
+
+#### 5.4.8 Validation and errors
+
+Client side, on submit, for the fields that are rendered:
+
+| Rule | Error |
+| --- | --- |
+| Required and empty (`name`, `url`, any field with `required`) | `errRequired` |
+| `name` does not match its pattern | `errName` |
+| `name` equals, ignoring case, the name of another system in the file | `errNameTaken` |
+| `url` is not a valid http or https address | `errUrl` and the example |
+| The value does not match the schema `pattern` | The field's own text when it has one (`errClient`, `errLanguage`, `errSysnr`), else `errPattern` |
+| A number is not whole or is out of range | `errNumber` |
+| A secret is neither empty, nor `***`, nor a reference | `errSecret` and the proposed reference |
+
+For each invalid field: set `aria-invalid="true"`, replace its help line by `<p class="err">` (red `i-fail` icon and the message) with the same id, open its group and "More options" when they are closed. Focus the first invalid field. Clear a field's error on its next `input` or change (the help line returns). Nothing is validated on blur.
+
+Server errors (400, 403, 422 and others) arrive as one sentence. Place it this way:
+
+1. When the message starts with a schema key or `Name` followed by a colon (`password: write it as a reference ...`), show the rest of the sentence under that field.
+2. Otherwise split the message at every character that is not a letter, a digit, a dot or an underscore, and take the first schema field, in schema order, whose key is one of the pieces (`url` in `System "X": url "..." is not a valid http(s) URL`). Show the whole sentence under that field.
+3. Otherwise show the whole sentence in the save error slot.
+
+In cases 1 and 2 the field is marked as above, its group is opened, it gets focus, and the save error slot shows `errSeeField`. A 409 shows `conflict` and a Reload button in the slot; Reload closes the form and reloads the state. A 401 shows the token screen.
+
+#### 5.4.9 What is sent on Save
+
+The rule is: **only what the user changed is rewritten; everything else goes back exactly as it arrived.** This keeps unknown keys, aliases, stored secrets (`***`) and the exact spelling of untouched values.
+
+1. Start from a deep copy of the entry as the state returned it (an empty object for a new system).
+2. For every field the user changed (or a preset wrote):
+   - text: trimmed; empty removes the key; otherwise the string. `client` stays a string.
+   - number: empty removes the key; otherwise the number.
+   - switch: on writes `true`. Off writes `false` when the copy had the key, otherwise removes it. A preset writes exactly the values of its table.
+   - list: an empty list removes the key; otherwise the array of strings in the order shown.
+   - select and segmented: the chosen option. Changing `authType` also removes the alias key `auth`.
+3. A new system always gets `authType` (the value of the select), even when untouched.
+4. Remove every nested object that became empty (`policy`, `tls`, `oauth`, `sso2`, `rfc`).
+5. Send `PUT /api/systems/<name>` with `{ version, entry, create, renameFrom }`, as today.
+
+#### 5.4.10 Opening, saving, closing
+
 - Opening: focus the Name field when `matchMedia('(pointer: fine)').matches`, otherwise the form's h2 (`tabindex="-1"`), so a phone does not open its keyboard at once. Scroll the form into view (`block: 'nearest'`).
-- Typed values are kept in `editing.draft` on every `input` event and used to rebuild the form after a language switch or a screen change, so nothing typed is lost.
-- Policy checkbox when `state.policyEditable` is false: `disabled`, keeps its checked state, its text turns `--muted`, and a `.locked` note (lock icon + `policyReadOnly`) sits under it, linked with `aria-describedby`. The entry's policy is then sent unchanged, as today.
+- Typed values, the set of changed fields and the open groups are kept in `editing.draft` on every change and used to rebuild the form after a language switch or a screen change, so nothing is lost.
+- Save: while the request runs, Save has `aria-disabled="true"` and shows the `i-spin` icon before its label. On success the form closes, the row appears in place with class `saved` (flash), the status bar shows `savedNote`, and focus goes to that row's Edit button.
+- Cancel, or Escape inside the form: the form closes; focus returns to the Edit button of the row, or to Add system.
+- The save error slot is a `.banner.fail` with `role="alert"` above the buttons, hidden while empty.
 
 ### 5.5 Banners of this screen
 
@@ -320,6 +540,7 @@ For each proposal build one row:
 - `description`, `systemId`, `notes`, `needsUrl` from the proposal.
 - `name` (editable, starts as `proposal.name`), `url` (editable, starts as `proposal.entry.url` or empty), `client` (editable, starts empty).
 - `added`: true when `proposal.entry.url` equals (case-insensitive) the `url` of a system already in the file. Such a row cannot be selected. A proposal whose `exists` is true but whose address is not in the file is a different system with a taken name: it can be selected, and its Name field then fails validation until the user renames it.
+- The import always creates browser sign-in entries (`authType: "sso"`). Other settings are added afterwards in the form.
 - `sel` (selected), `err` (per field), `result` (`null`, `pending`, `saving`, `ok`, `fail`), `message`.
 
 Order: by `description` (falling back to `systemId`), case-insensitive, with `localeCompare`.
@@ -349,7 +570,7 @@ Grid: checkbox (18px) | body | state.
 | State | Checkbox | Extra |
 | --- | --- | --- |
 | Not selected | unchecked | Two-line row |
-| Selected | checked | `.edit` grid under the body: Name (180px), Address (1fr), Client (96px), each with a visible `<label>`. Under Address: the hint `importRouterHint` for a SAProuter row |
+| Selected | checked | `.edit` grid under the body: Name (180px, label `name`), Address (1fr, label `f_url`), Client (96px, label `f_client`), each with a visible `<label>`. Under Address: the hint `importRouterHint` for a SAProuter row |
 | Selected, invalid | checked | The invalid field has `aria-invalid="true"` and an `.err` line under it: `errName`, `errNameTaken` (name equal, ignoring case, to a system in the file or to another selected row), `errUrl` (or `importNoUrlHint` when the address is empty on a `needsUrl` row), `errClient` |
 | Already in your list | disabled, unchecked | Description in `--muted`, chip `importAdded`, no fields |
 | Waiting (import running) | checked, disabled | `.state`: idle ring + `importWaiting`. The meta line shows the final name and address; no fields |
@@ -372,7 +593,7 @@ Grid: checkbox (18px) | body | state.
 
 For each selected row, in list order, one at a time:
 
-1. `PUT /api/systems/<name>` with `{ version, entry, create: true }`, where `entry` is `{ url }` plus `client` when it is not empty. `version` is `state.version`; after each success replace `state` with the response, so the next request carries the new version.
+1. `PUT /api/systems/<name>` with `{ version, entry, create: true }`, where `entry` is `{ url, authType: "sso" }` plus `client` when it is not empty. `version` is `state.version`; after each success replace `state` with the response, so the next request carries the new version.
 2. Success: row `ok`.
 3. 409: reload the state (`GET /api/state`). If a system with this name now exists, the row is `fail` with the server message. Otherwise the file had changed outside: retry this row once with the new version; a second failure makes the row `fail`.
 4. 401: stop, show the token screen.
@@ -390,7 +611,7 @@ When the loop ends:
 
 - Loading: a card with `.loading` (spinner + `importLoading`, `role="status"`).
 - Request failed: error banner with the message and `retry`.
-- No SAP Logon file (`files` is empty): dashed frame, h2 `importNoFileTitle`, paragraph `importNoFile`, the path in `.path`, actions `<a class="btn primary" href="#/systems">` `addByHand` (opens the add form on arrival) and `<button class="btn">` with `i-refresh` + `importLookAgain`. The path is `logonPathWin` when `navigator.userAgent` contains `Windows`, `logonPathMac` when it contains `Mac`, else `logonPathLinux` (see open point 1 in section 13).
+- No SAP Logon file (`files` is empty): dashed frame, h2 `importNoFileTitle`, paragraph `importNoFile`, the path in `.path`, actions `<a class="btn primary" href="#/systems">` `addByHand` (opens the add form on arrival) and `<button class="btn">` with `i-refresh` + `importLookAgain`. The path is `logonPathWin` when `navigator.userAgent` contains `Windows`, `logonPathMac` when it contains `Mac`, else `logonPathLinux` (see open point 1 in section 13.2).
 - File read but no proposal: dashed frame, h2 `importNoSystemsTitle`, paragraph `importNoSystems`, the same two actions.
 - Search without a match: inside the card, under the toolbar, a paragraph `importNoMatch` and a small button `importClearSearch`.
 - Filter New is empty because everything is already added: paragraph `importNoneNew`. Filter Selected with nothing selected: paragraph `importNoneSelected`.
@@ -506,7 +727,9 @@ Message: `logsFooter` (idle), or `exportDone` / `clearDone` (done state). Right:
 | Lamp turning from spinner to a result | `pop`: scale .6 to 1 and opacity 0 to 1 | 160ms | `--ease` | off |
 | Spinner | `spin`: rotate 360deg, repeating | 800ms | linear | off: the three-quarter ring stands still; the word ("Testing…") carries the state |
 | Saved row | `flash`: background from `--ok-bg` to none, once | 1200ms | ease-out | off: the status bar still reports the save |
-| Log row chevron | rotate 90deg when expanded | 120ms | ease-out | off |
+| Log row chevron, group chevron | rotate 90deg when expanded | 120ms | ease-out | off |
+| Switch | track colour and knob translateX(16px) | 120ms | ease-out | off |
+| Folding group body | `rise` when opened | 140ms | `--ease` | off |
 
 - Nothing animates on page load or on a screen change.
 - Under `@media (prefers-reduced-motion: reduce)` every animation and transition is removed (one global rule in the CSS).
@@ -528,6 +751,7 @@ Inline SVG only, in one hidden sprite at the top of `<body>`. Grid 16x16, stroke
   <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.67"/><path d="M13 2.5V5h-2.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.75 7.5L8 10.75l3.25-3.25M3 13.5h10"/></symbol>
   <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.75 9.5v2.25a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V9.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5"/></symbol>
   <symbol id="i-idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/></symbol>
   <symbol id="i-spin" viewBox="0 0 16 16"><path d="M8 1.75A6.25 6.25 0 1 0 14.25 8"/></symbol>
@@ -542,13 +766,14 @@ Inline SVG only, in one hidden sprite at the top of `<body>`. Grid 16x16, stroke
 | `i-mark` | Brand in the top bar (18px) |
 | `i-plus` | Add system |
 | `i-import` | Import from SAP Logon |
-| `i-lock` | Read-only chip, "edit by hand" note, locked policy note, locked clear note, neutral banner, a log call refused by policy |
+| `i-lock` | Read-only chip, locked fields and groups, locked clear note, neutral banner, a log call refused by policy |
 | `i-chev` | Every select |
-| `i-chev-r` | Log row expander (rotates when open) |
+| `i-chev-r` | Log row expander, folding group, "More options" (rotates when open) |
 | `i-search` | Search fields |
 | `i-refresh` | Refresh, Look again |
 | `i-download` | Export for support, Download the file |
-| `i-check` | A log entry that went fine |
+| `i-x` | Remove button of a tag (12px) |
+| `i-check` | A log entry that went fine; a secret that holds a reference |
 | `i-idle`, `i-spin`, `i-ok`, `i-warn`, `i-fail` | Lamps; `i-ok`, `i-warn` and `i-fail` also lead banners, field errors and the done status |
 
 Creating an icon from script without a namespace string (which would contain a forbidden address): keep one prototype in the static skeleton and clone it.
@@ -570,9 +795,9 @@ function icon(name, cls) {
 
 ## 10. Copy: `src/console/i18n.ts`
 
-The table is the complete new content of `MESSAGES`: both languages get exactly these keys. Placeholders in braces are replaced at run time with `split('{x}').join(value)` (never `String.replace` with a string pattern, because a system name may contain `$`). pt-BR is Brazilian Portuguese. No message contains an em dash, a `$`, a `<`, or an address with its scheme and two slashes. ` ` is a non-breaking space; write it as that escape in the TypeScript strings.
+The table is the complete new content of `MESSAGES`: both languages get exactly these keys. Placeholders in braces are replaced at run time with `split('{x}').join(value)` (never `String.replace` with a string pattern, because a system name may contain `$`). pt-BR is Brazilian Portuguese. No message contains an em dash, a `$`, a `<`, or an address with its scheme and two slashes. A reference to a variable is never written in a message: the text has a `{ref}` placeholder and the page builds the reference. ` ` is a non-breaking space; write it as that escape in the TypeScript strings.
 
-Removed keys: `empty`, `auth`, `byHand`, `saved`, `deleted`.
+Removed keys: `empty`, `auth`, `byHand`, `byHandHint`, `saved`, `deleted`. Renamed keys (old to new): `url` to `f_url`, `urlHint` to `h_url`, `client` to `f_client`, `language` to `f_language`, `isDefault` to `f_default`, `policy` to `g_policy`, `readOnlySystem` to `f_policy_readOnly`, `policyReadOnly` to `lockedGroup`, `authSso` to `o_authType_sso`.
 
 Status column: K = kept as is, C = changed text, N = new key.
 
@@ -614,10 +839,6 @@ Status column: K = kept as is, C = changed text, N = new key.
 | `default` | Default | Padrão | C |
 | `readOnlyChip` | Read-only | Somente leitura | N |
 | `clientN` | Client {n} | Mandante {n} | N |
-| `authSso` | Browser sign-in (SSO) | Login pelo navegador (SSO) | C |
-| `authBasic` | User and password | Usuário e senha | N |
-| `authOauth` | OAuth | OAuth | N |
-| `byHandHint` | Edit by hand in {file} | Edite à mão em {file} | C |
 | `applies` | Changes reach the running server a few seconds after you save. | As alterações chegam ao servidor em execução poucos segundos depois de salvar. | C |
 | `savedNote` | Saved {name}. The running server picks it up within seconds. | Sistema {name} salvo. O servidor em execução o reconhece em segundos. | N |
 | `deletedNote` | Deleted {name}. | Sistema {name} excluído. | N |
@@ -635,7 +856,7 @@ Status column: K = kept as is, C = changed text, N = new key.
 | `addByHand` | Add a system by hand | Adicionar um sistema à mão | N |
 | `emptyLocked` | No system in the file. | Nenhum sistema no arquivo. | N |
 
-### 10.3 Form
+### 10.3 Form: groups, controls, secrets, locks, errors
 
 | Key | en | pt-BR | |
 | --- | --- | --- | --- |
@@ -643,24 +864,178 @@ Status column: K = kept as is, C = changed text, N = new key.
 | `formEdit` | Edit {name} | Editar {name} | N |
 | `name` | Name | Nome | K |
 | `nameHint` | Short name the agent uses, for example DEV or S4D. | Nome curto que o agente usa, por exemplo DEV ou S4D. | C |
-| `url` | Address | Endereço | C |
-| `urlHint` | The HTTPS address of the system, the same one Eclipse ADT uses. | O endereço HTTPS do sistema, o mesmo que o Eclipse ADT usa. | C |
-| `client` | Client | Mandante | C |
-| `clientHint` | Three digits, for example 100. Leave it empty to use the system’s default client. | Três dígitos, por exemplo 100. Deixe vazio para usar o mandante padrão do sistema. | N |
-| `language` | Language | Idioma | C |
-| `languageHint` | Two letters, for example EN. Optional. | Duas letras, por exemplo PT. Opcional. | N |
-| `isDefault` | Default system: the agent uses it when you do not name one | Sistema padrão: o agente o usa quando você não indica outro | C |
-| `policy` | Agent access | Acesso do agente | C |
-| `readOnlySystem` | Read-only: the agent cannot change anything in this system | Somente leitura: o agente não pode alterar nada neste sistema | C |
-| `policyReadOnly` | Locked. The agent opened this window, so it cannot change its own limits. To change this, open the console yourself: run npx abap-adt-mcp ui. | Bloqueado. Foi o agente que abriu esta janela, então ele não pode mudar os próprios limites. Para mudar isto, abra o console você mesmo: execute npx abap-adt-mcp ui. | C |
 | `save` | Save system | Salvar sistema | C |
+| `g_connection` | Connection | Conexão | N |
+| `g_signIn` | Sign-in | Login | N |
+| `g_tls` | TLS and certificates | TLS e certificados | N |
+| `g_rfc` | RFC connection | Conexão RFC | N |
+| `g_policy` | What the agent may do | O que o agente pode fazer | N |
+| `g_git` | abapGit | abapGit | N |
+| `i_tls` | Only for systems whose certificate your computer does not trust, or that ask for a client certificate. | Só para sistemas cujo certificado o seu computador não reconhece, ou que pedem certificado de cliente. | N |
+| `i_rfc` | Fill in the application server and the instance number, or the message server and the system ID. | Preencha o servidor de aplicação e o número da instância, ou o servidor de mensagens e o ID do sistema. | N |
+| `i_policy` | The server enforces these limits before anything reaches SAP, whatever the agent was told. | O servidor aplica estes limites antes que qualquer coisa chegue ao SAP, seja qual for o pedido feito ao agente. | N |
+| `i_git` | Credentials for abapGit remote repositories. Optional. | Credenciais para repositórios remotos do abapGit. Opcional. | N |
+| `moreOptions` | More options | Mais opções | N |
+| `learnMore` | Learn more | Saiba mais | N |
+| `sumTlsNone` | Standard checks | Verificação padrão | N |
+| `sumTlsCa` | Own CA file | Arquivo de CA próprio | N |
+| `sumTlsClient` | Client certificate | Certificado de cliente | N |
+| `sumTlsOff` | Certificate checks off | Verificação do certificado desligada | N |
+| `sumGitNone` | Not set | Não definido | N |
+| `sumGitUser` | User {name} | Usuário {name} | N |
+| `polWritesAll` | Can change objects | Pode alterar objetos | N |
+| `polPackages` | Writes limited to {list} | Gravação limitada a {list} | N |
+| `polDataClosed` | Table data closed | Dados de tabelas fechados | N |
+| `polDataOpen` | Table rows open | Linhas de tabelas abertas | N |
+| `polSql` | Any SELECT allowed | Qualquer SELECT permitido | N |
+| `polTables` | Tables blocked: {n} | Tabelas bloqueadas: {n} | N |
+| `polTools` | Tools blocked: {n} | Ferramentas bloqueadas: {n} | N |
+| `polTransports` | Transports limited: {n} | Transportes limitados: {n} | N |
+| `polCapWrites` | Changes | Alterações | N |
+| `polCapData` | Table data | Dados de tabelas | N |
+| `polCapTools` | Tools | Ferramentas | N |
+| `presetLabel` | Start from a preset | Começar por um modelo | N |
+| `presetDev` | Development | Desenvolvimento | N |
+| `presetDevText` | The agent changes only Z and local packages, and cannot release or delete. | O agente só altera pacotes Z e locais, e não pode liberar nem excluir. | N |
+| `presetQas` | Quality, read-only | Qualidade, somente leitura | N |
+| `presetQasText` | The agent changes nothing. It can read table rows, except personnel and user tables. | O agente não altera nada. Ele pode ler linhas de tabelas, menos as de pessoal e de usuários. | N |
+| `presetPrd` | Production, locked | Produção, bloqueada | N |
+| `presetPrdText` | The agent changes nothing, reads no table data and cannot copy source to disk. | O agente não altera nada, não lê dados de tabelas e não pode copiar código para o disco. | N |
+| `presetApplied` | Preset applied: {name}. Check the fields, then save. | Modelo aplicado: {name}. Confira os campos e salve. | N |
+| `riskTag` | Risky | Arriscado | N |
+| `listAdd` | Type a pattern, then press Enter… | Digite um padrão e pressione Enter… | N |
+| `listAddTool` | Type a tool name, then press Enter… | Digite o nome de uma ferramenta e pressione Enter… | N |
+| `listAddArg` | Type an argument, then press Enter… | Digite um argumento e pressione Enter… | N |
+| `listRemove` | Remove {item} | Remover {item} | N |
+| `listExamples` | Examples | Exemplos | N |
+| `globHelp` | Patterns: * stands for any text, ? for one character. Upper and lower case are the same. | Padrões: * vale por qualquer texto, ? por um caractere. Maiúsculas e minúsculas são iguais. | N |
+| `toolPick` | Pick common tools | Escolher ferramentas comuns | N |
+| `pickRun` | Run code | Executar código | N |
+| `pickTransports` | Transports and deletion | Transportes e exclusão | N |
+| `pickExport` | Copy to disk | Cópia para o disco | N |
+| `pickToolsets` | Whole toolsets | Conjuntos inteiros | N |
+| `secretHelp` | Secrets are not stored in this file. Type a reference to an environment variable, such as {ref}. The server reads the value from that variable. | Segredos não são guardados neste arquivo. Digite uma referência a uma variável de ambiente, como {ref}. O servidor lê o valor dessa variável. | N |
+| `secretUse` | Use {ref} | Usar {ref} | N |
+| `secretRefOk` | Read from the variable {var} when the server starts. | Lido da variável {var} quando o servidor inicia. | N |
+| `secretWhere` | Set it where the server runs: in the env block of the abap-adt-mcp entry of your MCP configuration. Then restart the server. | Defina-a onde o servidor roda: no bloco env da entrada do abap-adt-mcp na sua configuração de MCP. Depois reinicie o servidor. | N |
+| `secretStored` | Stored in the file. Consider moving it to a variable. | Guardado no arquivo. Considere mover para uma variável. | N |
+| `secretReplace` | Replace with a variable | Trocar por uma variável | N |
+| `secretKeep` | Keep the stored value | Manter o valor guardado | N |
+| `lockedGroup` | Locked. The agent opened this window, so it cannot change its own limits. To change them, open the console yourself: run npx abap-adt-mcp ui. | Bloqueado. Foi o agente que abriu esta janela, então ele não pode mudar os próprios limites. Para mudá-los, abra o console você mesmo: execute npx abap-adt-mcp ui. | C |
+| `lockedField` | Locked in a window the agent opened. | Bloqueado numa janela aberta pelo agente. | N |
+| `lockedRename` | This system has protected settings, so it cannot be renamed or deleted from a window the agent opened. | Este sistema tem configurações protegidas, então não pode ser renomeado nem excluído numa janela aberta pelo agente. | N |
+| `errRequired` | This field is required. | Este campo é obrigatório. | N |
+| `errPattern` | This value does not have the expected format. | Este valor não tem o formato esperado. | N |
 | `errName` | Use 1 to 40 letters, digits, dots, hyphens or underscores, not starting with an underscore. | Use de 1 a 40 letras, dígitos, pontos, hifens ou sublinhados, sem começar com sublinhado. | N |
 | `errNameTaken` | This name is already in your list. Choose another one. | Este nome já está na sua lista. Escolha outro. | N |
 | `errUrl` | Type the full address, starting with https. Example: | Digite o endereço completo, começando com https. Exemplo: | N |
 | `errClient` | The client has three digits, for example 100. | O mandante tem três dígitos, por exemplo 100. | N |
 | `errLanguage` | The language has two letters, for example EN. | O idioma tem duas letras, por exemplo PT. | N |
+| `errSysnr` | The instance number has two digits, for example 00. | O número da instância tem dois dígitos, por exemplo 00. | N |
+| `errNumber` | Type a whole number from {min} to {max}. | Digite um número inteiro de {min} a {max}. | N |
+| `errSecret` | Type a reference, not the secret itself. Example: {ref} | Digite uma referência, não o segredo em si. Exemplo: {ref} | N |
+| `errSeeField` | The system was not saved. Check the marked field. | O sistema não foi salvo. Confira o campo marcado. | N |
+| `errSchema` | The list of fields could not be loaded. | A lista de campos não pôde ser carregada. | N |
 
-### 10.4 Import
+### 10.4 Form: one label and one help line per field
+
+Every field of `src/console/schema.ts` has a label (`f_`) and a help line (`h_`), except the secrets, whose help is `secretHelp`. Enum options have `o_` keys; the sign-in types also have one help line each.
+
+| Key | en | pt-BR | |
+| --- | --- | --- | --- |
+| `f_url` | Address | Endereço | C |
+| `h_url` | The HTTPS address of the system, the same one Eclipse ADT uses. No path. | O endereço HTTPS do sistema, o mesmo que o Eclipse ADT usa. Sem caminho. | C |
+| `f_client` | Client | Mandante | C |
+| `h_client` | Three digits, for example 100. Leave it empty to use the system’s default client. | Três dígitos, por exemplo 100. Deixe vazio para usar o mandante padrão do sistema. | N |
+| `f_language` | Language | Idioma | C |
+| `h_language` | Logon language, two letters, for example EN. Optional. | Idioma de logon, duas letras, por exemplo PT. Opcional. | N |
+| `f_default` | Default system | Sistema padrão | C |
+| `h_default` | The agent uses it when you do not name a system. | O agente o usa quando você não indica um sistema. | N |
+| `f_transport` | Connection type | Tipo de conexão | N |
+| `h_transport` | HTTP suits almost every system. RFC is for on-premise systems below SAP_BASIS 7.51 and needs the SAP NetWeaver RFC SDK on this computer. | HTTP serve para quase todos os sistemas. RFC é para sistemas on-premise abaixo do SAP_BASIS 7.51 e exige o SAP NetWeaver RFC SDK neste computador. | N |
+| `o_transport_http` | HTTP (standard) | HTTP (padrão) | N |
+| `o_transport_rfc` | RFC | RFC | N |
+| `f_authType` | How you sign in | Como você faz login | N |
+| `o_authType_sso` | Browser sign-in (SSO) | Login pelo navegador (SSO) | C |
+| `o_authType_sso2` | Ticket provider (SSO2) | Provedor de tíquete (SSO2) | N |
+| `o_authType_basic` | User and password | Usuário e senha | N |
+| `o_authType_oauth` | OAuth client | Cliente OAuth | N |
+| `h_authType_sso` | You sign in in a browser window the first time the agent uses the system. Nothing secret is stored. | Você faz login numa janela do navegador na primeira vez que o agente usa o sistema. Nenhum segredo é guardado. | N |
+| `h_authType_sso2` | A program on this computer hands the server a logon ticket, with no browser. For on-premise systems. | Um programa neste computador entrega ao servidor um tíquete de logon, sem navegador. Para sistemas on-premise. | N |
+| `h_authType_basic` | A SAP user and its password, read from an environment variable. | Um usuário SAP e a senha dele, lida de uma variável de ambiente. | N |
+| `h_authType_oauth` | A communication user of S/4HANA Cloud, for a server that runs without a person. | Um usuário de comunicação do S/4HANA Cloud, para um servidor que roda sem uma pessoa. | N |
+| `f_user` | User | Usuário | N |
+| `h_user` | The SAP user name. | O nome do usuário SAP. | N |
+| `f_password` | Password | Senha | N |
+| `f_oauth_tokenUrl` | Token address | Endereço do token | N |
+| `h_oauth_tokenUrl` | The address that issues the token, from the communication arrangement. | O endereço que emite o token, do acordo de comunicação. | N |
+| `f_oauth_clientId` | Client ID | ID do cliente | N |
+| `h_oauth_clientId` | The client ID of the OAuth client. | O ID do cliente OAuth. | N |
+| `f_oauth_clientSecret` | Client secret | Segredo do cliente | N |
+| `f_oauth_scope` | Scope | Escopo | N |
+| `h_oauth_scope` | Optional. Sent with the token request. | Opcional. Enviado com o pedido do token. | N |
+| `f_sso2_command` | Ticket program | Programa de tíquete | N |
+| `h_sso2_command` | Full path of a trusted local program that prints the logon ticket. It runs on this computer. | Caminho completo de um programa local confiável que imprime o tíquete de logon. Ele roda neste computador. | N |
+| `f_sso2_args` | Program arguments | Argumentos do programa | N |
+| `h_sso2_args` | Optional. One argument per item, in order. | Opcional. Um argumento por item, na ordem. | N |
+| `f_sso2_timeoutMs` | Time limit (ms) | Tempo limite (ms) | N |
+| `h_sso2_timeoutMs` | From 1000 to 300000. Empty means 30000. | De 1000 a 300000. Vazio equivale a 30000. | N |
+| `f_insecureTls` | Skip certificate checks | Ignorar a verificação do certificado | N |
+| `h_insecureTls` | The server accepts any certificate from this system. Someone on the network path could read or change the traffic. Prefer a CA file. | O servidor aceita qualquer certificado deste sistema. Alguém no caminho da rede poderia ler ou alterar o tráfego. Prefira um arquivo de CA. | N |
+| `f_tls_ca` | CA file | Arquivo de CA | N |
+| `h_tls_ca` | Path of your company’s CA certificate, or of the system’s own certificate (PEM). | Caminho do certificado da CA da sua empresa, ou do certificado do próprio sistema (PEM). | N |
+| `f_tls_servername` | Certificate name | Nome no certificado | N |
+| `h_tls_servername` | The host name in the certificate, when the address is an IP or a short name. | O nome de servidor que consta no certificado, quando o endereço é um IP ou um nome curto. | N |
+| `f_tls_cert` | Client certificate | Certificado de cliente | N |
+| `h_tls_cert` | Path of the certificate file (PEM). Goes together with the key. | Caminho do arquivo do certificado (PEM). Vai junto com a chave. | N |
+| `f_tls_key` | Client key | Chave de cliente | N |
+| `h_tls_key` | Path of the private key file (PEM). | Caminho do arquivo da chave privada (PEM). | N |
+| `f_tls_pfx` | PKCS#12 file | Arquivo PKCS#12 | N |
+| `h_tls_pfx` | Path of a .pfx or .p12 file, instead of certificate and key. | Caminho de um arquivo .pfx ou .p12, no lugar do certificado e da chave. | N |
+| `f_tls_passphrase` | Passphrase | Senha do arquivo | N |
+| `f_rfc_ashost` | Application server | Servidor de aplicação | N |
+| `h_rfc_ashost` | Host name, for a direct connection. | Nome do servidor, para conexão direta. | N |
+| `f_rfc_sysnr` | Instance number | Número da instância | N |
+| `h_rfc_sysnr` | Two digits, for example 00. | Dois dígitos, por exemplo 00. | N |
+| `f_rfc_mshost` | Message server | Servidor de mensagens | N |
+| `h_rfc_mshost` | Host name, for a connection through a logon group. | Nome do servidor, para conexão por grupo de logon. | N |
+| `f_rfc_sysid` | System ID | ID do sistema | N |
+| `h_rfc_sysid` | Three characters, for example ECC. Used with the message server. | Três caracteres, por exemplo ECC. Usado com o servidor de mensagens. | N |
+| `f_rfc_group` | Logon group | Grupo de logon | N |
+| `h_rfc_group` | For example PUBLIC, which is also used when this is empty. | Por exemplo PUBLIC, que também vale quando isto fica vazio. | N |
+| `f_rfc_msserv` | Message server port | Porta do servidor de mensagens | N |
+| `h_rfc_msserv` | Service name or port, for example 3600. Optional. | Nome do serviço ou porta, por exemplo 3600. Opcional. | N |
+| `f_rfc_saprouter` | SAProuter string | String do SAProuter | N |
+| `h_rfc_saprouter` | For example /H/saprouter.example/S/3299. Optional. | Por exemplo /H/saprouter.example/S/3299. Opcional. | N |
+| `f_rfc_gwhost` | Gateway host | Servidor do gateway | N |
+| `h_rfc_gwhost` | Optional. Only when it differs from the application server. | Opcional. Só quando é diferente do servidor de aplicação. | N |
+| `f_rfc_gwserv` | Gateway service | Serviço do gateway | N |
+| `h_rfc_gwserv` | Optional, for example sapgw00. | Opcional, por exemplo sapgw00. | N |
+| `f_rfc_sdkPath` | RFC SDK folder | Pasta do RFC SDK | N |
+| `h_rfc_sdkPath` | The nwrfcsdk folder that contains lib. Empty uses the standard location. | A pasta nwrfcsdk que contém lib. Vazio usa o local padrão. | N |
+| `f_rfc_sessions` | Sessions | Sessões | N |
+| `h_rfc_sessions` | Two connections is how Eclipse works. Choose one connection only if the system misbehaves with two. | Duas conexões é como o Eclipse funciona. Escolha uma conexão só se o sistema se comportar mal com duas. | N |
+| `o_rfc_sessions_split` | Two connections (standard) | Duas conexões (padrão) | N |
+| `o_rfc_sessions_single` | One connection | Uma conexão | N |
+| `f_policy_readOnly` | Read-only | Somente leitura | C |
+| `h_policy_readOnly` | The agent cannot change anything in this system. That includes source, activation, transports and test runs. | O agente não pode alterar nada neste sistema. Isso inclui código, ativação, transportes e execução de testes. | N |
+| `f_policy_allowedPackages` | Packages the agent may change | Pacotes que o agente pode alterar | N |
+| `h_policy_allowedPackages` | Closed list. Empty means any package the SAP user may change. Reading is never limited. | Lista fechada. Vazio significa qualquer pacote que o usuário SAP pode alterar. A leitura nunca é limitada. | N |
+| `f_policy_allowedTransports` | Transports the agent may use | Transportes que o agente pode usar | N |
+| `h_policy_allowedTransports` | Every write must carry one of these, and the agent cannot create transports. Empty means no limit. | Toda gravação precisa usar um destes, e o agente não pode criar transportes. Vazio significa sem limite. | N |
+| `f_policy_allowDataPreview` | Read table rows | Ler linhas de tabelas | N |
+| `h_policy_allowDataPreview` | The agent may read the rows of any table or CDS view by name, with the SAP user’s authorizations. Business data reaches the model. | O agente pode ler as linhas de qualquer tabela ou visão CDS pelo nome, com as autorizações do usuário SAP. Dados de negócio chegam ao modelo. | N |
+| `f_policy_allowFreeSql` | Run free SQL | Executar SQL livre | N |
+| `h_policy_allowFreeSql` | The agent may run any SELECT. It also opens table rows by name. | O agente pode executar qualquer SELECT. Isso também abre as linhas de tabelas pelo nome. | N |
+| `f_policy_deniedTables` | Blocked tables | Tabelas bloqueadas | N |
+| `h_policy_deniedTables` | Tables the agent must never read or mention in SQL. | Tabelas que o agente nunca pode ler nem citar em SQL. | N |
+| `f_policy_deniedTools` | Blocked tools | Ferramentas bloqueadas | N |
+| `h_policy_deniedTools` | Tools the agent can never call here: a name, a pattern, or toolset: followed by a toolset name. | Ferramentas que o agente nunca pode chamar aqui: um nome, um padrão, ou toolset: seguido do nome de um conjunto. | N |
+| `f_gitUser` | abapGit user | Usuário do abapGit | N |
+| `h_gitUser` | User of the remote Git repository. The agent never sees it. | Usuário do repositório Git remoto. O agente nunca o vê. | N |
+| `f_gitPassword` | abapGit password or token | Senha ou token do abapGit | N |
+
+### 10.5 Import
 
 | Key | en | pt-BR | |
 | --- | --- | --- | --- |
@@ -713,7 +1088,7 @@ Status column: K = kept as is, C = changed text, N = new key.
 
 In the TypeScript source the Windows path needs doubled backslashes: `'%APPDATA%\\SAP\\Common\\SAPUILandscape.xml'`.
 
-### 10.5 Logs
+### 10.6 Logs
 
 | Key | en | pt-BR | |
 | --- | --- | --- | --- |
@@ -815,7 +1190,12 @@ Names and labels
 - [ ] Segmented controls and tabs are `role="group"` with an `aria-label`; their buttons use `aria-pressed`.
 - [ ] Expanders use `aria-expanded` (log rows, the Export button).
 - [ ] Hints and errors are tied to their input with `aria-describedby`; invalid inputs have `aria-invalid="true"`.
-- [ ] The disabled policy checkbox and the missing Clear button each have a visible sentence that says why.
+- [ ] Every locked field or group and the missing Clear button have a visible sentence that says why, tied to the control with `aria-describedby`.
+- [ ] Switches are native checkboxes with `role="switch"`; title and consequence are inside their `<label>`.
+- [ ] Folding groups and "More options" are native `<details>` with `<summary>`, so Enter and Space open them and their state is announced.
+- [ ] In a list field, every tag has a remove button named after its item; Backspace in the empty input removes the last tag; focus stays in the input after adding or removing.
+- [ ] The risk of a switch is told by the word `riskTag` and an icon, not by colour alone.
+- [ ] The form has one `h2`; its groups have `h3` titles (or the `<summary>` text).
 
 Keyboard and focus
 - [ ] Everything works with Tab, Shift+Tab, Enter and Space. No keyboard trap. Tab order follows the visual order.
@@ -849,26 +1229,40 @@ Content
 2. **The page test must keep passing.** `src/console/__tests__/page.test.ts` fails on any `http` or `https` address with its two slashes anywhere in `PAGE_HTML`, except inside `placeholder="..."` or `placeholder: '...'`. So: no `xmlns` on SVG, no `createElementNS` with a namespace string, no such address inside a message. Every address placeholder is written exactly as `placeholder: 'https://my-sap-host:44300'` (the form and the import rows). The example shown after `errUrl` is built in script as `'https:' + '//my-sap-host:44300'`.
 3. **Data only through `textContent` or `createTextNode`.** No `innerHTML`, `insertAdjacentHTML`, `outerHTML` or `document.write`, not even for static strings. Build nodes with the existing `$()` helper and `icon()`.
 4. **Token handling stays.** Read `token` from `location.hash`, fall back to `sessionStorage` (`adtConsoleToken`), store it there, and send it in `X-Console-Token` on every request. Clear the fragment with `history.replaceState(null, '', location.pathname)` only when the fragment held the token (`location.hash.includes('token=')`), so a reload keeps the current screen.
-5. **API calls stay exactly as they are.** `GET /api/state`; `PUT /api/systems/<name>` with `{ version, entry, create, renameFrom }`; `DELETE /api/systems/<name>?version=`; `POST /api/systems/<name>/test`. New read and write calls, already on the server: `GET /api/saplogon`; `GET /api/logs?kind=&destination=&tool=&problems=1&since=&limit=`; `GET /api/logs/export?kind=&...`; `DELETE /api/logs?kind=`. Do not touch `src/console/server.ts`, `src/index.ts`, `src/lib/*` or any other file than `src/console/page.ts`, `src/console/i18n.ts` and `src/console/__tests__/page.test.ts`.
-6. **One TypeScript file that exports a string.** `page.ts` exports `PAGE_HTML`. No dependency, no build step, no framework, no second asset file. The CSS and the script are template literals: they must not contain a backtick, the sequence `${`, or a backslash (use `String.fromCharCode(92)` if a backslash is ever needed in script).
+5. **API calls stay exactly as they are.** `GET /api/state`; `PUT /api/systems/<name>` with `{ version, entry, create, renameFrom }`; `DELETE /api/systems/<name>?version=`; `POST /api/systems/<name>/test`. New read and write calls, already on the server: `GET /api/schema` (the fields of the form); `GET /api/saplogon`; `GET /api/logs?kind=&destination=&tool=&problems=1&since=&limit=`; `GET /api/logs/export?kind=&...`; `DELETE /api/logs?kind=`. Do not touch `src/console/server.ts`, `src/console/schema.ts`, `src/index.ts`, `src/lib/*` or any other file than `src/console/page.ts`, `src/console/i18n.ts` and `src/console/__tests__/page.test.ts`.
+6. **One TypeScript file that exports a string.** `page.ts` exports `PAGE_HTML`. No dependency, no build step, no framework, no second asset file. The CSS and the script are template literals: they must not contain a backtick, the sequence `${`, or a backslash (use `String.fromCharCode(92)` if a backslash is ever needed in script). So a reference to a variable is built as `'$' + '{env:' + name + '}'`, and a value is tested with `new RegExp('^[$][{](?:env:)?[A-Za-z_][A-Za-z0-9_]*[}]$')`.
 7. **Messages are embedded safely.** Keep `JSON.stringify(MESSAGES)` in the page (tested). Insert it with a function replacement, `SCRIPT.replace('__MESSAGES__', () => JSON.stringify(MESSAGES))`, so a `$` in a message can never be read as a replacement pattern.
 8. **en and pt-BR have identical key sets** (tested). pt-BR is Brazilian Portuguese: arquivo, salvar, conexão, padrão, excluir, mandante, registro. No em dash in any message (tested).
 9. **Routes.** `#/systems` (and the empty hash), `#/import`, `#/logs`, `#/logs/trace`. Navigation uses real `<a href>`; a `hashchange` listener renders the screen.
 10. **No native dialogs.** No `alert`, `confirm` or `prompt`.
-11. **Never use the real `~/.abap-adt-mcp` files or the real SAP Logon file while developing.** Start the console with the demo script of section 14, which passes scratch files for all three.
+11. **The form is generated from the schema.** No field of `systems.json` is written into the page by hand, except the presentation table of 5.4.2 and the policy layout of 5.4.5. A field the page does not know still renders.
+12. **Secrets never travel in clear.** A secret field is sent as a reference, as `***` (unchanged), or not at all. The page never asks for the secret itself and never shows one.
+13. **The "Learn more" address is built in script** as `'https:' + '//github.com/williansaez/abap-adt-mcp/blob/main/docs/CONFIGURATION.md#' + field.doc`, so the page test still finds no address. It is a link the user clicks, never a request the page makes.
+14. **Never use the real `~/.abap-adt-mcp` files or the real SAP Logon file while developing.** Start the console with the demo script of section 14, which passes scratch files for all three.
 
-## 13. Open points for the owner
+## 13. Decisions and open points
 
-These are decided in this document so that implementation can start. Each one can be changed in one place.
+### 13.1 Decided by the owner (2026-12-01)
+
+1. pt-BR says "Mandante" for client and "Registros" for logs.
+2. Logs open on "Problems, last 24 hours".
+3. Imported systems are tested with a button, not automatically.
+4. Sentence case for titles and buttons.
+
+### 13.2 Open points
+
+Each one is decided in this document so that implementation can start, and can be changed in one place.
 
 1. **Path of the SAP Logon file in the "not found" state.** `GET /api/saplogon` returns the files it read, not the paths it looked at. The design shows the default path for the user's operating system from fixed texts (`logonPath*`). It would be more exact if the endpoint also returned the paths it tried; that is a server change, outside this design.
-2. **"Mandante" for client in pt-BR.** The current text says "Client". SAP GUI in Portuguese says "Mandante", so the design uses it.
-3. **Logs open on "Problems, last 24 hours".** It answers "what failed" at once, but a user may meet an empty list first; the empty state then offers "Show all" and "Look at the last 7 days".
-4. **Testing after an import is a button, not automatic,** because it contacts every imported system.
-5. **A proposal counts as "already in your list" when its address is in the file,** not only when its proposed name is taken (`exists`). A name that is taken by a different system can still be imported after renaming.
-6. **Sentence case** for titles and buttons, against the Title Case rule of the Vercel guidelines.
-7. **The language choice is not remembered between starts.** The port, and so the origin, changes at each start, so browser storage cannot keep it.
-8. **`docs/CONSOLE.md` (three languages) is not updated here.** It will need the import and the logs once they ship.
+2. **A proposal counts as "already in your list" when its address is in the file,** not only when its proposed name is taken (`exists`). A name that is taken by a different system can still be imported after renaming.
+3. **The language choice is not remembered between starts.** The port, and so the origin, changes at each start, so browser storage cannot keep it.
+4. **`docs/CONSOLE.md` (three languages) is not updated here.** It will need the form, the import and the logs once they ship.
+5. **The tool picker offers a fixed short list** (5.4.5), because no endpoint returns the tool names. Any name can still be typed. A `tools` list in `GET /api/schema` would let the picker show all of them; that is a server change.
+6. **"Learn more" opens GitHub in the browser,** on the main branch, which may be newer than the installed version. The alternative is to show only the section name of `docs/CONFIGURATION.md` as text.
+7. **A switch has two states, the file has three** (absent, `true`, `false`). The form writes `true` when on; when off it writes `false` only if the key was already in the file, otherwise it leaves the key out. So a stored `false` is kept, but a new explicit `false` can only come from the "Production, locked" preset (`allowFreeSql: false`).
+8. **Fields of another sign-in type or of RFC stay in the file when the user switches away,** because the form rewrites only what was changed. The server ignores them (with a warning on stderr for an `rfc` block without `transport: "rfc"`).
+9. **An entry without `authType` is shown as browser sign-in.** If the server runs with `SAP_AUTH_TYPE` set to another type, the form shows the wrong choice until the user saves once; the page cannot read that variable.
+10. **Possible server issue, seen while reading `server.ts`:** in a window the agent opened, the comparison of protected fields runs before a `***` is turned back into the stored value. An entry whose `tls.passphrase` is stored in clear would then be refused on every save from that window (403), because `***` differs from the stored text. The design cannot work around it; the form shows the 403 in the save error slot.
 
 ## 14. Implementation brief
 
@@ -882,9 +1276,10 @@ const { startConsole } = require('<worktree>/dist/console/server.js');
 const dir = '<scratch>';
 const file = dir + '/systems.json';
 fs.writeFileSync(file, JSON.stringify({
-  ECC: { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: '${env:ECC_PW}' },
+  ECC: { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: '${env:ECC_PW}', transport: 'rfc', rfc: { ashost: 'ecc-app.example', sysnr: '00' } },
   S4D: { url: 'https://s4d.example:44300', client: '100', default: true },
-  BWP: { url: 'https://bwp.example:44320', client: '200', policy: { readOnly: true } },
+  BWP: { url: 'https://bwp.example:44320', client: '200', authType: 'sso', policy: { readOnly: true, allowDataPreview: true, deniedTables: ['PA0*', 'HRP*', 'USR02'], deniedTools: ['runSnippet', 'runClass'] } },
+  CLD: { url: 'https://cld.example', authType: 'oauth', oauth: { tokenUrl: 'https://cld-auth.example/oauth/token', clientId: 'sb-abap-adt', clientSecret: '${env:SAP_CLD_CLIENTSECRET}' }, gitUser: 'octo-dev', gitPassword: 'stored-in-clear' },
 }), { mode: 0o600 });
 const now = Date.now();
 const iso = (minutesAgo) => new Date(now - minutesAgo * 60000).toISOString();
@@ -908,12 +1303,12 @@ startConsole({
 setInterval(() => {}, 1 << 30);
 ```
 
-Run it in the background, read the address from `url.txt`, open it. To see "no SAP Logon file", pass `sapLogonFiles: [dir + '/missing.xml']`. To see the "no file" states of the logs, point `logFiles` at files that do not exist. To see the first run, write `{}` to the systems file. Stop the process when done.
+Run it in the background, read the address from `url.txt`, open it. To see "no SAP Logon file", pass `sapLogonFiles: [dir + '/missing.xml']`. To see the "no file" states of the logs, point `logFiles` at files that do not exist. To see the first run, write `{}` to the systems file. `CLD` has a secret as a reference and one stored in clear (shown as "stored in the file"); `BWP` has a policy; `ECC` uses RFC. Stop the process when done.
 
 ### Task 1: texts
 
 - Files: `src/console/i18n.ts`, `src/console/__tests__/page.test.ts`.
-- Change: replace both language objects with the keys and texts of section 10 (remove the five keys listed there). Add one test: no message contains `$` or `<`.
+- Change: replace both language objects with the keys and texts of section 10 (drop the removed keys, apply the renames listed there). Add two tests: no message contains `$` or `<`; every field of `FIELDS` in `src/console/schema.ts` that is not a secret has `f_` and `h_` keys, every secret has an `f_` key, and every enum option has an `o_` key (dots become underscores; `authType` has one `h_authType_` key per option instead of `h_authType`).
 - Verify: `npx jest src/console/__tests__/page.test.ts` (same keys, no em dash, the new test). The page still shows raw keys for texts it used under removed names until task 2; that is expected within this task.
 
 ### Task 2: skeleton, stylesheet, icons, routes
@@ -930,46 +1325,58 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 ### Task 3: systems list and connection test
 
 - File: `src/console/page.ts`.
-- Change: title block (section 5.1), rows (5.2) with lamps, chips, sign-in labels, the "edit by hand" note with the file's base name, row buttons with `aria-label` and `data-k` keys (`add`, `test-<i>`, `edit-<i>`, `del-<i>`) for focus return, the results map and the function that paints one row's lamp, button and result. The status bar shows `applies`.
+- Change: title block (section 5.1), rows (5.2) with lamps, chips, sign-in labels, row buttons with `aria-label` and `data-k` keys (`add`, `test-<i>`, `edit-<i>`, `del-<i>`) for focus return, the results map and the function that paints one row's lamp, button and result. The status bar shows `applies`.
 - Verify states: `sys-list` (run Test on ECC and on S4D; the demo hosts do not exist, so a failing test shows the red lamp and "No connection"), 375px, dark, pt-BR. Keyboard: Tab reaches every button; the Test button keeps focus while testing.
 
-### Task 4: system form
+### Task 4: the form from the schema
 
 - File: `src/console/page.ts`.
-- Change: the form of section 5.4: layout, labels, hints, the draft kept on `input`, validation with inline errors, the save error slot, the busy Save button, the locked policy note, focus on open, Escape and Cancel, the flash on the saved row, `savedNote` in the status bar. The `PUT` body is unchanged.
-- Verify states: `sys-add` (submit with a bad address, then a bad client), `sys-edit` (start the demo with `policyEditable: false`; rename S4D to ECC to get the server error in the slot). Switch language with the form open: typed values stay. Edit, save, check the row flashes and the file changed.
+- Change: fetch `GET /api/schema` with the state (5.4). Build the form from it: groups in order with their kinds (5.4.1), the presentation table and the fallback for unknown fields (5.4.2), the controls for string, number and enum, switches without the risky look yet (5.4.3), fields shown by `when` (5.4.4), "More options", the summaries of the TLS and abapGit groups, the draft with the set of changed fields, opening, cancelling and the busy Save button (5.4.10), and the entry that is sent (5.4.9).
+- Verify states: `sys-add` (the basic view: name, address, client, default, sign-in, three folded groups), `sys-advanced` (open "More options", choose RFC: the RFC group appears; choose HTTP: it goes away and the typed values come back when RFC is chosen again). Edit `ECC`, change only the client, save, and check in the file that `password`, `transport` and `rfc` are untouched. Add a system by hand and check the file holds `url`, `client` and `authType: "sso"` only.
 
-### Task 5: delete confirmation, banners, first run
+### Task 5: lists, risky switches, secrets, validation
+
+- File: `src/console/page.ts`.
+- Change: the list control with tags, examples, paste and keyboard rules, and the risky switch (5.4.3); the four states of a secret field and the proposed variable name (5.4.6); client-side validation and the placing of server errors (5.4.8).
+- Verify states: `sys-signin`. Choose "User and password": the password field proposes `SAP_<NAME>_PASSWORD` and follows the name as you type. Type a plain password and save: the field shows `errSecret` and nothing is sent. Edit `CLD`: the client secret shows its reference, the abapGit password shows "Stored in the file"; save without touching it and check the file still holds the stored value. Type a bad client and a one-digit instance number: both errors show, the first gets focus, and its group opens.
+
+### Task 6: policy group and locked fields
+
+- File: `src/console/page.ts`.
+- Change: the policy group (5.4.5): captions and order, summary chips beside the title, presets, pattern help and examples, the tool picker, the "Learn more" link; the row chips of 5.2 that come from the policy; the locked states of 5.4.7.
+- Verify states: `sys-policy` (apply each preset and compare the saved `policy` object with the table of 5.4.5; toggle a tool in the picker and see the tag appear and disappear; turn "Run free SQL" on and see the amber box and the chip beside the title). `sys-edit`: start the demo with `policyEditable: false`, edit `BWP`: Policy and TLS are locked with their note, the name is locked, the row has no Delete; change its client and save: it works. Point another system at the address of `BWP` and save: the server sentence appears under Address.
+
+### Task 7: delete confirmation, banners, first run
 
 - File: `src/console/page.ts`.
 - Change: inline confirmation (5.3) with `deletedNote`; banners (4.3, 5.5) for the environment source, invalid JSON, conflict and other errors, with Reload or Try again; the first-run frame (5.6) and its two actions; the read-only empty frame.
 - Verify states: `sys-confirm` (Escape, Cancel, confirm), `sys-empty` (systems file `{}`), `sys-banners` one by one: start with `env: { SAP_SYSTEMS: '{}', SAP_SYSTEMS_FILE: file }` for the neutral banner; write `{` into the file and reload for the JSON banner; edit the file by hand then delete a system for the conflict banner.
 
-### Task 6: import, reading and choosing
+### Task 8: import, reading and choosing
 
 - File: `src/console/page.ts`.
-- Change: section 6.1 to 6.5 and 6.7: fetch `GET /api/saplogon`, the model, the title block, the toolbar (search, filter with counts, select all shown, bulk client), rows with their not-selected, selected, invalid and already-added states, the status bar summary and the Import button with validation only (the run comes in task 7). Loading, error, no file, no systems, no match, nothing new, nothing selected.
+- Change: section 6.1 to 6.5 and 6.7: fetch `GET /api/saplogon`, the model, the title block, the toolbar (search, filter with counts, select all shown, bulk client), rows with their not-selected, selected, invalid and already-added states, the status bar summary and the Import button with validation only (the run comes in task 9). Loading, error, no file, no systems, no match, nothing new, nothing selected.
 - Verify states: `imp-list`, `imp-nofile`. With the fixture: search narrows the rows without losing focus in the field; select all shown; set a client for the selected; a row without an address blocks the import and gets focus. 375px: the toolbar does not stick and nothing overflows.
 
-### Task 7: import, running and result
+### Task 9: import, running and result
 
 - File: `src/console/page.ts`.
 - Change: section 6.6: the sequential `PUT` loop with the version taken from each response, the 409, 401, 422 and network rules, row states while running, the progress bar, the result banners, `importTest` (go to Systems and test the imported systems four at a time), `importBack`.
 - Verify states: `imp-run` (it passes quickly; check the final state), `imp-done`: import two rows whose names you set to the same value as an existing system to get a failure on each, then rename one and import again. Check the systems file holds the imported entries and nothing else changed.
 
-### Task 8: logs, reading
+### Task 10: logs, reading
 
 - File: `src/console/page.ts`.
 - Change: section 7.1 to 7.4, 7.6 and 7.7: tabs bound to the two routes, the filter row, the fetch with `limit` steps, rows for the audit and the trace, expandable details, the foot of the card, the truncated and skipped lines, Refresh with the kept rows, every empty state, `updatedAt`.
 - Verify states: `logs-audit` (Problems shows three entries, All shows four; open the error entry), `logs-trace`, `logs-states` (files that do not exist, for both tabs; a filter with no match; Problems on a clean log). 375px: two-line entries, no header row.
 
-### Task 9: logs, export and clear
+### Task 11: logs, export and clear
 
 - File: `src/console/page.ts`.
 - Change: section 7.5: the export panel and the download through a `Blob`, the clear confirmation and the `DELETE`, the locked note when `policyEditable` is false, `exportDone` and `clearDone` in the status bar.
 - Verify states: `logs-panels`. Download the file and open it: it has no `args` and no headers. Clear the trace: the list becomes the empty state and the file is empty. With `policyEditable: false`: no Clear button, the locked note shows.
 
-### Task 10: final pass
+### Task 12: final pass
 
 - Files: none new.
 - Change: fix what the checks below find.
