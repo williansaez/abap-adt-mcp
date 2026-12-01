@@ -319,7 +319,7 @@ Groups appear in this order. A consultant who only adds a system sees the name, 
 
 - Fixed group: `<section class="fgroup">` with an `<h3>`.
 - Folding group: `<details class="fgroup fold">`. Its `<summary>` holds the title (`.gt`), a lock icon when the group is locked (5.4.7), the summary (`.gs`) and a chevron that turns when open. The body is `.gbody`: the intro line (`.intro`), then the fields.
-- A folding group starts closed. Script opens it when one of its fields gets an error. What the user opened or closed is kept while the form is open (also across a language switch).
+- A folding group starts closed, except on create when it holds a required field. Script opens it when one of its fields gets an error. What the user opened or closed is kept while the form is open (also across a language switch).
 - The summary beside the title is recomputed on every change in the group, so it always describes what will be saved.
 - "More options": inside Connection, a `<details class="more">` with the summary `moreOptions` holds the fields flagged "more" (`language`, `transport`, and any unknown field of a fixed group). It starts open when one of them has a value.
 
@@ -496,7 +496,7 @@ The rule is: **only what the user changed is rewritten; everything else goes bac
 
 #### 5.4.10 Opening, saving, closing
 
-- Opening: focus the Name field (the form's h2 when the name is locked). A new system opens with the Policy group unfolded, because a system without a policy can change objects; the summary chip `polWritesAll` is a warning chip, and so is the chip in the systems list.
+- Opening: focus the Name field (the form's h2 when the name is locked). A new system opens with every folding group closed except one that holds a required field (decided by `isRequired`, the same rule the validation uses, so a field that becomes required opens its group until the user toggles it); the Policy group is closed too, and its summary chip `polWritesAll` is a warning chip, and so is the chip in the systems list. Every required field (the name, the address, the client of an RFC logon) shows a red `*` (`.req`, `aria-hidden`) after its label and carries `aria-required`, and the form footer has the legend `requiredLegend` ("* required").
 - Closing: Escape, Cancel and the close button (x) close the dialog at once when nothing changed. With a typed draft they show an in-dialog question (`discardAsk`, `discardNote`, buttons `keepEditing` and `discard`) above the buttons; focus goes to Keep editing, and Escape takes the question back. The page opens no native dialog.
 - Typed values, the set of changed fields and the open groups are kept in `editing.draft` on every change and used to rebuild the form after a language switch or a screen change, so nothing is lost.
 - Save: while the request runs, Save has `aria-disabled="true"` and shows the `i-spin` icon before its label. On success the form closes, the row appears in place with class `saved` (flash), the status bar shows `savedNote`, and focus goes to that row's Edit button.

@@ -160,6 +160,8 @@ html:has(dialog.modal[open]){overflow:hidden}
 .switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .switches>:only-child{grid-column:1/-1}
 .field label,.field .lbl,legend{font-weight:500}
+.req{margin-left:3px;color:var(--fail)}
+.legend{margin-right:auto;align-self:center}
 .field label .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 legend{margin-bottom:6px}
 .hint{color:var(--muted);font-size:13px;line-height:18px}
@@ -596,7 +598,7 @@ let editing = null; // the open form: { name, create, entry, draft, busy, error,
 // Presentation only: the width of each field in the 12-column grid. A field of the
 // schema that is not named here still renders (raw key, no help, full width, last).
 const SPAN = {
-  name: 3, url: 6, client: 3, language: 4, transport: 8, authType: 4, user: 4, password: 4,
+  name: 3, url: 6, client: 3, language: 4, transport: 8, authType: 6, user: 3, password: 3,
   'oauth.tokenUrl': 8, 'oauth.clientId': 6, 'oauth.clientSecret': 6, 'oauth.scope': 6,
   'sso2.command': 8, 'sso2.args': 9, 'sso2.timeoutMs': 3,
   'tls.ca': 8, 'tls.servername': 4, 'tls.cert': 4, 'tls.key': 4, 'tls.pfx': 4, 'tls.passphrase': 6,
@@ -666,6 +668,8 @@ function visible(f) {
   const w = f.when;
   return !w || ((!w.authType || w.authType.includes(valueOf('authType'))) && (!w.transport || valueOf('transport') === w.transport));
 }
+// The one rule for "required": the schema flag, the name, and the client of an RFC logon (an RFC logon always names its client).
+const isRequired = (f) => f.key === 'name' || !!f.required || (f.key === 'client' && valueOf('transport') === 'rfc');
 const inGroup = (g) => schema.filter((f) => f.group === g && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
 
 const RISKY = ['insecureTls', 'policy.allowDataPreview', 'policy.allowFreeSql'];
@@ -778,7 +782,7 @@ function secretField(f, id, label, note) {
   }
   const d = editing.draft, wrap = $('div', { class: 'sbody' }), below = $('div', { class: 'sbelow' });
   const stored = () => baseValue(f) === '***' && !d.replace[f.key];
-  const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'in-' + f.key, 'aria-describedby': id + '-d',
+  const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'in-' + f.key, 'aria-describedby': id + '-d', 'aria-required': isRequired(f) ? 'true' : null,
     oninput: (ev) => { setValue(f, ev.target.value); paintBelow(); } });
   const use = (r) => { input.value = r; setValue(f, r); paintBelow(); input.focus(); };
   function paintBelow() {
@@ -819,7 +823,7 @@ function secretField(f, id, label, note) {
 function renderField(f) {
   const d = editing.draft, id = fid(f), v = curValue(f), kn = known(f.key), err = d.errors[f.key];
   const lock = isLocked(f), note = lock && f.key !== 'name' && groupLocked(f.group) ? 'note-' + f.group : null;
-  const label = [kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key), lock ? icon('lock') : null];
+  const label = [kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key), isRequired(f) ? $('span', { class: 'req', 'aria-hidden': 'true' }, '*') : null, lock ? icon('lock') : null];
   const hint = helpEl(f), did = [hint ? id + '-d' : null, note].filter(Boolean).join(' ') || null, bad = err ? 'true' : null;
   const k = (what) => what + '-' + f.key;
   if (f.type === 'boolean') {
@@ -848,7 +852,7 @@ function renderField(f) {
     select.value = v;
     control = $('span', { class: 'select block' }, select, icon('chev'));
   } else {
-    const attrs = { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, disabled: lock,
+    const attrs = { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, 'aria-required': isRequired(f) ? 'true' : null, disabled: lock,
       oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); if (f.key === 'name') for (const p of secretPaint) p(); } };
     if (f.key === 'url') Object.assign(attrs, { placeholder: eg(EXAMPLE_URL), inputmode: 'url' });
     if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
@@ -939,7 +943,9 @@ function foldGroup(g) {
   const docs = [...new Set(fields.map((f) => f.doc).filter(Boolean))];
   const intro = $('p', { class: 'intro' }, t('i_' + g), docs.flatMap((doc) => [' ', $('a', { class: 'learn', href: DOC + doc, target: '_blank', rel: 'noopener noreferrer' }, t('learnMore'))]));
   const note = lk ? $('p', { class: 'locked', id: 'note-' + g }, icon('lock'), $('span', {}, t('lockedGroup'))) : null;
-  return $('details', { class: 'fgroup fold', open: !!d.open[g], ontoggle: (ev) => { d.open[g] = ev.target.open; } },
+  // On create a group starts open only when it holds a required field; until the user toggles it, a field that becomes required opens it.
+  const open = d.open[g] === undefined ? editing.create && fields.some(isRequired) : d.open[g];
+  return $('details', { class: 'fgroup fold', open, ontoggle: (ev) => { d.open[g] = ev.target.open; } },
     $('summary', {}, $('span', { class: 'gt' }, t('g_' + g)), lk ? icon('lock') : null, gs, icon('chev-r', 'chev')),
     $('div', { class: 'gbody' }, intro, note, g === 'policy' ? policyBody(fields, lk) : bodyOf(fields)));
 }
@@ -1025,7 +1031,7 @@ function buildForm() {
       $('h2', { tabindex: '-1', 'data-k': 'title', id: 'form-title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
       $('button', { class: 'btn ghost', type: 'button', 'data-k': 'close-form', 'aria-label': t('close'), onclick: () => closeForm(false) }, icon('x'))),
     $('div', { class: 'fbody' }, fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git')),
-    $('div', { class: 'ffoot' }, slot, ask, $('div', { class: 'acts' }, cancel, save)));
+    $('div', { class: 'ffoot' }, slot, ask, $('div', { class: 'acts' }, $('span', { class: 'hint legend' }, t('requiredLegend')), cancel, save)));
   paintSummaries();
   paintSave();
   paintAsk();
@@ -1042,7 +1048,7 @@ function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
   confirming = null; notice = null;
-  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: s ? {} : { policy: true }, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
   clearDone();
   render();
   const first = main.querySelector('[data-k="in-name"]:not(:disabled)') || main.querySelector('[data-k="title"]');
@@ -1095,7 +1101,7 @@ function validate() {
       else if (state.systems.some((s) => s.name.toLowerCase() === v.toLowerCase() && (ed.create || s.name !== ed.name))) bad('errNameTaken');
       continue;
     }
-    if (!v) { if (f.required || (f.key === 'client' && valueOf('transport') === 'rfc')) bad('errRequired'); continue; } // an RFC logon always names its client
+    if (!v) { if (isRequired(f)) bad('errRequired'); continue; }
     if (f.secret) { if (v !== '***' && !REF_RE.test(v) && !KC_RE.test(v) && !hasStore()) bad('errSecret', { ref: refFor(f) }); continue; }
     if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, EXAMPLE_URL); continue; }
     if (f.type === 'number') {

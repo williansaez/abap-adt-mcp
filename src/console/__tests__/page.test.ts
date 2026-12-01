@@ -66,4 +66,21 @@ describe('console page', () => {
   it('treats list values that differ only in case as duplicates', () => {
     expect(PAGE_HTML).toContain('x.toLowerCase()');
   });
+
+  it('opens no group on create just for being the policy; only a group with a required field', () => {
+    expect(PAGE_HTML).not.toContain('{ policy: true }');
+    expect(PAGE_HTML).toContain('editing.create && fields.some(isRequired)');
+  });
+
+  it('marks every required field with a hidden asterisk, from one rule that validation shares', () => {
+    expect(PAGE_HTML).toContain("class: 'req', 'aria-hidden': 'true'");
+    expect(PAGE_HTML).toContain("'aria-required': isRequired(f)");
+    expect(PAGE_HTML).toContain('if (isRequired(f)) bad(');
+    expect(PAGE_HTML).toContain('.req{margin-left:3px;color:var(--fail)}');
+  });
+
+  it('explains the asterisk in both languages', () => {
+    expect(MESSAGES.en.requiredLegend).toBe('* required');
+    expect(MESSAGES['pt-BR'].requiredLegend).toBe('* obrigatório');
+  });
 });
