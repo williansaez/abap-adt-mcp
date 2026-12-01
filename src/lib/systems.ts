@@ -18,7 +18,7 @@ import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
-import { KEYCHAIN_REF_RE, secretStore } from './secretStore.js';
+import { KEYCHAIN_REF_RE, SECRET_KEYS, bindingOf, secretStore } from './secretStore.js';
 import { parseTlsConfig, TlsConfig } from './tls.js';
 import type { RfcDestinationConfig } from './rfc/types.js';
 
@@ -76,20 +76,25 @@ export interface SystemConfig {
  * configuration with the environment value; a missing variable is an error
  * that names the variable but never its value.
  */
-/** Keys that may hold a ${keychain:NAME} reference: the secrets of an entry (the same list as the console's secret fields). */
-const KEYCHAIN_KEYS = ['password', 'gitPassword', 'oauth.clientSecret', 'tls.passphrase'];
-
 /** Reads a stored secret; `undefined` when it is not there. Tests and validation pass their own. */
 export type SecretReader = (name: string) => string | undefined;
 const systemSecrets: SecretReader = (name) => secretStore()?.get(name);
 
-export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems', secrets: SecretReader = systemSecrets): T {
+export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems', secrets: SecretReader = systemSecrets, root: any = value): T {
   if (typeof value === 'string') {
     if (value.includes('${keychain:')) {
       const m = value.match(KEYCHAIN_REF_RE);
       if (!m) throw new Error(`${where}: a \${keychain:NAME} reference must be the whole value`);
       // Anywhere else it would let a file edit read a stored secret into an address or a command.
-      if (!KEYCHAIN_KEYS.some((k) => where.endsWith('.' + k))) throw new Error(`${where}: \${keychain:...} is only accepted in password, gitPassword, oauth.clientSecret and tls.passphrase`);
+      const field = SECRET_KEYS.find((k) => where.endsWith('.' + k));
+      if (!field || !where.startsWith('systems.')) throw new Error(`${where}: \${keychain:...} is only accepted in password, gitPassword, oauth.clientSecret and tls.passphrase`);
+      // The secret belongs to this entry, and to the address it is sent to. A file edited to reuse another entry's
+      // secret, or to send this one elsewhere, is refused instead of handing the secret over.
+      const system = where.slice('systems.'.length, where.length - field.length - 1);
+      const binding = bindingOf(field, root);
+      if (!m[1].startsWith(`${system}.${field}.`) || (binding !== undefined && !m[1].endsWith('.' + binding))) {
+        throw new Error(`${where}: the stored secret ${m[1]} does not belong to this entry and its address; enter the secret again in the console`);
+      }
       let v: string | undefined;
       try { v = secrets(m[1]); } catch (e: any) { throw new Error(`${where}: the system keychain failed for ${m[1]}: ${e.message}`); }
       if (v === undefined) throw new Error(`${where}: secret ${m[1]} referenced by \${keychain:${m[1]}} is not in the system keychain; enter it again in the console`);
@@ -101,10 +106,10 @@ export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'sys
       return v;
     }) as unknown as T;
   }
-  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`, secrets)) as unknown as T;
+  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`, secrets, root)) as unknown as T;
   if (value && typeof value === 'object') {
     const out: any = {};
-    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`, secrets);
+    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`, secrets, root);
     return out;
   }
   return value;

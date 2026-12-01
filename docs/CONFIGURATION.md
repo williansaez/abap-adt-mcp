@@ -27,7 +27,9 @@ Any string anywhere in the map, at any depth, may contain `${env:VAR}` or the sh
 
 A secret can also live in the secret store of the operating system, so that neither the file nor an environment variable holds it: the macOS Keychain, Windows protected storage (DPAPI, readable only by your Windows user, one encrypted file per secret under `~/.abap-adt-mcp/secrets/`), or the Secret Service on Linux (`secret-tool`, from libsecret; without it there is no store and the console asks for environment references instead).
 
-- The console writes it for you: type the password or token in the field, save, and the file keeps `"password": "${keychain:ECC.password}"`. The name is the system name, a dot and the field.
+- The console writes it for you: type the password or token in the field, save, and the file keeps something like `"password": "${keychain:ECC.password.9f3a1c0b7d.5e2c91ab}"`. The name is the system, the field, a random part (every save stores a new item, so a failed save never overwrites the one the file points at) and, for `password` and `oauth.clientSecret`, a short hash of the address the secret is sent to.
+- A secret belongs to its entry and to that address. If the file is edited to reuse it under another entry, or to send it to another `url` or `tokenUrl`, the server refuses to read it out and asks you to enter it again. Renaming a system or changing its address in the console moves the secret for you.
+- A secret can be at most 1500 bytes. The store protects the value from backups, git and anyone who only reads the file; a program that runs as you (an agent with a shell) can still ask the operating system for it.
 - It is accepted only as the whole value of `password`, `gitPassword`, `oauth.clientSecret` or `tls.passphrase`. Anywhere else, or mixed into other text, the entry is refused, so a file edit cannot read a stored secret into an address or a command.
 - If the secret is missing from the store (another computer, another Windows user, a deleted item), the server names the entry and the secret and keeps the previous configuration; enter it again in the console.
 - Deleting a system in the console removes its stored secrets.

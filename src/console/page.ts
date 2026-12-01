@@ -807,7 +807,8 @@ function secretField(f, id, label, note) {
     const v = String(curValue(f)).trim(), isKc = KC_RE.test(v), isRef = REF_RE.test(v) || isKc, err = d.errors[f.key], r = refFor(f), nodes = [];
     input.placeholder = hasStore() ? '' : r;
     // A secret typed here is hidden; a reference stays readable.
-    input.type = hasStore() && v && !isRef && v !== '***' && v.charAt(0) !== '$' ? 'password' : 'text';
+    input.type = hasStore() && v && !isRef && v !== '***' && v.slice(0, 2) !== '$' + '{' ? 'password' : 'text';
+    input.setAttribute('autocomplete', hasStore() ? 'new-password' : 'off');
     if (err) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     if (err) nodes.push(errEl(f, err));
     else if (isKc) nodes.push($('p', { class: 'sline', id: id + '-d' }, icon('check'), $('span', {}, tf('secretKcOk', { store: storeName() }))));

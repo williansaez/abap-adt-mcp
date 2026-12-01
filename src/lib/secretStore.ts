@@ -7,12 +7,40 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 import { spawnSync, SpawnSyncReturns } from 'child_process';
 
 export const KEYCHAIN_SERVICE = 'abap-adt-mcp';
-/** Names are letters, digits and . _ - / : a system name, a dot and a field. */
-export const KEYCHAIN_NAME_RE = /^[A-Za-z0-9._/-]{1,120}$/;
-export const KEYCHAIN_REF_RE = /^\$\{keychain:([A-Za-z0-9._/-]{1,120})\}$/;
+/** Names start with a letter or digit (never an option for a tool) and use letters, digits and . _ - / only. */
+export const KEYCHAIN_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/;
+export const KEYCHAIN_REF_RE = /^\$\{keychain:([A-Za-z0-9][A-Za-z0-9._/-]{0,119})\}$/;
+/** The fields of an entry that may hold a secret, as a dotted path. */
+export const SECRET_KEYS = ['password', 'gitPassword', 'oauth.clientSecret', 'tls.passphrase'];
+/** `security -i` reads one line of at most about 4 KB, and the value goes in as hex. */
+export const MAX_SECRET_BYTES = 1500;
+
+const originOf = (u: unknown) => { try { return new URL(String(u)).origin; } catch { return String(u ?? '').trim().toLowerCase(); } };
+/** Where a secret is sent: the address its name is tied to. gitPassword and tls.passphrase are not tied to an entry address. */
+const DESTINATION: Record<string, (entry: any) => unknown> = { password: (e) => e?.url, 'oauth.clientSecret': (e) => e?.oauth?.tokenUrl };
+
+/**
+ * A secret is stored under SYSTEM.FIELD.RANDOM[.BINDING]. The random part is new for every write, so saving never
+ * overwrites the item a file still points at. BINDING is a hash of the address the secret is sent to: a file that is
+ * edited to send it somewhere else no longer matches, and the server refuses to read it out.
+ */
+export function bindingOf(field: string, entry: any): string | undefined {
+  const dest = DESTINATION[field];
+  return dest ? crypto.createHash('sha256').update(originOf(dest(entry))).digest('hex').slice(0, 8) : undefined;
+}
+export function newSecretName(system: string, field: string, entry: any): string {
+  const binding = bindingOf(field, entry);
+  return `${system}.${field}.${crypto.randomBytes(5).toString('hex')}${binding ? '.' + binding : ''}`;
+}
+/** Does this stored name belong to this entry and field, and to its current address? */
+export function secretNameFits(name: string, system: string, field: string, entry: any): boolean {
+  const binding = bindingOf(field, entry);
+  return name.startsWith(`${system}.${field}.`) && (binding === undefined || name.endsWith('.' + binding));
+}
 
 export interface SecretStore {
   /** What the user calls it: "Keychain", "Windows credential store", "Secret Service". */
@@ -37,13 +65,16 @@ const encode = (s: string) => 'u8:' + Buffer.from(s, 'utf8').toString('hex');
 const decode = (s: string) => (/^u8:([0-9a-f]*)$/.test(s) ? Buffer.from(s.slice(3), 'hex').toString('utf8') : s);
 
 function macStore(run: Run): SecretStore {
-  return {
+  const store: SecretStore = {
     label: 'Keychain',
     set(name, value) {
       checkName(name);
+      if (Buffer.byteLength(value) > MAX_SECRET_BYTES) throw new Error(`a secret can be at most ${MAX_SECRET_BYTES} bytes`);
       // `security -i` reads its commands from stdin, so the value never shows in a process list. The encoded value has no characters that need quoting.
       const r = run('security', ['-i'], `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${name} -w ${encode(value)}\n`);
       if (!ok(r)) fail('could not write to the Keychain', r);
+      // Read it back: a locked or refusing Keychain must not look like success.
+      if (store.get(name) !== value) throw new Error('the Keychain did not keep the secret');
     },
     get(name) {
       checkName(name);
@@ -58,6 +89,7 @@ function macStore(run: Run): SecretStore {
       if (!ok(r) && r.status !== 44) fail('could not remove from the Keychain', r);
     },
   };
+  return store;
 }
 
 const PS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command'];
@@ -66,11 +98,13 @@ const PS_DECRYPT = "[Console]::InputEncoding=[Text.Encoding]::UTF8; [Console]::O
 
 /** DPAPI through PowerShell: only this Windows user can decrypt the files, which hold nothing readable. */
 function windowsStore(run: Run, dir: string): SecretStore {
-  const file = (name: string) => path.join(dir, encodeURIComponent(name) + '.dpapi');
+  // Windows file names ignore case, and CON, NUL and friends are devices: a fixed prefix and lower case rule both out.
+  const file = (name: string) => path.join(dir, 's-' + encodeURIComponent(name).toLowerCase() + '.dpapi');
   return {
     label: 'Windows protected storage',
     set(name, value) {
       checkName(name);
+      if (Buffer.byteLength(value) > MAX_SECRET_BYTES) throw new Error(`a secret can be at most ${MAX_SECRET_BYTES} bytes`);
       const r = run('powershell.exe', [...PS, PS_ENCRYPT], value);
       if (!ok(r) || !String(r.stdout).trim()) return fail('could not encrypt the secret', r);
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -82,7 +116,7 @@ function windowsStore(run: Run, dir: string): SecretStore {
       try { blob = fs.readFileSync(file(name), 'utf8'); } catch (e: any) { if (e.code === 'ENOENT') return undefined; throw e; }
       const r = run('powershell.exe', [...PS, PS_DECRYPT], blob);
       if (!ok(r)) fail('could not decrypt the secret (stored by another Windows user?)', r);
-      return String(r.stdout);
+      return String(r.stdout).replace(/^\uFEFF/, '');
     },
     remove(name) {
       checkName(name);
@@ -97,6 +131,7 @@ function linuxStore(run: Run): SecretStore | undefined {
     label: 'Secret Service',
     set(name, value) {
       checkName(name);
+      if (Buffer.byteLength(value) > MAX_SECRET_BYTES) throw new Error(`a secret can be at most ${MAX_SECRET_BYTES} bytes`);
       const r = run('secret-tool', ['store', '--label', `abap-adt-mcp ${name}`, 'service', KEYCHAIN_SERVICE, 'account', name], value);
       if (!ok(r)) fail('could not write to the Secret Service', r);
     },

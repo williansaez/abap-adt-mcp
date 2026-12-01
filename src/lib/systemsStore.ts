@@ -6,6 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { validateSystemsObject } from './systems.js';
+import { SECRET_KEYS } from './secretStore.js';
 
 export interface StoreSnapshot { exists: boolean; raw: Record<string, any>; version: string; parseError?: string }
 
@@ -40,13 +41,30 @@ export function readStore(file: string): StoreSnapshot {
   }
 }
 
+/** The file as it was, with every secret written in clear replaced by ***: the .bak must not keep what the store now holds. */
+function scrubbed(raw: Record<string, any>): Record<string, any> {
+  const out = JSON.parse(JSON.stringify(raw));
+  for (const entry of Object.values(out)) {
+    if (!entry || typeof entry !== 'object') continue;
+    for (const key of SECRET_KEYS) {
+      const path = key.split('.');
+      let o: any = entry;
+      for (const p of path.slice(0, -1)) o = o && typeof o === 'object' ? o[p] : undefined;
+      const last = path[path.length - 1];
+      const v = o && typeof o === 'object' ? o[last] : undefined;
+      if (typeof v === 'string' && v && !/^\$\{[^}]+\}$/.test(v)) o[last] = '***';
+    }
+  }
+  return out;
+}
+
 export function writeStore(file: string, raw: Record<string, any>, expectedVersion: string): StoreSnapshot {
   const current = readStore(file);
   // A file that does not parse is never overwritten from the console: fix it by hand first.
   if (current.version !== expectedVersion || current.parseError) throw new StoreConflictError(file);
   try { validateSystemsObject(raw); } catch (e: any) { throw new StoreValidationError(String(e?.message || e)); }
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  if (current.exists) fs.copyFileSync(file, file + '.bak');
+  if (current.exists) fs.writeFileSync(file + '.bak', JSON.stringify(scrubbed(current.raw), null, 2) + '\n', { mode: 0o600 });
   const tmp = `${file}.tmp-${process.pid}`;
   fs.rmSync(tmp, { force: true }); // a leftover would keep its old mode
   fs.writeFileSync(tmp, JSON.stringify(raw, null, 2) + '\n', { mode: 0o600 });

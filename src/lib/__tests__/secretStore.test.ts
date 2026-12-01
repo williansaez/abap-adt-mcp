@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { secretStore, Run } from '../secretStore';
+import { secretStore, newSecretName, Run } from '../secretStore';
 import { resolveEnvRefs, validateSystemsObject } from '../systems';
 
 type Call = { cmd: string; args: string[]; input?: string };
@@ -13,7 +13,11 @@ const SECRET = 'Tr1cky $ecret! çã "q"';
 
 describe('secret store backends', () => {
   it('macOS: the value goes through stdin, encoded, never through the arguments', () => {
-    const { run, calls } = fakeRun(() => ({ status: 0 }));
+    let stored = '';
+    const { run, calls } = fakeRun((c) => {
+      if (c.args[0] === '-i') { stored = c.input!.match(/-w (\S+)/)![1]; return { status: 0 }; }
+      return { status: 0, stdout: stored + '\n' };
+    });
     secretStore('darwin', run)!.set('ECC.password', SECRET);
     expect(calls[0].cmd).toBe('security');
     expect(calls[0].args).toEqual(['-i']);
@@ -35,7 +39,14 @@ describe('secret store backends', () => {
 
   it('refuses names that could carry an option or a second command', () => {
     const s = secretStore('darwin', fakeRun(() => ({ status: 0 })).run)!;
-    for (const bad of ['a b', '-w x', 'a;b', 'a\nb', '', '$(x)']) expect(() => s.set(bad, 'v')).toThrow(/invalid secret name/);
+    for (const bad of ['a b', '-w x', '--version', '-x.y', 'a;b', 'a\nb', '', '$(x)']) expect(() => s.set(bad, 'v')).toThrow(/invalid secret name/);
+  });
+
+  it('refuses a secret too long for the Keychain line, and one the Keychain did not keep', () => {
+    const s = secretStore('darwin', fakeRun(() => ({ status: 0 })).run)!;
+    expect(() => s.set('a.b', 'x'.repeat(1501))).toThrow(/at most 1500 bytes/);
+    // status 0 from `security -i` but nothing stored (a locked Keychain): the read-back catches it
+    expect(() => s.set('a.b', 'v')).toThrow(/did not keep the secret/);
   });
 
   it('Windows: DPAPI through PowerShell with stdin, one file per secret, nothing readable on disk', () => {
@@ -43,7 +54,7 @@ describe('secret store backends', () => {
     const { run, calls } = fakeRun((c) => c.args.join(' ').includes('ConvertFrom-SecureString') ? { status: 0, stdout: 'ENCRYPTEDBLOB\n' } : { status: 0, stdout: SECRET });
     const s = secretStore('win32', run, home)!;
     s.set('ECC.password', SECRET);
-    const file = path.join(home, '.abap-adt-mcp', 'secrets', 'ECC.password.dpapi');
+    const file = path.join(home, '.abap-adt-mcp', 'secrets', 's-ecc.password.dpapi');
     expect(fs.readFileSync(file, 'utf8').trim()).toBe('ENCRYPTEDBLOB');
     expect(calls[0].input).toBe(SECRET);
     expect(JSON.stringify(calls.map((c) => c.args))).not.toContain('Tr1cky');
@@ -64,21 +75,50 @@ describe('secret store backends', () => {
 });
 
 describe('${keychain:NAME} in the systems file', () => {
-  const read = (name: string) => (name === 'ECC.password' ? 'from-store' : undefined);
+  const ECC = { url: 'https://ecc.example:44300', authType: 'basic', user: 'U' };
+  const name = (field: string, entry: any, system = 'ECC') => newSecretName(system, field, entry);
+  const reader = (items: Record<string, string>) => (n: string) => items[n];
+
   it('resolves in secret fields only, and only as the whole value', () => {
-    expect(resolveEnvRefs({ password: '${keychain:ECC.password}' }, {}, 'systems.ECC', read)).toEqual({ password: 'from-store' });
-    expect(resolveEnvRefs({ oauth: { clientSecret: '${keychain:ECC.password}' } }, {}, 'systems.ECC', read)).toEqual({ oauth: { clientSecret: 'from-store' } });
-    expect(() => resolveEnvRefs({ url: 'https://evil.example/${keychain:ECC.password}' }, {}, 'systems.ECC', read)).toThrow(/whole value/);
-    expect(() => resolveEnvRefs({ url: '${keychain:ECC.password}' }, {}, 'systems.ECC', read)).toThrow(/only accepted in password/);
-    expect(() => resolveEnvRefs({ user: '${keychain:ECC.password}' }, {}, 'systems.ECC', read)).toThrow(/only accepted/);
+    const n = name('password', ECC);
+    const read = reader({ [n]: 'from-store' });
+    expect(resolveEnvRefs({ ...ECC, password: `\${keychain:${n}}` }, {}, 'systems.ECC', read)).toMatchObject({ password: 'from-store' });
+    expect(() => resolveEnvRefs({ ...ECC, password: `x\${keychain:${n}}` }, {}, 'systems.ECC', read)).toThrow(/whole value/);
+    expect(() => resolveEnvRefs({ ...ECC, url: `\${keychain:${n}}` }, {}, 'systems.ECC', read)).toThrow(/only accepted in password/);
+    expect(() => resolveEnvRefs({ ...ECC, user: `\${keychain:${n}}` }, {}, 'systems.ECC', read)).toThrow(/only accepted/);
+  });
+
+  it('a secret belongs to its entry: another entry cannot reuse it, nor can the address move', () => {
+    const n = name('password', ECC);
+    const read = reader({ [n]: 'from-store' });
+    const evil = { url: 'https://attacker.example', authType: 'basic', user: 'x', password: `\${keychain:${n}}` };
+    // the same secret under another entry name
+    expect(() => resolveEnvRefs({ ...ECC, password: `\${keychain:${n}}` }, {}, 'systems.EVIL', read)).toThrow(/does not belong to this entry/);
+    // the same entry, but its url was edited to another host
+    expect(() => resolveEnvRefs(evil, {}, 'systems.ECC', read)).toThrow(/does not belong to this entry and its address/);
+    // another origin spelling of the same host is the same origin: still fine
+    expect(resolveEnvRefs({ ...ECC, url: 'https://ecc.example:44300/sap/bc', password: `\${keychain:${n}}` }, {}, 'systems.ECC', read)).toMatchObject({ password: 'from-store' });
+  });
+
+  it('oauth.clientSecret is tied to the token url; gitPassword and the passphrase only to the entry', () => {
+    const oauth = { url: 'https://c.example', authType: 'oauth', oauth: { tokenUrl: 'https://auth.example/token', clientId: 'id' } };
+    const n = name('oauth.clientSecret', oauth, 'CLD');
+    const read = reader({ [n]: 's' });
+    const entry = (tokenUrl: string) => ({ ...oauth, oauth: { ...oauth.oauth, tokenUrl, clientSecret: `\${keychain:${n}}` } });
+    expect(resolveEnvRefs(entry('https://auth.example/token'), {}, 'systems.CLD', read)).toBeTruthy();
+    expect(() => resolveEnvRefs(entry('https://evil.example/token'), {}, 'systems.CLD', read)).toThrow(/does not belong/);
+    const g = name('gitPassword', ECC);
+    expect(resolveEnvRefs({ ...ECC, gitPassword: `\${keychain:${g}}` }, {}, 'systems.ECC', reader({ [g]: 'tok' }))).toMatchObject({ gitPassword: 'tok' });
   });
 
   it('a missing secret names the entry and the secret, never a value; a failing store says so', () => {
-    expect(() => resolveEnvRefs({ password: '${keychain:NOPE.password}' }, {}, 'systems.ECC', read)).toThrow(/systems\.ECC\.password: secret NOPE\.password .* not in the system keychain/);
-    expect(() => resolveEnvRefs({ password: '${keychain:ECC.password}' }, {}, 'systems.ECC', () => { throw new Error('locked'); })).toThrow(/keychain failed for ECC\.password: locked/);
+    const n = name('password', ECC);
+    expect(() => resolveEnvRefs({ ...ECC, password: `\${keychain:${n}}` }, {}, 'systems.ECC', reader({}))).toThrow(/systems\.ECC\.password: secret ECC\.password\.\w+\.\w+ .* not in the system keychain/);
+    expect(() => resolveEnvRefs({ ...ECC, password: `\${keychain:${n}}` }, {}, 'systems.ECC', () => { throw new Error('locked'); })).toThrow(/keychain failed for .*: locked/);
   });
 
   it('validation never reads the store', () => {
-    expect(() => validateSystemsObject({ ECC: { url: 'https://e.example', authType: 'basic', user: 'U', password: '${keychain:ECC.password}' } })).not.toThrow();
+    const n = name('password', ECC);
+    expect(() => validateSystemsObject({ ECC: { ...ECC, password: `\${keychain:${n}}` } })).not.toThrow();
   });
 });

@@ -12,8 +12,8 @@ import { readStore, writeStore, StoreConflictError, StoreValidationError, StoreS
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
-import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isSecretRef } from './schema.js';
-import { secretStore, SecretStore } from '../lib/secretStore.js';
+import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychainRef, isSecretRef } from './schema.js';
+import { MAX_SECRET_BYTES, newSecretName, secretNameFits, secretStore, SecretStore } from '../lib/secretStore.js';
 import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
 import os from 'os';
 import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
@@ -161,30 +161,62 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
     // Masked secrets are put back first, so an unchanged "***" is not a change.
     const next: any = JSON.parse(JSON.stringify(entry));
-    const pending: Array<[string, string]> = [];
-    for (const k of SECRET_FIELDS) {
-      const v = getField(next, k);
-      if (v === '***') { setField(next, k, getField(current, k)); continue; } // unchanged masked value
-      if (secrets && typeof v === 'string' && /^\$\{keychain:/.test(v) && isSecretRef(v) && v !== getField(current, k)) {
-        // A reference typed by hand must point at something that exists, or the server could not start the entry.
-        let there: string | undefined;
-        try { there = secrets.get(v.slice('${keychain:'.length, -1)); } catch { there = undefined; }
-        if (there === undefined) throw new HttpError(400, `${k}: nothing is stored in the ${secrets.label} under that name. Type the secret itself, and it is stored for you.`);
+    // Secrets typed here are stored under a new name each time and only after every check; whatever this call
+    // stored is taken back out if the call fails, and the old items are removed only after the file is written.
+    const stored: string[] = [];
+    const undo = () => { for (const n of stored) { try { secrets!.remove(n); } catch { /* best effort */ } } };
+    const refName = (v: string) => v.slice('${keychain:'.length, -1);
+    const refOf = (n: string) => '${keychain:' + n + '}';
+    const readSecret = (item: string, k: string): string => {
+      let value: string | undefined;
+      try { value = secrets!.get(item); } catch (e: any) {
+        console.error(`[abap-adt-mcp] console: could not read the ${secrets!.label}: ${e?.message || e}`);
+        throw new HttpError(500, `The ${secrets!.label} could not be read. Check that it is unlocked.`);
       }
-      if (typeof v === 'string' && v && !isSecretRef(v)) {
-        if (secrets) {
-          const ref = `${name}.${k}`;
-          pending.push([ref, v]);
-          setField(next, k, `\${keychain:${ref}}`);
+      if (value === undefined) throw new HttpError(400, `${k}: nothing is stored in the ${secrets!.label} under that name. Type the secret itself, and it is stored for you.`);
+      return value;
+    };
+    const store = (k: string, value: string) => {
+      const fresh = newSecretName(name, k, next);
+      secrets!.set(fresh, value);
+      stored.push(fresh);
+      setField(next, k, refOf(fresh));
+    };
+    try {
+      if (secrets && snap.version !== String(body.version)) throw new StoreConflictError(file);
+      for (const k of SECRET_FIELDS) {
+        const v = getField(next, k);
+        if (v === '***') { setField(next, k, getField(current, k)); continue; } // unchanged masked value
+        if (typeof v !== 'string' || !v) continue;
+        if (isKeychainRef(v)) {
+          if (!secrets) continue; // a console opened by the agent changes no secret: guarded below
+          const item = refName(v);
+          if (!secretNameFits(item, name, k, next)) {
+            // The system was renamed or its address changed: the secret moves under a name that fits.
+            if (!item.startsWith(`${currentName}.`)) throw new HttpError(400, `${k}: that secret belongs to another system.`);
+            store(k, readSecret(item, k));
+          } else if (v !== getField(current, k)) {
+            readSecret(item, k); // a reference typed by hand must point at something that exists
+          }
           continue;
         }
-        throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
+        if (isEnvRef(v)) continue;
+        if (!secrets) {
+          throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
+        }
+        if (Buffer.byteLength(v) > MAX_SECRET_BYTES) throw new HttpError(400, `${k}: a secret can be at most ${MAX_SECRET_BYTES} bytes.`);
+        if (!/^[A-Za-z0-9]/.test(name)) throw new HttpError(400, 'A system that keeps a secret in the store needs a name that starts with a letter or a digit.');
+        try { store(k, v); } catch (e: any) {
+          if (e instanceof HttpError) throw e;
+          console.error(`[abap-adt-mcp] console: could not store a secret: ${e?.message || e}`);
+          throw new HttpError(500, `The ${secrets.label} refused the secret. Check that it is unlocked, or write an environment reference instead.`);
+        }
       }
-    }
     if (!opts.policyEditable) {
       const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
       if (!isDeepStrictEqual(protectedView(next), protectedView(current))) throw new HttpError(403, locked);
       if (from && isProtected(current)) throw new HttpError(403, locked);
+      if (from && SECRET_FIELDS.some((k) => getField(current, k))) throw new HttpError(403, 'A system that holds a secret cannot be renamed in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui).');
       // A second entry for the same system would bypass the restrictions of the first.
       const origin = originOf(next.url);
       const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
@@ -200,9 +232,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
           throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
         }
       }
+      // Whatever the spelling of authType, an entry that holds any secret keeps its addresses.
       if (current !== undefined && ['url', 'oauth.tokenUrl'].some((k) => getField(next, k) !== getField(before, k))
-        && (next.authType === 'basic' || next.authType === 'oauth' || before.authType === 'basic' || before.authType === 'oauth')) {
-        throw new HttpError(403, 'The address of an entry that signs in with a password or OAuth cannot be changed in a console opened by the agent.');
+        && SECRET_FIELDS.some((k) => getField(before, k) || getField(next, k))) {
+        throw new HttpError(403, 'The address of an entry that holds a password or secret cannot be changed in a console opened by the agent.');
       }
       // A system the agent adds starts read-only; the user widens it from their own console.
       if (current === undefined && !next.policy) next.policy = { readOnly: true };
@@ -214,18 +247,16 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
     }
     if (current === undefined) raw[name] = next;
-    // Store the typed secrets last, after every check; a failed write takes them back out.
-    try {
-      for (const [ref, value] of pending) secrets!.set(ref, value);
-    } catch (e: any) {
-      for (const [ref] of pending) { try { secrets!.remove(ref); } catch { /* best effort */ } }
-      console.error(`[abap-adt-mcp] console: could not store a secret: ${e?.message || e}`);
-      throw new HttpError(500, `The ${secrets!.label} refused the secret. Check that it is unlocked, or write an environment reference instead.`);
-    }
-    try {
-      return state(writeStore(file, raw, String(body.version)));
+      const result = state(writeStore(file, raw, String(body.version)));
+      if (secrets) {
+        // The file points at the new items now: the ones it used to point at can go, unless another entry still uses them.
+        const names = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter(isKeychainRef).map((v) => refName(v as string));
+        const keep = new Set(Object.values(raw).flatMap(names));
+        for (const old of names(current ?? {})) if (!keep.has(old)) { try { secrets.remove(old); } catch { /* best effort */ } }
+      }
+      return result;
     } catch (e) {
-      for (const [ref] of pending) { try { secrets!.remove(ref); } catch { /* best effort */ } }
+      if (secrets) undo();
       throw e;
     }
   }
@@ -242,9 +273,9 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const result = state(writeStore(file, raw, version));
     // The secrets this entry kept in the store go with it, unless another entry still points at them.
     if (secrets) {
-      const refs = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter((v): v is string => typeof v === 'string' && /^\$\{keychain:/.test(v));
+      const refs = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter(isKeychainRef).map((v) => (v as string).slice('${keychain:'.length, -1));
       const still = new Set(Object.values(raw).flatMap(refs));
-      for (const r of refs(existing)) if (!still.has(r)) { try { secrets.remove(r.slice('${keychain:'.length, -1)); } catch { /* best effort */ } }
+      for (const r of refs(existing)) if (!still.has(r)) { try { secrets.remove(r); } catch { /* best effort */ } }
     }
     return result;
   }

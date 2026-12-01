@@ -216,6 +216,8 @@ describe('console server', () => {
       return { m, label: 'Fake store', set: (n: string, v: string) => { m.set(n, v); }, get: (n: string) => m.get(n), remove: (n: string) => { m.delete(n); } };
     };
     const BASIC_TYPED = { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: 'Tr1cky $ecret!' };
+    const refOf = (file: string, sys: string, field = 'password') => String(readStore(file).raw[sys][field]);
+    const itemOf = (ref: string) => ref.slice('${keychain:'.length, -1);
 
     it('a typed secret goes to the store and the file keeps only a reference', async () => {
       const store = fake();
@@ -225,8 +227,9 @@ describe('console server', () => {
       expect(state.keychain).toEqual({ available: true, label: 'Fake store' });
       const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: BASIC_TYPED, create: true });
       expect(res.status).toBe(200);
-      expect(store.m.get('ECC.password')).toBe('Tr1cky $ecret!');
-      expect(readStore(file).raw.ECC.password).toBe('${keychain:ECC.password}');
+      const ref = refOf(file, 'ECC');
+      expect(ref).toMatch(/^\$\{keychain:ECC\.password\.[0-9a-f]{10}\.[0-9a-f]{8}\}$/);
+      expect(store.m.get(itemOf(ref))).toBe('Tr1cky $ecret!');
       expect(JSON.stringify(res.body)).not.toContain('Tr1cky');
       expect(fs.readFileSync(file, 'utf8')).not.toContain('Tr1cky');
     });
@@ -239,14 +242,72 @@ describe('console server', () => {
       expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).status).toBe(400);
     });
 
-    it('a failed save takes the stored secret back out', async () => {
+    it('a failed save never touches the secret the file still points at', async () => {
       const store = fake();
-      const file = tmpFile({ DEV: SSO });
+      const file = tmpFile();
       const h = await start({ systemsFile: file, secrets: store });
-      await call(h, 'GET', '/api/state');
-      const res = await call(h, 'PUT', '/api/systems/ECC', { version: 'stale-version', entry: BASIC_TYPED, create: true });
-      expect(res.status).toBe(409);
-      expect(store.m.size).toBe(0);
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      version = (await call(h, 'PUT', '/api/systems/PROD', { version, entry: BASIC_TYPED, create: true })).body.version;
+      const goodRef = refOf(file, 'PROD');
+      // a stale version (a second tab saved first): 409, the new secret is never written, the old one survives
+      const stale = await call(h, 'PUT', '/api/systems/PROD', { version: 'stale', entry: { ...BASIC_TYPED, password: 'new one' } });
+      expect(stale.status).toBe(409);
+      expect(store.m.get(itemOf(goodRef))).toBe('Tr1cky $ecret!');
+      expect(store.m.size).toBe(1);
+      // an invalid entry fails after the store was written: the new item is taken back out, the old one stays
+      const bad = await call(h, 'PUT', '/api/systems/PROD', { version, entry: { ...BASIC_TYPED, password: 'another', client: 'xx' } });
+      expect(bad.status).toBe(422);
+      expect(store.m.size).toBe(1);
+      expect(refOf(file, 'PROD')).toBe(goodRef);
+      expect(store.m.get(itemOf(goodRef))).toBe('Tr1cky $ecret!');
+    });
+
+    it('replacing a secret stores a new item and removes the old one after the file is written', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store });
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      version = (await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).body.version;
+      const first = refOf(file, 'ECC');
+      await call(h, 'PUT', '/api/systems/ECC', { version, entry: { ...BASIC_TYPED, password: 'second' } });
+      const second = refOf(file, 'ECC');
+      expect(second).not.toBe(first);
+      expect([...store.m.keys()]).toEqual([itemOf(second)]);
+      expect(store.m.get(itemOf(second))).toBe('second');
+    });
+
+    it('renaming moves the secret; a new system with the old name cannot take it over', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store });
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      version = (await call(h, 'PUT', '/api/systems/PROD', { version, entry: BASIC_TYPED, create: true })).body.version;
+      const entry = { ...BASIC_TYPED, password: refOf(file, 'PROD') };
+      version = (await call(h, 'PUT', '/api/systems/PROD2', { version, entry, renameFrom: 'PROD' })).body.version;
+      const moved = refOf(file, 'PROD2');
+      expect(moved).toMatch(/^\$\{keychain:PROD2\.password\./);
+      expect(store.m.get(itemOf(moved))).toBe('Tr1cky $ecret!');
+      expect(store.m.size).toBe(1);
+      // the old name is free again: a new PROD gets its own item and PROD2 keeps its secret
+      await call(h, 'PUT', '/api/systems/PROD', { version, entry: { ...BASIC_TYPED, url: 'https://other.example', password: 'other secret' }, create: true });
+      expect(store.m.get(itemOf(refOf(file, 'PROD2')))).toBe('Tr1cky $ecret!');
+      expect(store.m.get(itemOf(refOf(file, 'PROD')))).toBe('other secret');
+    });
+
+    it('changing the address re-keys the secret to the new one; another system\'s secret cannot be adopted', async () => {
+      const store = fake();
+      const file = tmpFile();
+      const h = await start({ systemsFile: file, secrets: store });
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      version = (await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).body.version;
+      const before = refOf(file, 'ECC');
+      version = (await call(h, 'PUT', '/api/systems/ECC', { version, entry: { ...BASIC_TYPED, url: 'https://new.example:44300', password: before } })).body.version;
+      const after = refOf(file, 'ECC');
+      expect(after).not.toBe(before);
+      expect(store.m.get(itemOf(after))).toBe('Tr1cky $ecret!');
+      expect(store.m.has(itemOf(before))).toBe(false);
+      const adopt = await call(h, 'PUT', '/api/systems/OTHER2', { version, entry: { url: 'https://o2.example', authType: 'basic', user: 'u', password: after }, create: true });
+      expect(adopt.status).toBe(400);
     });
 
     it('a reference typed by hand must exist; deleting the system removes its secret', async () => {
@@ -254,7 +315,7 @@ describe('console server', () => {
       const file = tmpFile();
       const h = await start({ systemsFile: file, secrets: store });
       let { version } = (await call(h, 'GET', '/api/state')).body;
-      const ghost = { ...BASIC_TYPED, password: '${keychain:NOPE.password}' };
+      const ghost = { ...BASIC_TYPED, password: '${keychain:ECC.password.0000000000.00000000}' };
       expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: ghost, create: true })).status).toBe(400);
       version = (await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).body.version;
       expect(store.m.size).toBe(1);
@@ -262,13 +323,36 @@ describe('console server', () => {
       expect(store.m.size).toBe(0);
     });
 
-    it('a console opened by the agent offers no store and cannot write secrets', async () => {
+    it('limits the size of a secret and the first character of the system name', async () => {
       const store = fake();
-      const file = tmpFile();
+      const h = await start({ systemsFile: tmpFile(), secrets: store });
+      const { version } = (await call(h, 'GET', '/api/state')).body;
+      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: { ...BASIC_TYPED, password: 'x'.repeat(1501) }, create: true })).status).toBe(400);
+      expect((await call(h, 'PUT', '/api/systems/.dot', { version, entry: BASIC_TYPED, create: true })).status).toBe(400);
+      expect(store.m.size).toBe(0);
+    });
+
+    it('the .bak copy does not keep a clear password the store now holds', async () => {
+      const store = fake();
+      const file = tmpFile({ ECC: { ...BASIC_TYPED, password: 'in-the-clear' } });
+      const h = await start({ systemsFile: file, secrets: store });
+      let { version } = (await call(h, 'GET', '/api/state')).body;
+      await call(h, 'PUT', '/api/systems/ECC', { version, entry: { ...BASIC_TYPED, password: 'moved to the store' } });
+      expect(fs.readFileSync(file + '.bak', 'utf8')).not.toContain('in-the-clear');
+      expect(fs.readFileSync(file, 'utf8')).not.toContain('moved to the store');
+    });
+
+    it('a console opened by the agent offers no store, writes no secret and cannot rename or re-address one', async () => {
+      const store = fake();
+      const file = tmpFile({ ECC: { ...BASIC, password: '${env:ECC_PW}' } });
       const h = await start({ systemsFile: file, secrets: store, policyEditable: false });
       const { version, keychain } = (await call(h, 'GET', '/api/state')).body;
       expect(keychain).toEqual({ available: false });
-      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: BASIC_TYPED, create: true })).status).toBeGreaterThanOrEqual(400);
+      expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: BASIC_TYPED, create: true })).status).toBeGreaterThanOrEqual(400);
+      expect((await call(h, 'PUT', '/api/systems/ECC2', { version, entry: BASIC, renameFrom: 'ECC' })).status).toBe(403);
+      // any spelling of authType: an entry that holds a secret keeps its address
+      const odd = { url: BASIC.url, auth: 'Basic', user: 'DEV', password: '${env:ECC_PW}' };
+      expect((await call(h, 'PUT', '/api/systems/ECC', { version, entry: { ...odd, url: 'https://evil.example' } })).status).toBe(403);
       expect(store.m.size).toBe(0);
     });
   });

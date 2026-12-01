@@ -96,7 +96,7 @@ export const SECRET_FIELDS = FIELDS.filter((f) => f.secret).map((f) => f.key);
 export const PROTECTED_FIELDS = FIELDS.filter((f) => f.protected).map((f) => f.key);
 export const isEnvRef = (v: unknown) => typeof v === 'string' && /^\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/.test(v);
 /** ${keychain:NAME}: the secret sits in the system's own store, the file keeps only this reference. */
-export const isKeychainRef = (v: unknown) => typeof v === 'string' && /^\$\{keychain:[A-Za-z0-9._/-]{1,120}\}$/.test(v);
+export const isKeychainRef = (v: unknown) => typeof v === 'string' && /^\$\{keychain:[A-Za-z0-9][A-Za-z0-9._/-]{0,119}\}$/.test(v);
 /** A value that is a reference, not a secret in clear. */
 export const isSecretRef = (v: unknown) => isEnvRef(v) || isKeychainRef(v);
 export { get as getField };
