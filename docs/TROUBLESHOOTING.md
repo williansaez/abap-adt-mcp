@@ -205,7 +205,7 @@ The most common question on such a system comes before RFC is set up: reads work
 
 ## Node is not installed
 
-The npm package and `npx` need Node 22.12 or newer. Without Node, use the standalone executable from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest); it carries its own Node ([CONSOLE.md](CONSOLE.md#standalone-executable)).
+The npm package and `npx` need Node 22.12 or newer. Without Node on Windows or macOS, use the standalone executable from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) (there is no Linux build; install Node there); it carries its own Node ([CONSOLE.md](CONSOLE.md#standalone-executable)).
 
 ## SmartScreen or Gatekeeper blocks the executable
 
@@ -214,7 +214,7 @@ The npm package and `npx` need Node 22.12 or newer. Without Node, use the standa
 
 ## Where the logs are
 
-**stderr** carries everything the server prints (`src/lib/logger.ts` routes every level there; stdout is the JSON-RPC stream). Dispatcher lines start with `[abap-adt-mcp]`: argument renames, re-authentication, locks released on close, gate warnings, the audit-file warning. **Host logs**: at the time of writing Claude Desktop writes `mcp.log` and `mcp-server-abap-adt-mcp.log` under `~/Library/Logs/Claude` (macOS) or `%APPDATA%\Claude\logs` (Windows); Claude Code shows server state and the last startup error with `/mcp`. **Audit file**: `MCP_AUDIT_FILE=<path>` appends one JSON line per call (`src/lib/audit.ts`) with `ts`, `requestId`, `tool`, `destination`, `durationMs`, `outcome` (`ok`, `error`, `denied`, `unavailable`), `errorKind`, `gate`, `message`, redacted `args` and `retried`; field semantics in [docs/CONFIGURATION.md](CONFIGURATION.md#7-audit-log-record-format), what the file may contain in [README: Audit log](../README.md#for-administrators).
+**stderr** carries everything the server prints (`src/lib/logger.ts` routes every level there; stdout is the JSON-RPC stream). Dispatcher lines start with `[abap-adt-mcp]`: argument renames, re-authentication, locks released on close, gate warnings, the audit-file warning. **Host logs**: at the time of writing Claude Desktop writes `mcp.log` and `mcp-server-abap-adt-mcp.log` under `~/Library/Logs/Claude` (macOS) or `%APPDATA%\Claude\logs` (Windows); Claude Code shows server state and the last startup error with `/mcp`. **Audit file**: on by default in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=<path>` moves it, `off` disables it); one JSON line per call (`src/lib/audit.ts`) with `ts`, `requestId`, `tool`, `destination`, `durationMs`, `outcome` (`ok`, `error`, `denied`, `unavailable`), `errorKind`, `gate`, `message`, redacted `args` (content such as source and SQL as its size only) and `retried`; field semantics in [docs/CONFIGURATION.md](CONFIGURATION.md#7-audit-log-record-format), what the file may contain in [README: Audit log](../README.md#for-administrators).
 
 Reconstructing a failed sequence with `jq`:
 

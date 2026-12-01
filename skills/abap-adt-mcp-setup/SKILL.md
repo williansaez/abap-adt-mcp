@@ -35,7 +35,7 @@ Create `~/.abap-adt-mcp/systems.json` (mode 0600) with one entry per destination
 Then run `npx -y abap-adt-mcp --check` again: every line should read `ok` (an HTTP 401 from a destination is fine, it only means no credentials were sent).
 
 ## 2. Register the server in the host
-Installed as the plugin (Claude Code or Cowork), the server is already registered and reads `~/.abap-adt-mcp/systems.json`. Without that file it starts in setup mode: only `listSystems` and `healthcheck`, both answering `needsSetup` with these instructions. After writing the file, tell the user to run `/reload-plugins` (or start a new session), then go to section 3. Skip the rest of this section.
+Installed as the plugin (Claude Code or Cowork), the server is already registered and reads `~/.abap-adt-mcp/systems.json`. Without that file it starts in setup mode: only `listSystems`, `healthcheck` and `openConsole`, answering `needsSetup` with these instructions. The console (`openConsole`, or `npx abap-adt-mcp ui`) lets the user add systems without writing the file. After the file is saved the server applies it within a few seconds; no reload is needed (older servers still need `/reload-plugins`). Then go to section 3. Skip the rest of this section.
 
 Without the plugin, server key `abap-adt-mcp` (keep this key: public ABAP skills route by it). Claude Desktop chat: Settings, Developer, Edit Config opens `claude_desktop_config.json`; add the map below and restart the app.
 

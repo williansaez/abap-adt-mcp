@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b1220" />
   <title>abap-adt-mcp · ABAP development from Claude and other MCP hosts</title>
-  <meta name="description" content="abap-adt-mcp is an MCP server that lets Claude read, write, test and check ABAP code on your SAP systems: 173 tools, any number of systems, guard rails enforced in the server." />
+  <meta name="description" content="abap-adt-mcp is an MCP server that lets Claude read, write, test and check ABAP code on your SAP systems: 191 tools, any number of systems, guard rails enforced in the server." />
   <link rel="canonical" href="https://williansaez.github.io/abap-adt-mcp/" />
   <link rel="alternate" hreflang="en" href="https://williansaez.github.io/abap-adt-mcp/" />
   <link rel="alternate" hreflang="pt-BR" href="https://williansaez.github.io/abap-adt-mcp/pt-BR/" />
@@ -206,7 +206,7 @@
 
   <nav class="top" aria-label="Page">
     <div class="wrap">
-      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">2.8.4</span></a>
+      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.0</span></a>
       <ul>
         <li><a href="#setup">Setup</a></li>
         <li class="opt"><a href="#ask">What to ask</a></li>
@@ -224,7 +224,7 @@
     <div>
       <h1>Let Claude read, write, test and check ABAP code on <em>your SAP systems</em>.</h1>
       <p class="lede">abap-adt-mcp is a Model Context Protocol server. Run it next to Claude Desktop, Claude Code or any other MCP host, point it at one or more SAP systems, and the model gets the same ADT REST endpoints Eclipse uses: search objects, read and edit source, create transports, activate, run ABAP Unit and ATC, read short dumps, query tables.</p>
-      <div class="facts"><span><b>173 tools</b>, 16 toolsets</span><span>S/4HANA Cloud and on-prem</span><span>Node.js 22.12+</span><span>MIT</span></div>
+      <div class="facts"><span><b>191 tools</b>, 16 toolsets</span><span>S/4HANA Cloud and on-prem</span><span>Node.js 22.12+</span><span>MIT</span></div>
     </div>
     <figure><div class="player"><video controls preload="none" playsinline poster="media/brag/film.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-film.mp4" aria-label="The first film about abap-adt-mcp"><track kind="captions" srclang="en" label="English" src="media/brag/film.vtt" /></video></div></figure>
   </header>
@@ -345,8 +345,8 @@
 
   <section id="tools">
     <div class="wrap">
-      <h2>173 tools, 16 toolsets.</h2>
-      <p class="intro">Tool schemas cost context. <code>MCP_TOOLSETS=focused</code> publishes the 114 everyday development tools; <code>all</code> adds the debugger, traces, abapGit, RAP, services, refactoring and discovery. The per-tool reference with parameters and read-only/destructive annotations is <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
+      <h2>191 tools, 16 toolsets.</h2>
+      <p class="intro">Tool schemas cost context. <code>MCP_TOOLSETS=focused</code> publishes the 124 everyday development tools; <code>all</code> adds the debugger, traces, abapGit, RAP, services, refactoring and discovery. The per-tool reference with parameters and read-only/destructive annotations is <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
       <ul class="toolsets">
         <li class="f"><b>core</b><i>6 · destinations, health, session</i></li>
         <li class="f"><b>source</b><i>16 · read, write, lock, diff</i></li>
@@ -365,7 +365,7 @@
         <li><b>debugger</b><i>13 · breakpoints, stack, variables</i></li>
         <li><b>traces</b><i>9 · SQL and runtime traces</i></li>
       </ul>
-      <p class="legend"><b>●</b> in the focused preset (114 tools). The other 59 come with MCP_TOOLSETS=all.</p>
+      <p class="legend"><b>●</b> in the focused preset (124 tools). The other 67 come with MCP_TOOLSETS=all.</p>
       <div class="compare">
         <div>
           <h3>This server</h3>
@@ -404,7 +404,7 @@
   -v "$PWD/systems.json:/config/systems.json:ro" \
   -e SAP_SYSTEMS_FILE=/config/systems.json \
   ghcr.io/williansaez/abap-adt-mcp:latest</code></pre></div></div>
-        <div><h3>Pinned version</h3><p><code>npx -y abap-adt-mcp</code> fetches the newest release at every start. For a controlled rollout pin it and verify the provenance attestation trusted publishing attaches.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copied" data-fail="Select and copy">Copy</button><pre class="sh"><code>npx -y abap-adt-mcp@2.8.4
+        <div><h3>Pinned version</h3><p><code>npx -y abap-adt-mcp</code> fetches the newest release at every start. For a controlled rollout pin it and verify the provenance attestation trusted publishing attaches.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copied" data-fail="Select and copy">Copy</button><pre class="sh"><code>npx -y abap-adt-mcp@3.0.0
 npm audit signatures</code></pre></div></div>
         <div><h3>From source</h3><p>A <code>systems.json</code> next to the checkout is picked up automatically. Point the host at <code>dist/index.js</code>.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copied" data-fail="Select and copy">Copy</button><pre class="sh"><code>git clone https://github.com/williansaez/abap-adt-mcp.git
 cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></div>

@@ -10,10 +10,10 @@ Whatever the host, the server is the same process:
 
 - **Transport.** stdio by default: the host spawns `npx -y abap-adt-mcp` (or `node /path/dist/index.js`, or `docker run -i ...`). With `MCP_HTTP_PORT` set the process serves Streamable HTTP on `http://127.0.0.1:<port>/mcp` instead, see [Streamable HTTP clients](#streamable-http-clients).
 - **Environment variables only**, no command-line flags. `SAP_SYSTEMS_FILE` is the one you always set; `MCP_TOOLSETS`, `MCP_DISABLED_TOOLSETS`, `MCP_READ_ONLY`, `MCP_AUDIT_FILE` and `MCP_MAX_RESPONSE_CHARS` are the ones that vary per host. All of them are in the README's [Configuration reference](../README.md#configuration).
-- **Tools with annotations.** 173 tools under `MCP_TOOLSETS=all`, 114 under `focused`, each with `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (only `apiReleaseState`). Hosts may gate approvals by them; the `policy` block in `systems.json` is enforced by the server regardless.
+- **Tools with annotations.** 191 tools under `MCP_TOOLSETS=all`, 124 under `focused`, each with `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` (only `apiReleaseState`). Hosts may gate approvals by them; the `policy` block in `systems.json` is enforced by the server regardless.
 - **Six prompts** (`create-object`, `safe-edit`, `review-transport`, `fix-atc`, `clean-core-check`, `debug-dump`), see [Built-in prompts](../README.md#what-to-ask-the-model). Hosts without prompt support ignore them; the flows still reach the model through the server's `instructions` field.
 - **stderr is the log.** Startup lines (`Active toolsets: ...`, printed whenever fewer than all toolsets are enabled), TLS and audit warnings and `MCP_PROFILE_GATE=warn` messages go to stderr, which each host captures somewhere different, except when nothing wraps the process at all (see "Running it unattended" under [Streamable HTTP clients](#streamable-http-clients)).
-- **Version pinning.** Every generic snippet on this page and in the README's quick start uses unpinned `npx -y abap-adt-mcp`, which fetches the newest release every time it starts; that is the right default to get going. For a controlled or shared rollout, pin the version everywhere the process is started (`npx -y abap-adt-mcp@2.8.4`, or the `vX.Y.Z` container tag), as the README's [Other ways to install](../README.md#other-ways-to-install) section recommends. The Claude Desktop pitfalls below single pinning out only because Desktop has no lockfile or CI run to catch a bad release the way a team's other tooling might; the same advice applies everywhere a process is started unattended or by more than one person. Releases carry an npm provenance attestation from trusted publishing; `npm audit signatures` verifies it in a directory where the package is installed.
+- **Version pinning.** Every generic snippet on this page and in the README's quick start uses unpinned `npx -y abap-adt-mcp`, which fetches the newest release every time it starts; that is the right default to get going. For a controlled or shared rollout, pin the version everywhere the process is started (`npx -y abap-adt-mcp@3.0.0`, or the `vX.Y.Z` container tag), as the README's [Other ways to install](../README.md#other-ways-to-install) section recommends. The Claude Desktop pitfalls below single pinning out only because Desktop has no lockfile or CI run to catch a bad release the way a team's other tooling might; the same advice applies everywhere a process is started unattended or by more than one person. Releases carry an npm provenance attestation from trusted publishing; `npm audit signatures` verifies it in a directory where the package is installed.
 
 ## Comparison
 
@@ -78,7 +78,7 @@ The same file on Windows, forward slashes as the pitfalls below require:
 - Desktop does not inherit your shell environment and starts the process with a minimal `PATH`. `spawn npx ENOENT` in `mcp.log` means Node is not on that path: put the absolute path to `npx` in `command` (`/usr/local/bin/npx` for the macOS installer, `/opt/homebrew/bin/npx` for Homebrew, `C:/Program Files/nodejs/npx.cmd` on Windows).
 - No `~` or `$HOME` expansion in `command`, `args` or `env`: write absolute paths. On Windows use forward slashes (`C:/Users/me/.abap-adt-mcp/systems.json`) or doubled backslashes; a single backslash makes the file `is not valid JSON`.
 - `${env:VAR}` references in `systems.json` are resolved from the `env` map of this file, not from your terminal. This bites hardest by example: the README's own `systems.json` snippet for an on-prem entry uses `"password": "${env:ONPREM_PASSWORD}"`, but the Desktop `env` map above never sets `ONPREM_PASSWORD`: combine the two exactly as written and the server fails at startup naming that variable. Either add `"ONPREM_PASSWORD": "..."` to the `env` map (duplicating the secret into a file whose mode nobody checks), put the password inline in `systems.json` at mode `0600` instead, or use a launcher script that reads it from the OS keychain; [docs/CONFIGURATION.md](CONFIGURATION.md#8-host-configuration-snippets) lays out all three with a worked keychain script.
-- `npx -y abap-adt-mcp` fetches the newest release at every start; pin `abap-adt-mcp@2.8.4` in `args` for a controlled rollout.
+- `npx -y abap-adt-mcp` fetches the newest release at every start; pin `abap-adt-mcp@3.0.0` in `args` for a controlled rollout.
 - Browser SSO works: the server opens a Chrome, Edge or Brave window from the Desktop process. Auto-detection covers the default install locations of Chrome, Edge and Brave on macOS (`/Applications`), Windows (`Program Files`, `Program Files (x86)`, where Windows 11 puts Edge, and per-user `LOCALAPPDATA`) and Linux (`/usr/bin`) ([Environment variables](CONFIGURATION.md#5-environment-variables)). Before 2.7.0 it only knew macOS, and on Windows and Linux login failed with `No Chrome/Edge/Brave found for SSO login` unless `SAP_BROWSER_PATH` was set. Set it for a browser installed anywhere else.
 - `MCP_AUDIT_FILE` and, for the HTTP transport, the generated `http-token` file are documented at mode `0700`/`0600`; those are Unix permission bits, and Windows has none to set, the same way the `systems.json` mode check itself is skipped there ([File mode checks](CONFIGURATION.md#file-mode-checks)). The files are still created on Windows, just without that enforcement: keep them in a folder only your account can reach and rely on the OS's own file permissions or full-disk encryption instead of a `chmod` that does not exist.
 
@@ -144,13 +144,13 @@ At the time of writing `.mcp.json` expands `${VAR}` and `${VAR:-default}` from t
 
 The manifest runs the published npm package at the pinned version, not a checkout's own build: loading the repository with Claude Code's local-plugin flag (`--plugin-dir <path>` at the time of writing) contributes the manifest, and the manifest names the npm package, so testing local source changes through the plugin route silently runs the pinned release instead of what you just built. To exercise a local build, point the checkout's `plugin.json` at `"command": "node", "args": ["<absolute path>/dist/index.js"]` first, or skip the plugin route and use `claude mcp add ... -- node /absolute/path/abap-adt-mcp/dist/index.js` as in the README's [Other ways to install](../README.md#other-ways-to-install) instead.
 
-Because the manifest sets no `MCP_TOOLSETS`, a plugin install publishes all 173 tools by default, not the `focused` 114 recommended for Claude Code elsewhere on this page ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)), and the manifest has no per-install override for it. Getting `focused` from the plugin route means loading an edited checkout's `plugin.json` with `--plugin-dir`, or registering the server a second way (`claude mcp add` or a project `.mcp.json`) alongside or instead of the plugin.
+Because the manifest sets no `MCP_TOOLSETS`, a plugin install publishes all 191 tools by default, not the `focused` 124 recommended for Claude Code elsewhere on this page ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)), and the manifest has no per-install override for it. Getting `focused` from the plugin route means loading an edited checkout's `plugin.json` with `--plugin-dir`, or registering the server a second way (`claude mcp add` or a project `.mcp.json`) alongside or instead of the plugin.
 
 Whether a plugin-installed server keeps the `mcp__abap-adt-mcp__<tool>` prefix promised above is also not something this repository's manifest settles by itself: Claude Code plugin-declared MCP servers seen elsewhere are prefixed `mcp__plugin_<plugin-name>_<server-name>__<tool>`, not the bare `mcp__<server-name>__<tool>` a direct `claude mcp add` or `.mcp.json` registration gets. Since this repository's plugin name and its `mcpServers` key are both `abap-adt-mcp`, that pattern would produce `mcp__plugin_abap-adt-mcp_abap-adt-mcp__searchObject` rather than `mcp__abap-adt-mcp__searchObject`, which would break every permission rule and slash-command name given on this page as written, if it holds for the release in use. Check the actual prefix with `/mcp` (or the tool list a running session reports) right after a plugin install, before writing permission rules or scripting the prompts against it; this document states the prefix confidently only for the `claude mcp add`/`.mcp.json` route.
 
 The skills alone install, at the time of writing, with `npx skills add williansaez/abap-adt-mcp` (a third-party installer, not part of this repository) or by copying the two directories into `~/.claude/skills/` or `.claude/skills/`. A plain `claude mcp add` installs no skill; the essential flows still arrive through `instructions`.
 
-**Context and output limits.** Every published tool schema travels with each request, so `MCP_TOOLSETS=focused` (114 tools) or a narrower list is the first thing to set ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)). On the output side, Claude Code truncates tool results above its own limit (`MAX_MCP_OUTPUT_TOKENS` at the time of writing, 25000 tokens by default); the server's `MCP_MAX_RESPONSE_CHARS` (40000 characters) pages `getObjectSource`, `runQuery`, `atcWorklists` and other large responses below that, so raise both together or neither.
+**Context and output limits.** Every published tool schema travels with each request, so `MCP_TOOLSETS=focused` (124 tools) or a narrower list is the first thing to set ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)). On the output side, Claude Code truncates tool results above its own limit (`MAX_MCP_OUTPUT_TOKENS` at the time of writing, 25000 tokens by default); the server's `MCP_MAX_RESPONSE_CHARS` (40000 characters) pages `getObjectSource`, `runQuery`, `atcWorklists` and other large responses below that, so raise both together or neither.
 
 **Logs.** `claude --debug` prints MCP connection details to the terminal and `/mcp` shows the last error per server. At the time of writing each server's stderr is also written under `~/Library/Caches/claude-cli-nodejs/<project>/mcp-logs-abap-adt-mcp/` on macOS; the `Active toolsets` line there (present whenever `MCP_TOOLSETS` or `MCP_DISABLED_TOOLSETS` narrowed the catalogue) explains a tool refused as "not enabled".
 
@@ -218,14 +218,14 @@ An HTTP entry uses `"url": "http://127.0.0.1:2236/mcp"` with a `"headers"` map f
 
 **Pitfalls.**
 
-- Cursor caps how many tools it sends to the model per request (the number has changed across releases; the settings page warns when a server exceeds it). 173 is above every cap seen so far, so a comma list of toolsets is the normal configuration here. Whether `focused` (114 tools) fits under today's cap is not something this document can state either: the cap has moved before, and Cursor's own settings screen, not this page, is the live source of truth. Register with `focused` or shorter, then check that screen for a per-server or total-tool warning; narrow further with a comma list of toolsets ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)) if it still warns.
+- Cursor caps how many tools it sends to the model per request (the number has changed across releases; the settings page warns when a server exceeds it). 191 is above every cap seen so far, so a comma list of toolsets is the normal configuration here. Whether `focused` (124 tools) fits under today's cap is not something this document can state either: the cap has moved before, and Cursor's own settings screen, not this page, is the live source of truth. Register with `focused` or shorter, then check that screen for a per-server or total-tool warning; narrow further with a comma list of toolsets ([Choosing MCP_TOOLSETS](#choosing-mcp_toolsets-per-host-and-task)) if it still warns.
 - Same environment rule as the other editors: no `~` in paths, absolute `npx` when Node is not on the launcher's `PATH`.
 
 ## VS Code with GitHub Copilot agent mode
 
 Verified on VS Code with Copilot agent mode on Windows 11 ARM64, 2026-09-28, against an on-prem S/4HANA `sso` destination (#18); the execution record is in [TESTPLAN.md](TESTPLAN.md#layer-5-github-copilot-in-vs-code-2026-09-28).
 
-**Config file.** VS Code uses `servers` instead of `mcpServers`, plus an `inputs` array for values it should prompt for and store in its secret storage. This is the one host on this page where the Claude Desktop entry of the README does not paste as is: rename the top-level key from `mcpServers` to `servers` before reusing that JSON here, as the snippet below does. Workspace: `.vscode/mcp.json`. User: the file opened by the command "MCP: Open User Configuration". A CodeLens above the entry reads `Running | Stop | Restart | 114 tools | 6 prompts | More...`; "MCP: List Servers" does the same per server.
+**Config file.** VS Code uses `servers` instead of `mcpServers`, plus an `inputs` array for values it should prompt for and store in its secret storage. This is the one host on this page where the Claude Desktop entry of the README does not paste as is: rename the top-level key from `mcpServers` to `servers` before reusing that JSON here, as the snippet below does. Workspace: `.vscode/mcp.json`. User: the file opened by the command "MCP: Open User Configuration". A CodeLens above the entry reads `Running | Stop | Restart | 124 tools | 6 prompts | More...`; "MCP: List Servers" does the same per server.
 
 ```json
 {
@@ -296,13 +296,13 @@ Verified with Copilot CLI 1.0.89 on Windows 11 ARM64, 2026-09-28 (#20), against 
 }
 ```
 
-`/mcp show abap-adt-mcp` lists the server's status and tools (114 with `focused`, 173 with `all`); `/mcp list`, `/mcp edit`, `/mcp disable` and `/mcp enable` manage it. The GitHub MCP server is built in, so `/mcp` reports two servers.
+`/mcp show abap-adt-mcp` lists the server's status and tools (124 with `focused`, 191 with `all`); `/mcp list`, `/mcp edit`, `/mcp disable` and `/mcp enable` manage it. The GitHub MCP server is built in, so `/mcp` reports two servers.
 
 **Environment and secrets.** Only `PATH` reaches the server from the CLI's environment; everything else goes in `env`. A value of the form `${VAR}` is replaced with that variable from the CLI's own environment, which GitHub's documentation does not mention. There is no secret store like VS Code's `${input:...}`: the value lives in the OS environment. When the variable is not set, the literal text `${VAR}` is passed on, and a `systems.json` entry that reads it through `${env:VAR}` stops the server at startup with `Fatal: System "DEV": url "${GV_URL}" is not…`. A Windows user variable set with `setx` or `[Environment]::SetEnvironmentVariable(..., 'User')` is only seen by processes started after it was set, so a terminal inside an editor that was already open does not have it: start a new terminal from a fresh editor or sign-in.
 
 **Browser SSO.** Works from the terminal: the server started by the CLI opens the browser window and the first read succeeds after the login, the same as in VS Code (on Windows before 2.7.0 with the #58 workaround). Each CLI start is a new server process and so a new SAP session.
 
-**Tool count.** No limit observed: with `all` (173 tools) requests worked and no warning appeared.
+**Tool count.** No limit observed: with `all` (191 tools) requests worked and no warning appeared.
 
 ## Copilot in JetBrains, Eclipse and Xcode
 
@@ -415,7 +415,7 @@ The image `ghcr.io/williansaez/abap-adt-mcp` (tags `latest` and `vX.Y.Z`) runs a
         "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
         "-e", "MCP_TOOLSETS=focused",
         "-e", "ONPREM_PASSWORD",
-        "ghcr.io/williansaez/abap-adt-mcp:v2.8.4"
+        "ghcr.io/williansaez/abap-adt-mcp:v3.0.0"
       ],
       "env": { "ONPREM_PASSWORD": "..." }
     }
@@ -436,12 +436,12 @@ The image `ghcr.io/williansaez/abap-adt-mcp` (tags `latest` and `vX.Y.Z`) runs a
 
 ## Choosing MCP_TOOLSETS per host and task
 
-The tool list is the largest fixed cost of a session. `MCP_TOOLSETS` takes a preset (`all`, the default, 173 tools; `focused`, 114 tools) or a comma list of toolset names, and `MCP_DISABLED_TOOLSETS` subtracts from either. A preset stands alone: `focused,git` is refused, spell the list out instead. `core` (6 tools: `listSystems`, `healthcheck`, `systemProfile`, `login`, `logout`, `dropSession`) is always on and cannot be disabled, and an unknown name stops the start with the valid list. The toolset table with counts is in [TOOLS.md](TOOLS.md).
+The tool list is the largest fixed cost of a session. `MCP_TOOLSETS` takes a preset (`all`, the default, 191 tools; `focused`, 124 tools) or a comma list of toolset names, and `MCP_DISABLED_TOOLSETS` subtracts from either. A preset stands alone: `focused,git` is refused, spell the list out instead. `core` (6 tools: `listSystems`, `healthcheck`, `systemProfile`, `login`, `logout`, `dropSession`) is always on and cannot be disabled, and an unknown name stops the start with the valid list. The toolset table with counts is in [TOOLS.md](TOOLS.md).
 
 | Task | Setting | Tools |
 |---|---|---|
 | Read and explain code, where-used, CDS | `MCP_TOOLSETS=core,source,objects,analysis,data` | 75 |
-| Everyday development (edit, test, ATC, transports, dumps) | `MCP_TOOLSETS=focused` | 114 |
+| Everyday development (edit, test, ATC, transports, dumps) | `MCP_TOOLSETS=focused` | 124 |
 | Development plus abapGit | `MCP_TOOLSETS=core,source,objects,transports,analysis,tests,atc,data,runtime,git` | 124 |
 | Transport review only | `MCP_TOOLSETS=core,source,transports,atc,tests` | 58 |
 | Clean core assessment | `MCP_TOOLSETS=core,objects,analysis,atc` | 63 |

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b1220" />
   <title>abap-adt-mcp · ABAP-Entwicklung aus Claude und anderen MCP-Hosts</title>
-  <meta name="description" content="abap-adt-mcp ist ein MCP-Server, mit dem Claude ABAP-Code auf Ihren SAP-Systemen liest, schreibt, testet und prüft: 173 Tools, beliebig viele Systeme, Leitplanken, die der Server durchsetzt." />
+  <meta name="description" content="abap-adt-mcp ist ein MCP-Server, mit dem Claude ABAP-Code auf Ihren SAP-Systemen liest, schreibt, testet und prüft: 191 Tools, beliebig viele Systeme, Leitplanken, die der Server durchsetzt." />
   <link rel="canonical" href="https://williansaez.github.io/abap-adt-mcp/de/" />
   <link rel="alternate" hreflang="en" href="https://williansaez.github.io/abap-adt-mcp/" />
   <link rel="alternate" hreflang="pt-BR" href="https://williansaez.github.io/abap-adt-mcp/pt-BR/" />
@@ -206,7 +206,7 @@
 
   <nav class="top" aria-label="Seite">
     <div class="wrap">
-      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">2.8.4</span></a>
+      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.0</span></a>
       <ul>
         <li><a href="#setup">Einrichtung</a></li>
         <li class="opt"><a href="#ask">Was fragen</a></li>
@@ -224,7 +224,7 @@
     <div>
       <h1>Claude liest, schreibt, testet und prüft <span style="white-space:nowrap">ABAP-Code</span> auf <em>Ihren SAP-Systemen</em>.</h1>
       <p class="lede">abap-adt-mcp ist ein Model-Context-Protocol-Server. Starten Sie ihn neben Claude Desktop, Claude Code oder einem anderen MCP-Host, richten Sie ihn auf ein oder mehrere SAP-Systeme, und das Modell erhält dieselben ADT-REST-Endpunkte, die Eclipse verwendet: Objekte suchen, Quelltext lesen und ändern, Transportaufträge anlegen, aktivieren, ABAP Unit und ATC ausführen, Kurzdumps lesen, Tabellen abfragen.</p>
-      <div class="facts"><span><b>173 Tools</b>, 16 Toolsets</span><span>S/4HANA Cloud und On-Premise</span><span>Node.js 22.12+</span><span>MIT</span></div>
+      <div class="facts"><span><b>191 Tools</b>, 16 Toolsets</span><span>S/4HANA Cloud und On-Premise</span><span>Node.js 22.12+</span><span>MIT</span></div>
     </div>
     <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/film.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-film.mp4" aria-label="Der erste Film über abap-adt-mcp"><track kind="captions" srclang="en" label="English" src="../media/brag/film.vtt" /></video></div></figure>
   </header>
@@ -345,8 +345,8 @@
 
   <section id="tools">
     <div class="wrap">
-      <h2>173 Tools, 16 Toolsets.</h2>
-      <p class="intro">Tool-Schemata kosten Kontext. <code>MCP_TOOLSETS=focused</code> veröffentlicht die 114 Entwicklungstools für den Alltag; <code>all</code> ergänzt Debugger, Traces, abapGit, RAP, Services, Refactoring und Discovery. Die Referenz je Tool mit Parametern und Lese-/Destruktiv-Annotationen ist <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
+      <h2>191 Tools, 16 Toolsets.</h2>
+      <p class="intro">Tool-Schemata kosten Kontext. <code>MCP_TOOLSETS=focused</code> veröffentlicht die 124 Entwicklungstools für den Alltag; <code>all</code> ergänzt Debugger, Traces, abapGit, RAP, Services, Refactoring und Discovery. Die Referenz je Tool mit Parametern und Lese-/Destruktiv-Annotationen ist <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
       <ul class="toolsets">
         <li class="f"><b>core</b><i>6 · Destinationen, Health, Session</i></li>
         <li class="f"><b>source</b><i>16 · lesen, schreiben, sperren, Diff</i></li>
@@ -365,7 +365,7 @@
         <li><b>debugger</b><i>13 · Breakpoints, Stack, Variablen</i></li>
         <li><b>traces</b><i>9 · SQL- und Laufzeit-Traces</i></li>
       </ul>
-      <p class="legend"><b>●</b> im Preset focused (114 Tools). Die übrigen 59 kommen mit MCP_TOOLSETS=all.</p>
+      <p class="legend"><b>●</b> im Preset focused (124 Tools). Die übrigen 67 kommen mit MCP_TOOLSETS=all.</p>
       <div class="compare">
         <div>
           <h3>Dieser Server</h3>
@@ -404,7 +404,7 @@
   -v "$PWD/systems.json:/config/systems.json:ro" \
   -e SAP_SYSTEMS_FILE=/config/systems.json \
   ghcr.io/williansaez/abap-adt-mcp:latest</code></pre></div></div>
-        <div><h3>Angeheftete Version</h3><p><code>npx -y abap-adt-mcp</code> holt bei jedem Start das neueste Release. Für einen kontrollierten Rollout heften Sie es an und prüfen die Provenance-Bescheinigung, die Trusted Publishing anhängt.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Kopiert" data-fail="Markieren und kopieren">Kopieren</button><pre class="sh"><code>npx -y abap-adt-mcp@2.8.4
+        <div><h3>Angeheftete Version</h3><p><code>npx -y abap-adt-mcp</code> holt bei jedem Start das neueste Release. Für einen kontrollierten Rollout heften Sie es an und prüfen die Provenance-Bescheinigung, die Trusted Publishing anhängt.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Kopiert" data-fail="Markieren und kopieren">Kopieren</button><pre class="sh"><code>npx -y abap-adt-mcp@3.0.0
 npm audit signatures</code></pre></div></div>
         <div><h3>Aus dem Quelltext</h3><p>Eine <code>systems.json</code> neben dem Checkout wird automatisch gelesen. Richten Sie den Host auf <code>dist/index.js</code>.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Kopiert" data-fail="Markieren und kopieren">Kopieren</button><pre class="sh"><code>git clone https://github.com/williansaez/abap-adt-mcp.git
 cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></div>

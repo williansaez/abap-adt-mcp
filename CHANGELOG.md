@@ -309,22 +309,49 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
 
-## [Unreleased]
+## [3.0.0] - Unreleased
+
+### Upgrading from 2.8
+
+Most installations need no change. These behave differently from 2.8.4:
+
+- **`npx abap-adt-mcp` with no arguments, run in a terminal, now opens the local console** instead of starting the MCP server. Hosts start the server with pipes and are not affected. With `MCP_HTTP_PORT` set, a terminal start still serves HTTP. To start the stdio server by hand from a terminal, pass any argument, for example `npx abap-adt-mcp --stdio`.
+- **The audit log is on by default** in `~/.abap-adt-mcp/audit.jsonl` (rotated past 10 MB). It records tool, destination, outcome, duration and the arguments with secrets redacted; source code, SQL and other content are logged by size only. Set `MCP_AUDIT_FILE=off` to keep the 2.8 behaviour.
+- **Where the systems file is read from.** Without `SAP_SYSTEMS_FILE`, the server reads `~/.abap-adt-mcp/systems.json` when it exists (the file the console writes and the plugin reads), and that file now wins over the legacy `SAP_URL` variables. If you configured the server with `SAP_URL` and also have that file, remove one of them.
+- **The systems file is applied while the server runs.** Saving it applies changed policy within a few seconds, with no restart; changed or removed destinations lose their sessions and locks. Keep `~/.abap-adt-mcp` writable only by you.
+- **Two new tools in the always-on `core` toolset:** `openConsole` and `compareSystems`. Tool counts are now 191 with `all` and 124 with `focused`. `openConsole` is refused on the HTTP transport. No tool was removed or renamed.
+- **The RAP generator tools are stricter.** `rapGenGenerate` needs a package, validates and previews first and refuses when an object would not be created new; the `rapGen*` tools refuse while explicit locks are held; `rapGenPreview` returns the nested tree of newer releases.
+- **Policy.** `rapGenRun`, `transportAddObjects` and `transportRemoveObjects` follow `allowedPackages` and `allowedTransports` like the other write tools (the last two are refused when `allowedPackages` is set, since their package cannot be derived). `logpointLogs` returns runtime values and needs `allowDataPreview`; `logpointCreate` defaults to your own user.
+- **A console opened by the agent** (`openConsole`) can no longer change secret references, the address of a password or OAuth entry, or put `${env:...}` in a non-secret field, and a system it adds starts read-only.
+
+### Added
+
+- **Local console and single executable.** `npx abap-adt-mcp ui`, the `openConsole` tool, or the "ABAP ADT MCP" shortcut open a console in the browser to manage systems, import them from SAP Logon, read the audit log and the ADT trace, and export a log for support. Executables for Windows (x64) and macOS (arm64, x64) need no Node and no administrator rights; the Mac builds are signed and notarized, the Windows build is not signed. One-line installers: `install.sh` (Mac) and `install.ps1` (Windows). See docs/CONSOLE.md.
+- New tools, described below: `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete`, `compareSystems`, `rapGenRun`, `rapGenList`, `fioriPreviewUrl`, `transportRemoveObjects`, `transportAddObjects`, `transportSortAndCompress`, `deletionCheck`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, `setIamObjectContent`, `publishIamObject`, `openConsole`; `editObjectSource` gains `jsonSet` and `jsonRemove`.
 
 ### Fixed
+
+- `cross-spawn` updated to 7.1.2 (command injection on Windows, GHSA-ghv9-86vm-4v8m); `npm audit` reports no vulnerabilities.
+- `--check` no longer crashes on a system with an `http://` address.
+- Moving the default flag in the systems file no longer drops the sessions of two destinations; `compareSystems` works for class includes; `transportAddObjects` picks a modifiable task of the logged-on user; paths such as `__proto__` are refused in `jsonSet` and `rapGenRun` overrides.
+
+### Details by feature
+
+#### JSON writes
+#### Fixed
 - `setObjectSource`, `editObjectSource` and `setMethodSource` write objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects). abap-adt-api sent every non-XML source as `text/plain`, which SAP refuses with 415 Unsupported Media Type; a JSON source now goes back with the media type SAP returns when the same resource is read.
 
-## [Unreleased] - Editing JSON-format objects
+#### Editing JSON-format objects, transports, generators and IAM
 - `editObjectSource` mode (c) for objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects, application job templates): `jsonSet` (path -> value) and `jsonRemove` (paths) change properties without text anchors, keeping indentation and key order.
 - Every source write checks JSON sources before sending them: broken JSON is refused with its line and column instead of SAP's 400.
 - `setDomainProperties` saves a domain without fixed values. abap-adt-api left out the `valueInformation` block, or its `fixValues` element when the list was empty, and SAP refused the body ("System expected the element '{http://www.sap.com/dictionary/domain}fixValues'"), so such a domain stayed inactive with an empty type. The tool now always sends `valueInformation` with an empty `<doma:fixValues/>` when there are none.
-### Added
+#### Added
 - `transportRemoveObjects`: removes object entries from a modifiable request or its tasks (the organizer's Delete on an object list line), by type and name or all at once, whatever package the objects belong to. It addresses each entry at the task that holds it, by its position, and re-reads the list to report what was removed and what is still there, since SAP answers 200 even when it removes nothing. Use it to empty a request before `transportDelete` (TR861 "contains locked objects").
 - `transportAddObjects`: records object entries in a modifiable request or task (the organizer's Add object, `useraction="addobject"`) without locking the objects. It puts back into a request the deletion of objects that no longer exist, when their entries were removed before release and TADIR keeps them flagged as deleted (packages then refuse deletion with PAK 51). An Unclassified task is given type Development/Correction first, as SAP requires (TK127). Entries already listed are skipped, and the list is re-read to report what was added.
 - `transportSortAndCompress`: sorts and compresses a task's object list, which SAP requires before removing an entry listed more than once.
 - `deletionCheck` (read only): the check behind Eclipse's Delete dialog (`POST /sap/bc/adt/deletion/check`). It tells per object whether it can be deleted and why not, such as a package that still holds objects nodeContents does not show, or the request that locks it.
 
-### Fixed
+#### Fixed
 - `transportRemoveObjects` leaves CORR entries (merge and release comments) alone: SAP refuses to delete them and drops them together with the request.
 - When SAP creates a request and then refuses to finish it with "Request ... is locked" (TK 164), the `createTransport` error now names the request left behind and says how to release it (`dropSession`) and then reuse or delete it.
 - ADT generators are now read from the generator feed (`/sap/bc/adt/repository/generators`), as Eclipse's "Generate ABAP Repository Objects" does. Each generator's content, schema, validation, preview and run endpoints, with their media types, come from the feed, so the `rapGen*` tools work where the endpoint root differs from the fixed `/sap/bc/adt/businessservices/generators` (S/4HANA Cloud, newer on-premise releases). A link that is not at its expected path is refused, so a mislabeled link cannot turn a preview into a run. Systems without the feed keep the previous calls for `uiservice` and `webapiservice`.
@@ -339,9 +366,9 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 - New read-only tool `fioriPreviewUrl`: the Fiori Elements preview URLs of a service binding, one per entity set (root entity sets first), as ADT's "Preview" button opens them. OData V4 bindings (RAP, Business Configuration) are now covered; until now only OData V2 had preview URLs (`fetchServiceDetails`), and V4 bindings failed there. It notes when the binding is not published.
 - `fixEdits` accepts the proposal from `fixProposals` as a JSON string. Before, MCP clients could only pass a string and the call always failed. `fixProposals` and `fixEdits` now describe the behavior definition quick fixes ("Create behavior implementation class", "Create draft table") and warn that applying a create proposal may create repository objects.
 
-## [Unreleased] - Generator wizard in one call
+#### Generator wizard in one call
 - New tool `rapGenRun`: runs an ADT generator from start to Finish in one call, as the Eclipse wizard does. Initial validation, the proposal with name overrides (`overrides`, path -> value), content validation, preview, generation, activation of the planned objects and publishing of the service binding. It stops at the first failing step and names it; `dryRun=true` stops after the preview and writes nothing. For `smbc` it names the IAM steps that make the maintenance appear in "Custom Business Configurations".
-### Added
+#### Added
 - IAM Apps (SIA6) and Business Catalogs (SIA1) on S/4HANA Cloud, so a generated Business Configuration maintenance can reach the "Custom Business Configurations" app without Eclipse. New tools in the `services` toolset:
   - `iamServiceDetail` (read): the internal service name (srvcName) and the ready `<sia6:service>` element for an OData V4 binding, from `sia6/service/detail`, the call Eclipse makes.
   - `iamPublishStatus` (read): publishing state of an IAM App or catalog; for a catalog also the scope status and the assigned apps (`sia1/$bucapps`).
@@ -349,12 +376,14 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
   - `setIamObjectContent`: writes the whole object XML (services, S_TABU_NAM authorizations), locking by itself when no lock is held; refuses XML of another object.
   - `publishIamObject`: "Publish Locally" of an IAM App or catalog (`POST sia6/publish?application=` and `sia1/$publish?businessCatalogID=`, the parameter names SAP asks for, not the `name` of the discovery template).
 - All five tools checked live on a Public Cloud tenant: an MBC IAM App and a Business Catalog were created, filled, assigned and published locally (the catalog went from `u`/Off to `p`/On). The `publishStatus` of an IAM App already reads `p` right after creation, so `iamPublishStatus` reports `published` only for catalogs.
-## [Unreleased] - Dynamic logpoints and cross-system compare
+
+#### Dynamic logpoints and cross-system compare
 - New tools `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete` (toolset `runtime`): dynamic logpoints as in Eclipse ADT. Log a variable, a stack trace, an SQL or table buffer trace at a source line without a code change, then read the recorded values. `logpointCreate` builds the location from the source URL and line; that format is not yet verified against an Eclipse capture.
 - New server tool `compareSystems`: diff one object source between two destinations (Eclipse "Compare With > Other system"). Each side is read through `getObjectSource`, so login, policy and platform gates apply as usual.
-## [Unreleased] - Local console and hot reload
-- `npx abap-adt-mcp ui` (or a double click when started from a terminal) opens a local console in the browser: list, add, edit, rename, delete and test SSO systems in `systems.json`. It listens on `127.0.0.1` with a per-start token, writes the file atomically at mode 0600 with a `.bak` copy, and never overwrites a change made meanwhile in an editor. Basic and OAuth entries are shown, not edited. See docs/CONSOLE.md.
+
+#### Local console and hot reload
+- `npx abap-adt-mcp ui` (or a double click when started from a terminal) opens a local console in the browser: list, add, edit, rename, delete and test SSO systems in `systems.json`. It listens on `127.0.0.1` with a per-start token, writes the file atomically at mode 0600 with a `.bak` copy, and never overwrites a change made meanwhile in an editor. Every sign-in type and every field of `systems.json` can be edited; policy and TLS only in a console you opened yourself. See docs/CONSOLE.md.
 - New tool `openConsole` opens the same console from the agent. The agent never receives the page address, and policy settings are read-only in that console.
 - The server re-reads the systems file when it changes: changed or removed destinations are closed after their calls in flight end, the others keep their sessions, an invalid file is not applied, and a server in setup mode leaves it without a restart (`tools/list_changed` is sent).
 - With no arguments and a non-terminal stdin the process stays the MCP server, as before.
-- The audit trail is on by default in `~/.abap-adt-mcp/audit.jsonl` and rotates to `.1` past 10 MB; `MCP_AUDIT_FILE=off` turns it off. The console reads, filters and exports it (metadata only, users and hosts hidden) and imports systems from SAP Logon; those screens come with the console redesign.
+- The audit trail is on by default in `~/.abap-adt-mcp/audit.jsonl` and rotates to `.1` past 10 MB; `MCP_AUDIT_FILE=off` turns it off. The console reads, filters and exports it (metadata only, users and hosts hidden) and imports systems from SAP Logon.

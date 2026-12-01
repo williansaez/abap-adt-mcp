@@ -12,7 +12,7 @@ The server reads its destinations at startup (`src/lib/systems.ts`) and, when th
 |---|---|---|
 | 1 | `SAP_SYSTEMS` | Inline JSON map with the same shape as `systems.json`. Invalid JSON fails with `SAP_SYSTEMS is not valid JSON: ...`. When set, `SAP_SYSTEMS_FILE` is not even looked at. |
 | 2 | `SAP_SYSTEMS_FILE` | Path to the JSON file. If the file does not exist the loader falls through silently to the legacy variables (source 4), not to the auto-detected `systems.json`, because the variable replaces that path; a typo in the path therefore ends with `No ABAP systems configured`. |
-| 3 | `systems.json` next to the install | Resolved as `../../systems.json` from `dist/lib/` (where the loader lives), that is, the package root: the repository root for a source checkout, the package directory inside the npm cache for an `npx` install (where you will not put it). Useful for source checkouts only. |
+| 3 | `systems.json` in the default place | A `systems.json` in the package root (the repository root of a source checkout) if there is one, else `~/.abap-adt-mcp/systems.json`, the file the console writes and the plugin reads; the standalone executable always uses the second. **Since 3.0.0 this file wins over the legacy `SAP_URL` variables (source 4) as soon as it exists.** If you configured the server with `SAP_URL` and also have that file, remove one of them. |
 | 4 | Legacy single-system variables | `SAP_URL` plus `SAP_CLIENT`, `SAP_LANGUAGE`, `SAP_USER`, `SAP_PASSWORD`, `SAP_TLS_INSECURE`, the `SAP_SSO2_*` set and the `SAP_OAUTH_*` set. One implicit destination named `default` (or the value of `SAP_DEFAULT_DESTINATION`). |
 
 With none of the four the server exits with `[abap-adt-mcp] Fatal: No ABAP systems configured. Provide systems.json, SAP_SYSTEMS, SAP_SYSTEMS_FILE, or SAP_URL.` and status 1. A `.env` file next to `package.json` is loaded with `dotenv` before anything else, so a source checkout can keep the legacy variables there (see [.env.example](env.example)); variables already present in the environment are not overridden by `.env`.
@@ -516,7 +516,7 @@ Snippets and class runs can read any table the SAP user may read, which is why t
 
 ## 4. Toolsets
 
-Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (173 tools in total):
+Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (191 tools in total):
 
 | Toolset | Tools | Contents | In `focused` |
 |---|---|---|---|
@@ -537,7 +537,7 @@ Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publis
 | `debugger` | 13 | ADT debugger | no |
 | `traces` | 9 | ABAP runtime traces | no |
 
-Presets: `all` (default, 173 tools) and `focused` (`core` plus the eight toolsets marked yes, 114 tools).
+Presets: `all` (default, 191 tools) and `focused` (`core` plus the eight toolsets marked yes, 124 tools).
 
 `MCP_TOOLSETS` takes either one preset name or a comma-separated list of toolset names; a preset mixed into a list is an error, because `all` and `focused` are not toolset names. `MCP_DISABLED_TOOLSETS` removes toolsets from whatever was selected. `core` is always on: listing it in `MCP_DISABLED_TOOLSETS` has no effect. Unknown names fail at startup with `MCP_TOOLSETS names unknown toolset(s): debuger. Valid: core, source, ...; presets: all, focused`, so a typo cannot silently hide tools. When fewer than all toolsets are active the server logs `Active toolsets: ... (N tools)` on stderr, and `healthcheck` and `listSystems` report `activeToolsets`.
 
@@ -805,7 +805,7 @@ docker run -d --name abap-adt-mcp \
   -e ECC_PASSWORD \
   -e MCP_HTTP_PORT=2236 -e MCP_HTTP_HOST=0.0.0.0 -e MCP_HTTP_TOKEN="$(openssl rand -hex 32)" \
   -p 127.0.0.1:2236:2236 \
-  ghcr.io/williansaez/abap-adt-mcp:v2.8.4
+  ghcr.io/williansaez/abap-adt-mcp:v3.0.0
 ```
 
 `MCP_HTTP_HOST=0.0.0.0` is needed because the default loopback bind is unreachable through the published port; `-p 127.0.0.1:2236:2236` keeps the port off the network, and the reverse proxy of the previous section points at `127.0.0.1:2236` as before. Without `MCP_HTTP_PORT` the container speaks stdio (`docker run -i`), which is how a desktop host would start it.
@@ -856,7 +856,7 @@ The server key `abap-adt-mcp` is the prefix of every tool name in Claude Code (`
   "mcpServers": {
     "abap-adt-mcp": {
       "command": "npx",
-      "args": ["-y", "abap-adt-mcp@2.8.4"],
+      "args": ["-y", "abap-adt-mcp@3.0.0"],
       "env": {
         "SAP_SYSTEMS_FILE": "/Users/me/.abap-adt-mcp/systems.json",
         "MCP_TOOLSETS": "focused",
@@ -883,7 +883,7 @@ If the host cannot find `npx` (`spawn npx ENOENT` in its log), put the absolute 
 export ECC_PASSWORD="$(security find-generic-password -s abap-adt-mcp-ECC -w)"
 export SAP_SYSTEMS_FILE="$HOME/.abap-adt-mcp/systems.json"
 export MCP_TOOLSETS=focused
-exec npx -y abap-adt-mcp@2.8.4
+exec npx -y abap-adt-mcp@3.0.0
 ```
 
 `sso` entries need none of this, which is one more reason they are the default for S/4HANA Cloud.
@@ -921,7 +921,7 @@ Or a project `.mcp.json` with the same `mcpServers` object as above. The reposit
                "-v", "/Users/me/.abap-adt-mcp/systems.json:/config/systems.json:ro",
                "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
                "-e", "ECC_PASSWORD",
-               "ghcr.io/williansaez/abap-adt-mcp:v2.8.4"],
+               "ghcr.io/williansaez/abap-adt-mcp:v3.0.0"],
       "env": { "ECC_PASSWORD": "..." }
     }
   }

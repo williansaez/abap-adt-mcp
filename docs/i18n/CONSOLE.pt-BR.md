@@ -10,8 +10,8 @@ O console é uma página no navegador onde você adiciona, edita e testa seus si
 ## O que ele faz
 
 - Lista todos os sistemas do arquivo, com um botão **Testar conexão** em cada um. O teste confere se o endereço responde por HTTPS com um certificado válido; não envia credenciais nem faz login.
-- Adiciona, edita, renomeia e exclui sistemas que entram pelo navegador (SSO): nome, URL, client, idioma, sistema padrão e, quando foi você quem abriu o console, a política de somente leitura.
-- Mostra as entradas `basic` e `oauth` sem alterá-las. Essas são editadas à mão ([CONFIGURATION.md](../CONFIGURATION.md)); senhas e segredos OAuth ficam em referências `${env:VAR}`, nunca no arquivo.
+- Adiciona, edita, renomeia e exclui sistemas, com todos os campos do `systems.json` e todos os tipos de login (SSO pelo navegador, `sso2`, usuário e senha, OAuth). Senhas e segredos OAuth são escritos como referências `${env:VAR}`, nunca como texto no arquivo. Política e TLS só mudam num console que você mesmo abriu.
+- Importa sistemas do SAP Logon (SAP GUI), mostra o log de auditoria e o trace do ADT e exporta um log para o suporte só com metadados.
 - Salva com segurança: o arquivo mantém o modo 0600, a versão anterior fica em `systems.json.bak`, e uma alteração feita nesse meio-tempo num editor nunca é sobrescrita (o console pede para recarregar).
 
 ## As alterações valem sem reiniciar
@@ -58,4 +58,4 @@ Se você não tem o Node instalado, baixe o executável do seu sistema na [últi
 
 ## Próximos passos
 
-A importação do SAP Logon (SAP GUI) está prevista para uma versão seguinte.
+Senhas e segredos OAuth só podem ser referências `${env:VAR}` até que haja suporte ao cofre do sistema.
