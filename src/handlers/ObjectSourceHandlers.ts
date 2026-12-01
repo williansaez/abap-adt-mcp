@@ -1,5 +1,6 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { writeObjectSource } from '../lib/sourceWrite.js';
+import { applyJsonEdits } from '../lib/jsonEdit.js';
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
 import { session_types } from "abap-adt-api";
@@ -85,7 +86,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       },
       {
         name: 'editObjectSource',
-        description: 'Applies a targeted edit to an ABAP object without sending the full source. Always re-fetches the current source from SAP first, so the edit lands on the latest remote version. Two modes: (a) replacements: a JSON array of {oldText, newText} where each oldText must occur exactly once in the current source (0 or several matches fail with the candidate lines, so re-read and refine); this is robust to line-number drift after earlier edits. (b) line range: replace lines [startLine, endLine] (inclusive, 1-based) with newText; endLine = startLine - 1 inserts; empty newText deletes; pass expectedText (exact current content of the range, joined with \\n) to fail fast on stale reads. Locks and unlocks automatically (or reuses a lockHandle you pass); the write back is a full setObjectSource of the edited source, optionally activated with activate=true.',
+        description: 'Applies a targeted edit to an ABAP object without sending the full source. Always re-fetches the current source from SAP first, so the edit lands on the latest remote version. Two modes: (a) replacements: a JSON array of {oldText, newText} where each oldText must occur exactly once in the current source (0 or several matches fail with the candidate lines, so re-read and refine); this is robust to line-number drift after earlier edits. (b) line range: replace lines [startLine, endLine] (inclusive, 1-based) with newText; endLine = startLine - 1 inserts; empty newText deletes; pass expectedText (exact current content of the range, joined with \\n) to fail fast on stale reads. (c) JSON objects (transport object definitions, Business Configuration objects, application job templates): jsonSet and/or jsonRemove change properties by path, keep the indentation and key order, and need no text anchors; invalid JSON is refused before anything is sent to SAP. Locks and unlocks automatically (or reuses a lockHandle you pass); the write back is a full setObjectSource of the edited source, optionally activated with activate=true.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -113,6 +114,16 @@ export class ObjectSourceHandlers extends BaseHandler {
             expectedText: {
               type: 'string',
               description: 'Optional safety check: exact current text of lines [startLine, endLine] joined with \\n. If it does not match what SAP currently has, the edit is rejected instead of applied.',
+              optional: true
+            },
+            jsonSet: {
+              type: 'string',
+              description: 'Mode (c), JSON sources only: JSON object of path -> new value, e.g. {"header.description": "Parameters", "transportObject": ""}. Paths use dots and [n] for array items (fields[0].name); missing objects on the way are created.',
+              optional: true
+            },
+            jsonRemove: {
+              type: 'string',
+              description: 'Mode (c), JSON sources only: JSON array of paths to delete, e.g. ["showTransportSelectionStrip"]. A path that does not exist fails the edit.',
               optional: true
             },
             lockHandle: { type: 'string', description: 'Optional: lock handle from lock when you hold the lock yourself. Omit to let the server lock/unlock around this edit.', optional: true },
@@ -295,6 +306,22 @@ export class ObjectSourceHandlers extends BaseHandler {
       // guaranteed to be based on the current remote version, not a stale
       // local copy from earlier in the conversation.
       const fullSource = await this.adtclient.getObjectSource(args.objectSourceUrl);
+
+      if (args.jsonSet !== undefined || args.jsonRemove !== undefined) {
+        // Mode (c): rewrite the whole JSON document through the line-range path below.
+        const parseArg = (v: any, what: string) => {
+          if (v === undefined || typeof v === 'object') return v;
+          try { return JSON.parse(String(v)); } catch { throw new McpError(ErrorCode.InvalidParams, `${what} must be JSON`); }
+        };
+        let edited;
+        try {
+          edited = applyJsonEdits(fullSource, parseArg(args.jsonSet, 'jsonSet'), parseArg(args.jsonRemove, 'jsonRemove'));
+        } catch (e: any) {
+          throw new McpError(ErrorCode.InvalidParams, e.message);
+        }
+        args = { ...args, startLine: 1, endLine: fullSource.split('\n').length, newText: edited.text.replace(/\r?\n$/, ''), expectedText: undefined };
+        if (/\r?\n$/.test(fullSource)) args.endLine -= 1;
+      }
 
       if (args.replacements !== undefined) {
         return await this.applyReplacements(args, fullSource, startTime);

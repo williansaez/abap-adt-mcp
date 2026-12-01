@@ -313,3 +313,7 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `setObjectSource`, `editObjectSource` and `setMethodSource` write objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects). abap-adt-api sent every non-XML source as `text/plain`, which SAP refuses with 415 Unsupported Media Type; a JSON source now goes back with the media type SAP returns when the same resource is read.
+
+## [Unreleased] - Editing JSON-format objects
+- `editObjectSource` mode (c) for objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects, application job templates): `jsonSet` (path -> value) and `jsonRemove` (paths) change properties without text anchors, keeping indentation and key order.
+- Every source write checks JSON sources before sending them: broken JSON is refused with its line and column instead of SAP's 400.

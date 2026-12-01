@@ -9,10 +9,13 @@ type Client = {
   httpClient: { request(url: string, opts: any): Promise<{ body: string; headers?: Record<string, any> }> };
 };
 
+import { parseJsonSource } from './jsonEdit.js';
+
 export const isJsonSource = (source: string) => /^\s*[{[]/.test(source);
 
 export async function writeObjectSource(client: Client, url: string, source: string, lockHandle: string, transport?: string): Promise<void> {
   if (!isJsonSource(source)) return client.setObjectSource(url, source, lockHandle, transport);
+  parseJsonSource(source);
   const read = await client.httpClient.request(url, { headers: { Accept: '*/*' } });
   const type = String(read.headers?.['content-type'] ?? read.headers?.['Content-Type'] ?? '') || 'application/json';
   const qs: Record<string, string> = { lockHandle };

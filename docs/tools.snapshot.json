@@ -867,6 +867,8 @@
         "endLine",
         "newText",
         "expectedText",
+        "jsonSet",
+        "jsonRemove",
         "lockHandle",
         "transport",
         "activate"

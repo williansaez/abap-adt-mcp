@@ -250,3 +250,31 @@ describe('getObjectSource URL handling', () => {
     expect(calls).toEqual(['/sap/bc/adt/oo/classes/zcl_a/includes/implementations', '/sap/bc/adt/applicationjob/templates/zjob', '/sap/bc/adt/applicationjob/templates/zjob/source/main']);
   });
 });
+
+describe('editObjectSource on JSON sources', () => {
+  const TOBJ_URL = '/sap/bc/adt/transportobject/objects/zt/source/main';
+  function jsonHandler(src: string) {
+    const { client, handler } = makeHandler(src);
+    client.httpClient = {
+      request: jest.fn(async (_u: string, opts: any) => {
+        if (opts.method === 'PUT') { client.source = opts.body; return { body: '' }; }
+        return { body: client.source, headers: { 'content-type': 'application/vnd.sap.adt.blues.v1+json' } };
+      })
+    };
+    return { client, handler };
+  }
+
+  it('changes properties by path and writes the whole document with the read media type', async () => {
+    const { client, handler } = jsonHandler('{\n  "a": 1,\n  "strip": true\n}\n');
+    await handler.handle('editObjectSource', { objectSourceUrl: TOBJ_URL, jsonSet: '{"a": 2}', jsonRemove: '["strip"]', lockHandle: 'LH' });
+    expect(client.source).toBe('{\n  "a": 2\n}\n');
+    const put = client.httpClient.request.mock.calls.find((c: any) => c[1].method === 'PUT');
+    expect(put[1].headers['Content-Type']).toBe('application/vnd.sap.adt.blues.v1+json');
+  });
+
+  it('refuses broken JSON before sending anything', async () => {
+    const { client, handler } = jsonHandler('{\n  "a": 1\n}');
+    await expect(handler.handle('setObjectSource', { objectSourceUrl: TOBJ_URL, source: '{ "a": 1, }', lockHandle: 'LH' })).rejects.toThrow(/not valid JSON/);
+    expect(client.httpClient.request).not.toHaveBeenCalledWith(TOBJ_URL, expect.objectContaining({ method: 'PUT' }));
+  });
+});
