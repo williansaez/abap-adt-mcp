@@ -907,6 +907,8 @@ function summaryOf(g) {
 function paintSummaries() { for (const g of Object.keys(summaryEls)) summaryEls[g].replaceChildren(...summaryOf(g)); }
 
 const DOC = 'https:' + '//github.com/williansaez/abap-adt-mcp/blob/main/docs/CONFIGURATION.md#';
+// The SDK is licensed by SAP and cannot be shipped: the form links to the download page (needs an S-user).
+const RFC_SDK = 'https:' + '//me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50';
 // Presets fill the policy fields; "exact" keeps what a preset means by an absent key or an explicit false.
 const PRESETS = [
   { id: 'dev', name: 'presetDev', v: { 'policy.allowedPackages': ['Z*', '$*'], 'policy.deniedTools': ['transportRelease', 'transportDelete', 'deleteObject'] } },
@@ -962,7 +964,7 @@ function fixedGroup(g, first) {
 }
 function rfcGroup() {
   const fields = inGroup('rfc');
-  return valueOf('transport') === 'rfc' && fields.length ? $('section', { class: 'fgroup' }, $('h3', {}, t('g_rfc')), $('p', { class: 'intro' }, t('i_rfc')), bodyOf(fields)) : null;
+  return valueOf('transport') === 'rfc' && fields.length ? $('section', { class: 'fgroup' }, $('h3', {}, t('g_rfc')), $('p', { class: 'intro' }, t('i_rfc'), ' ', $('a', { class: 'learn', href: RFC_SDK, target: '_blank', rel: 'noopener noreferrer' }, t('rfcSdk'))), bodyOf(fields)) : null;
 }
 
 // Builds the form again from the draft (a choice changed what is shown) and keeps the focus.
