@@ -1,5 +1,6 @@
 import { PAGE_HTML } from '../page';
 import { MESSAGES } from '../i18n';
+import { FIELDS } from '../schema';
 
 describe('console page', () => {
   it('loads nothing from outside the console', () => {
@@ -18,5 +19,24 @@ describe('console page', () => {
 
   it('embeds the messages', () => {
     expect(PAGE_HTML).toContain(JSON.stringify(MESSAGES));
+  });
+
+  it('no message holds a dollar sign or a tag', () => {
+    for (const lang of Object.values(MESSAGES)) for (const v of Object.values(lang)) expect(v).not.toMatch(/[$<]/);
+  });
+
+  it('has a label and a help text for every field, in both languages', () => {
+    for (const [name, lang] of Object.entries(MESSAGES) as [string, Record<string, string>][]) {
+      const missing: string[] = [];
+      for (const f of FIELDS) {
+        const id = f.key.replace(/\./g, '_');
+        const need = [`f_${id}`];
+        if (!f.secret && f.key !== 'authType') need.push(`h_${id}`);
+        for (const o of f.options ?? []) need.push(`o_${id}_${o}`);
+        if (f.key === 'authType') for (const o of f.options ?? []) need.push(`h_authType_${o}`);
+        for (const k of need) if (!lang[k]) missing.push(k);
+      }
+      expect({ name, missing }).toEqual({ name, missing: [] });
+    }
   });
 });
