@@ -301,6 +301,15 @@ describe('console server', () => {
     expect(res.body.error).toMatch(/client is required/);
   });
 
+  it('listens on a fixed port when asked', async () => {
+    const probe = await start({ systemsFile: tmpFile() });
+    const port = probe.port;
+    await probe.close();
+    const h = await start({ systemsFile: tmpFile(), port });
+    expect(h.port).toBe(port);
+    expect(h.url).toContain(`127.0.0.1:${port}/`);
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });

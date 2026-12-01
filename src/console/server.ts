@@ -26,6 +26,8 @@ export interface ConsoleOptions {
   sapLogonFiles?: string[];
   /** Audit and trace files; defaults to MCP_AUDIT_FILE / MCP_ADT_TRACE_FILE, else ~/.abap-adt-mcp. */
   logFiles?: Record<LogKind, string>;
+  /** Fixed port (development preview); default: any free port. */
+  port?: number;
 }
 
 export interface ConsoleHandle {
@@ -263,7 +265,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(opts.port ?? 0, '127.0.0.1', () => {
       port = (server.address() as any).port;
       resolve({
         url: `http://127.0.0.1:${port}/#token=${token}`,
