@@ -20,8 +20,10 @@ export const SECRET_KEYS = ['password', 'gitPassword', 'oauth.clientSecret', 'tl
 export const MAX_SECRET_BYTES = 1500;
 
 const originOf = (u: unknown) => { try { return new URL(String(u)).origin; } catch { return String(u ?? '').trim().toLowerCase(); } };
-/** Where a secret is sent: the address its name is tied to. gitPassword and tls.passphrase are not tied to an entry address. */
-const DESTINATION: Record<string, (entry: any) => unknown> = { password: (e) => e?.url, 'oauth.clientSecret': (e) => e?.oauth?.tokenUrl };
+/** The address a value is tied to; gitPassword and tls.passphrase are not tied to an entry address. */
+const addressFor = (field: string, entry: any): unknown =>
+  field === 'password' ? entry?.url : field === 'oauth.clientSecret' ? entry?.oauth?.tokenUrl : undefined;
+const hasAddress = (field: string) => field === 'password' || field === 'oauth.clientSecret';
 
 /**
  * A secret is stored under SYSTEM.FIELD.RANDOM[.BINDING]. The random part is new for every write, so saving never
@@ -29,8 +31,10 @@ const DESTINATION: Record<string, (entry: any) => unknown> = { password: (e) => 
  * edited to send it somewhere else no longer matches, and the server refuses to read it out.
  */
 export function bindingOf(field: string, entry: any): string | undefined {
-  const dest = DESTINATION[field];
-  return dest ? crypto.createHash('sha256').update(originOf(dest(entry))).digest('hex').slice(0, 8) : undefined;
+  if (!hasAddress(field)) return undefined;
+  // The hashed text is the public origin of an address (a URL), not a secret.
+  const origin = originOf(addressFor(field, entry));
+  return crypto.createHash('sha256').update(origin).digest('hex').slice(0, 8);
 }
 export function newSecretName(system: string, field: string, entry: any): string {
   const binding = bindingOf(field, entry);
