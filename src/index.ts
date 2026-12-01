@@ -23,7 +23,10 @@ import { CookieHttpClient } from './lib/cookieHttpClient.js';
 import { RfcHttpClient, nwRfcConnector, rfcLogonParams, logonTicketOf } from './lib/rfc/rfcHttpClient.js';
 import { browserLogin } from './lib/browserLogin.js';
 import { getSso2Cookies } from './lib/sso2TicketProvider.js';
-import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError } from './lib/systems.js';
+import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath } from './lib/systems.js';
+import { startupMode } from './lib/startupMode.js';
+import { startConsole } from './console/server.js';
+import { openBrowser } from './lib/openBrowser.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -954,21 +957,36 @@ export class AbapAdtServer extends Server {
 }
 
 // Start only when executed directly (tests and tooling import the class).
-if (require.main === module && process.argv.includes('--version')) {
-  process.stdout.write(PACKAGE_VERSION + '\n');
-} else if (require.main === module && process.argv.includes('--check')) {
-  // Terminal self-check (lib/selfCheck.ts): not an MCP session, stdout is free.
-  runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
-} else if (require.main === module) {
-  let server: AbapAdtServer;
-  try {
-    server = new AbapAdtServer();
-  } catch (error: any) {
-    console.error(`[abap-adt-mcp] Fatal: ${error?.message || error}`);
-    process.exit(1);
+if (require.main === module) {
+  switch (startupMode(process.argv, Boolean(process.stdin.isTTY))) {
+    case 'version':
+      process.stdout.write(PACKAGE_VERSION + '\n');
+      break;
+    case 'check':
+      // Terminal self-check (lib/selfCheck.ts): not an MCP session, stdout is free.
+      runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
+      break;
+    case 'console':
+      startConsole({ systemsFile: systemsFilePath(), policyEditable: true }).then((h) => {
+        console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
+        openBrowser(h.url);
+      }).catch((error) => {
+        console.error(`[abap-adt-mcp] Fatal: could not start the console: ${error?.message || error}`);
+        process.exit(1);
+      });
+      break;
+    default: {
+      let server: AbapAdtServer;
+      try {
+        server = new AbapAdtServer();
+      } catch (error: any) {
+        console.error(`[abap-adt-mcp] Fatal: ${error?.message || error}`);
+        process.exit(1);
+      }
+      server.run().catch((error) => {
+        console.error('Fatal error running server:', error);
+        process.exit(1);
+      });
+    }
   }
-  server.run().catch((error) => {
-    console.error('Fatal error running server:', error);
-    process.exit(1);
-  });
 }

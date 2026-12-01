@@ -1,0 +1,158 @@
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import { startConsole, ConsoleHandle } from '../server';
+import { readStore } from '../../lib/systemsStore';
+
+jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+interface Res { status: number; body: any }
+
+function call(h: ConsoleHandle, method: string, p: string, body?: unknown, headers: Record<string, string> = {}): Promise<Res> {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request({
+      host: '127.0.0.1', port: h.port, method, path: p,
+      headers: { 'X-Console-Token': h.token, 'Content-Type': 'application/json', ...headers },
+    }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => {
+        let parsed: any = text;
+        try { parsed = JSON.parse(text); } catch { /* html or empty */ }
+        resolve({ status: res.statusCode || 0, body: parsed });
+      });
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+function tmpFile(content?: unknown): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-'));
+  const file = path.join(dir, 'systems.json');
+  if (content !== undefined) fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content), { mode: 0o600 });
+  return file;
+}
+
+const SSO = { url: 'https://dev.example:44300', client: '100' };
+const BASIC = { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: '${env:ECC_PW}' };
+
+describe('console server', () => {
+  const open: ConsoleHandle[] = [];
+  const start = async (opts: Partial<Parameters<typeof startConsole>[0]> & { systemsFile: string }) => {
+    const h = await startConsole({ policyEditable: true, env: { SAP_SYSTEMS_FILE: opts.systemsFile }, ...opts });
+    open.push(h);
+    return h;
+  };
+  afterAll(async () => { for (const h of open) await h.close(); });
+
+  it('url carries the token in the fragment only', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect(h.url).toBe(`http://127.0.0.1:${h.port}/#token=${h.token}`);
+  });
+
+  it('401 without token, 421 with a foreign Host', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect((await call(h, 'GET', '/api/state', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+    expect((await call(h, 'GET', '/api/state', undefined, { Host: 'evil.example' })).status).toBe(421);
+  });
+
+  it('serves the page without a token', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/', undefined, { 'X-Console-Token': '' });
+    expect(res.status).toBe(200);
+    expect(String(res.body)).toMatch(/<html/i);
+  });
+
+  it('initial state without file', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/api/state');
+    expect(res.body).toMatchObject({ exists: false, systems: [], source: 'file', policyEditable: true, version: 'none' });
+  });
+
+  it('creates an SSO entry', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file });
+    const res = await call(h, 'PUT', '/api/systems/DEV', { version: 'none', entry: SSO });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw).toEqual({ DEV: SSO });
+  });
+
+  it('refuses a basic entry from the console', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect((await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: BASIC })).status).toBe(400);
+  });
+
+  it('refuses to edit an existing basic entry and masks its secret', async () => {
+    const file = tmpFile({ ECC: BASIC });
+    const h = await start({ systemsFile: file });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    expect(state.systems[0]).toMatchObject({ name: 'ECC', editable: false, entry: { password: '***' } });
+    const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: SSO });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/Edit this entry by hand in/);
+  });
+
+  it('409 when the file changed on disk', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    const manual = JSON.stringify({ HAND: { url: 'https://hand.example' } });
+    fs.writeFileSync(file, manual);
+    const later = new Date(Date.now() + 2000);
+    fs.utimesSync(file, later, later);
+    expect((await call(h, 'PUT', '/api/systems/QAS', { version, entry: SSO })).status).toBe(409);
+    expect(fs.readFileSync(file, 'utf8')).toBe(manual);
+  });
+
+  it('invalid JSON on disk: reported, never overwritten', async () => {
+    const file = tmpFile('{ nope');
+    const h = await start({ systemsFile: file });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    expect(state.parseError).toMatch(/JSON/);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: state.version, entry: SSO })).status).toBe(409);
+    expect(fs.readFileSync(file, 'utf8')).toBe('{ nope');
+  });
+
+  it('name rules, duplicates and rename', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    let { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/a%20b', { version, entry: SSO })).status).toBe(400);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: SSO, create: true })).status).toBe(409);
+    const res = await call(h, 'PUT', '/api/systems/QAS', { version, entry: SSO, renameFrom: 'DEV' });
+    expect(res.status).toBe(200);
+    expect(Object.keys(readStore(file).raw)).toEqual(['QAS']);
+    version = res.body.version;
+    expect((await call(h, 'DELETE', `/api/systems/QAS?version=${encodeURIComponent(version)}`)).status).toBe(200);
+    expect(readStore(file).raw).toEqual({});
+  });
+
+  it('policy is read-only when policyEditable is false', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const locked = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(locked, 'GET', '/api/state')).body;
+    const withPolicy = { ...SSO, policy: { readOnly: false } };
+    expect((await call(locked, 'PUT', '/api/systems/DEV', { version, entry: withPolicy })).status).toBe(403);
+    const free = await start({ systemsFile: file, policyEditable: true });
+    expect((await call(free, 'PUT', '/api/systems/DEV', { version, entry: withPolicy })).status).toBe(200);
+  });
+
+  it('423 when the configuration comes from the environment', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
+    expect((await call(h, 'GET', '/api/state')).body.source).toBe('env');
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: 'none', entry: SSO })).status).toBe(423);
+  });
+
+  it('test runs the injected probe', async () => {
+    const probeFn = jest.fn().mockResolvedValue({ level: 'ok', text: 'DEV: reachable' });
+    const h = await start({ systemsFile: tmpFile({ DEV: SSO }), probeFn });
+    const res = await call(h, 'POST', '/api/systems/DEV/test');
+    expect(res.body).toEqual({ level: 'ok', text: 'DEV: reachable' });
+    expect(probeFn.mock.calls[0][0]).toMatchObject({ name: 'DEV', url: SSO.url });
+  });
+});
