@@ -24,6 +24,18 @@ describe('selfCheck', () => {
     expect(line.text).toMatch(/X: .*ECONNREFUSED.*port/);
   });
 
+  it('probes an http:// destination without crashing', async () => {
+    const http = await import('http');
+    const srv = http.createServer((_q, r) => { r.statusCode = 401; r.end(); });
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    try {
+      const port = (srv.address() as any).port;
+      const line = await probe({ name: 'H', url: `http://127.0.0.1:${port}`, authType: 'basic', user: 'u', password: 'p' }, 2000);
+      expect(line).toMatchObject({ level: 'ok' });
+      expect(line.text).toMatch(/answers HTTP 401/);
+    } finally { srv.close(); }
+  });
+
   it('fails with the setup text when no systems file exists', async () => {
     const out: string[] = [];
     const code = await runSelfCheck('9.9.9', { SAP_SYSTEMS_FILE: '/nonexistent/systems.json' }, (l) => out.push(l));

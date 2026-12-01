@@ -6,6 +6,7 @@
  * are sent: an HTTP 401 from /sap/bc/adt/discovery counts as reachable.
  */
 import fs from 'fs';
+import http from 'http';
 import https from 'https';
 import { readSystems, SystemConfig, NoSystemsConfiguredError } from './systems.js';
 import { buildHttpsAgent } from './tls.js';
@@ -44,14 +45,15 @@ export function checkBrowser(systems: SystemConfig[], env: NodeJS.ProcessEnv = p
 export function probe(sys: SystemConfig, timeoutMs = 10000): Promise<CheckLine> {
   const url = new URL('/sap/bc/adt/discovery', sys.url);
   return new Promise((resolve) => {
-    let agent: https.Agent;
+    const plain = url.protocol === 'http:'; // the console and the docs allow http:// for on-prem test systems
+    let agent: http.Agent;
     try {
-      agent = buildHttpsAgent(sys.tls, sys.insecureTls);
+      agent = plain ? new http.Agent() : buildHttpsAgent(sys.tls, sys.insecureTls);
     } catch (e: any) {
       resolve({ level: 'fail', text: `${sys.name}: ${e.message}` });
       return;
     }
-    const req = https.get(url, { agent, timeout: timeoutMs }, (res) => {
+    const req = (plain ? http : https).get(url, { agent, timeout: timeoutMs }, (res) => {
       res.resume();
       const status = res.statusCode || 0;
       const level: CheckLevel = status === 404 ? 'warn' : 'ok';
