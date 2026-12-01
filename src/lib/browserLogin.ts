@@ -18,7 +18,9 @@ const dynamicImport = new Function('specifier', 'return import(specifier)') as (
 let puppeteerModule: Promise<Puppeteer> | undefined;
 function loadPuppeteer(): Promise<Puppeteer> {
   if (!puppeteerModule) {
-    puppeteerModule = dynamicImport('puppeteer-core').then((m: any) => (m.default ?? m) as Puppeteer);
+    // The single executable has no node_modules: its build registers a loader that esbuild has bundled.
+    const bundled = (globalThis as any).__ABAP_ADT_MCP_PUPPETEER__ as (() => Promise<any>) | undefined;
+    puppeteerModule = (bundled ? bundled() : dynamicImport('puppeteer-core')).then((m: any) => (m.default ?? m) as Puppeteer);
   }
   return puppeteerModule;
 }

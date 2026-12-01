@@ -1,12 +1,29 @@
 name: Standalone binaries
 
-# Reusable: release.yml calls it on a tag; the other two triggers are a dry run
-# (build, sign if the secrets exist, smoke test) that publishes nothing.
+# Reusable: release.yml calls it on a tag. The other triggers are a dry run (build, ad hoc
+# signature, smoke test of the installers) that publishes nothing and never sees the signing
+# secrets: those are only read on a tag.
 on:
   workflow_call:
+    secrets:
+      MACOS_CERT_P12_BASE64: { required: false }
+      MACOS_CERT_PASSWORD: { required: false }
+      APPLE_API_KEY_ID: { required: false }
+      APPLE_API_ISSUER_ID: { required: false }
+      APPLE_API_KEY_P8_BASE64: { required: false }
+      APPLE_TEAM_ID: { required: false }
   workflow_dispatch:
-  push:
-    branches: [feat/console-exe]
+  pull_request:
+    paths:
+      - install.sh
+      - install.ps1
+      - scripts/build-sea.js
+      - src/lib/shortcuts.ts
+      - src/lib/appWindow.ts
+      - src/lib/consoleLock.ts
+      - src/index.ts
+      - .github/workflows/sea-binaries.yml
+      - packaging/**
 
 permissions:
   contents: read
@@ -33,18 +50,20 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
+      # No lifecycle scripts: this job later holds the signing certificate.
+      - run: npm ci --ignore-scripts
       - run: npm run sea:build
 
       - name: Sign and notarize (macOS)
         if: runner.os == 'macOS'
         env:
-          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          MACOS_CERT_P12_BASE64: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_P12_BASE64 || '' }}
+          MACOS_CERT_PASSWORD: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_API_ISSUER_ID || '' }}
+          APPLE_API_KEY_P8_BASE64: ${{ github.ref_type == 'tag' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
+          APPLE_TEAM_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_TEAM_ID || '' }}
         run: |
           set -euo pipefail
           BIN=build/sea/abap-adt-mcp
@@ -52,6 +71,8 @@ jobs:
           ENT=packaging/macos/entitlements.plist
           if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ] || [ -z "$APPLE_API_KEY_ID" ] \
              || [ -z "$APPLE_API_ISSUER_ID" ] || [ -z "$APPLE_API_KEY_P8_BASE64" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            # A release must never ship Mac binaries that Gatekeeper blocks.
+            if [ "$IS_TAG" = true ]; then echo "signing secrets are missing: refusing to release unsigned Mac binaries" >&2; exit 1; fi
             codesign --sign - --force --entitlements "$ENT" "$BIN"
             echo "::warning::Signing secrets are missing: $TARGET is signed ad hoc and NOT notarized (Gatekeeper will block it)."
             NOTARIZE=0

@@ -11,8 +11,13 @@ const name = process.env.SEA_OUT || (process.platform === 'win32' ? 'abap-adt-mc
 try { require('node:sea'); } catch { fail('this Node has no single executable support (use the official build from nodejs.org)'); }
 fs.mkdirSync(out, { recursive: true });
 
+// The server loads puppeteer-core (browser SSO, the default sign-in) by a dynamic import that esbuild cannot
+// see, and a single executable has no node_modules. This entry bundles it and hands the server a loader.
+const entry = path.join(out, 'entry.js');
+fs.writeFileSync(entry, `globalThis.__ABAP_ADT_MCP_PUPPETEER__ = () => import('puppeteer-core');\nrequire(${JSON.stringify(path.join(__dirname, '..', 'dist', 'index.js'))});\n`);
+
 require('esbuild').buildSync({
-  entryPoints: [path.join(__dirname, '..', 'dist', 'index.js')],
+  entryPoints: [entry],
   bundle: true, platform: 'node', target: 'node26', format: 'cjs',
   outfile: path.join(out, 'main.js'), logLevel: 'warning',
 });
