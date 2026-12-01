@@ -433,8 +433,8 @@ export class NoSystemsConfiguredError extends Error {
     super(
       `No ABAP systems configured: ${systemsFile} does not exist. ` +
       'Ask the agent to set up abap-adt-mcp (skill abap-adt-mcp-setup) or write the file by hand ' +
-      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), then restart the MCP server ' +
-      '(/reload-plugins in Claude Code).'
+      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), or open the console (npx abap-adt-mcp ui). ' +
+      'Once the file is saved the running server picks it up within a few seconds (or reload the MCP server).'
     );
     this.name = 'NoSystemsConfiguredError';
   }

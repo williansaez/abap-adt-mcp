@@ -23,7 +23,8 @@ import { CookieHttpClient } from './lib/cookieHttpClient.js';
 import { RfcHttpClient, nwRfcConnector, rfcLogonParams, logonTicketOf } from './lib/rfc/rfcHttpClient.js';
 import { browserLogin } from './lib/browserLogin.js';
 import { getSso2Cookies } from './lib/sso2TicketProvider.js';
-import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath } from './lib/systems.js';
+import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
+import { watchSystemsFile } from './lib/systemsWatch.js';
 import { startupMode } from './lib/startupMode.js';
 import { startConsole } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
@@ -218,12 +219,16 @@ export class AbapAdtServer extends Server {
   private audit = new AuditLog(process.env.MCP_AUDIT_FILE, redactSecrets);
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
+  private stopSystemsWatch?: () => void;
+  /** Tool calls running per destination; a hot reload waits for them before closing it. */
+  private inflight = new Map<string, number>();
+  private reloading: Promise<unknown> = Promise.resolve();
 
   constructor() {
     super(
       { name: "abap-adt-mcp", version: PACKAGE_VERSION },
       {
-        capabilities: { tools: {}, prompts: {} },
+        capabilities: { tools: { listChanged: true }, prompts: {} },
         instructions: [
           'ABAP ADT MCP server. Every tool accepts an optional `destination` parameter selecting the target SAP system; call listSystems first to see the configured destinations.',
           '',
@@ -283,6 +288,64 @@ export class AbapAdtServer extends Server {
     // having noticed: drop them all, which also ends a request that was in
     // flight, so no call (and no queue behind it) waits forever.
     this.stopResumeWatch = watchForResume((gapMs) => this.dropConnections(`the process was suspended for about ${Math.round(gapMs / 1000)} s (sleep or hibernate)`));
+
+    // Saving the systems file (by hand or from the console) applies without a restart.
+    if (configSource() === 'file') {
+      this.stopSystemsWatch = watchSystemsFile(systemsFilePath(), () => { void this.reloadSystems(); });
+    }
+  }
+
+  /**
+   * Re-read the systems file and apply it: destinations that changed or
+   * disappeared are closed once their calls in flight end; the others keep
+   * their sessions. An invalid file leaves the running configuration as it is.
+   * Calls are serialized so two quick saves apply in order.
+   */
+  reloadSystems(): Promise<{ added: string[]; changed: string[]; removed: string[]; error?: string }> {
+    const run = this.reloading.then(() => this.applySystems());
+    this.reloading = run.catch(() => undefined);
+    return run;
+  }
+
+  private async applySystems(): Promise<{ added: string[]; changed: string[]; removed: string[]; error?: string }> {
+    let next: Map<string, SystemConfig>;
+    let setup: string | undefined;
+    try {
+      next = readSystems();
+    } catch (e: any) {
+      // No file, or a file with no entries: back to setup mode, like a fresh start.
+      if (e instanceof NoSystemsConfiguredError || /systems map is empty/.test(String(e?.message))) {
+        next = new Map();
+        setup = e instanceof NoSystemsConfiguredError ? e.message : new NoSystemsConfiguredError(systemsFilePath()).message;
+      } else {
+        const error = String(e?.message || e);
+        console.error(`[abap-adt-mcp] systems file not applied, the previous configuration stays: ${error}`);
+        return { added: [], changed: [], removed: [], error };
+      }
+    }
+    const same = (a?: SystemConfig, b?: SystemConfig) => JSON.stringify(a) === JSON.stringify(b);
+    const added = [...next.keys()].filter((n) => !this.systems.has(n));
+    const removed = [...this.systems.keys()].filter((n) => !next.has(n));
+    const changed = [...next.keys()].filter((n) => this.systems.has(n) && !same(this.systems.get(n), next.get(n)));
+    const namesChanged = added.length > 0 || removed.length > 0 || Boolean(this.setupNeeded) !== Boolean(setup);
+
+    // Route new calls to the new configuration at once; close the old destinations after their calls end.
+    const stale = [...changed, ...removed];
+    this.systems = next;
+    this.setupNeeded = setup;
+    this.defaultDest = defaultDestination(this.systems);
+    this.toolSchemas = undefined;
+    for (const name of stale) {
+      while ((this.inflight.get(name) || 0) > 0) await new Promise((r) => setTimeout(r, 50));
+      await this.closeDestination(name);
+    }
+    if (added.length || stale.length) {
+      console.error(`[abap-adt-mcp] systems file applied: ${[added.length ? `added ${added.join(', ')}` : '', changed.length ? `changed ${changed.join(', ')}` : '', removed.length ? `removed ${removed.join(', ')}` : ''].filter(Boolean).join('; ')}`);
+    }
+    if (namesChanged) {
+      try { await this.sendToolListChanged(); } catch { /* no client connected yet */ }
+    }
+    return { added, changed, removed };
   }
 
   // --- connection / destination management -------------------------------
@@ -436,23 +499,29 @@ export class AbapAdtServer extends Server {
    */
   async close(): Promise<void> {
     this.stopResumeWatch?.();
-    for (const [name, dest] of this.pool) {
-      try {
-        const { released, failed } = await releaseAll(dest.adtClient);
-        if (released.length || failed.length) console.error(`[abap-adt-mcp] ${name}: released ${released.length} lock(s) on close${failed.length ? `, ${failed.length} failed` : ''}`);
-      } catch (e: any) { console.error(`[abap-adt-mcp] ${name}: releasing locks on close failed: ${e?.message || e}`); }
-      sourceCache.clear(dest.adtClient);
-      if (dest.adtClient.loggedin) {
-        try { await dest.adtClient.dropSession(); } catch { /* best effort */ }
-      }
-      dest.httpsAgent.destroy();
-      if (dest.rfcClient) {
-        try { await dest.rfcClient.close(); } catch { /* best effort */ }
-      }
-      dest.loggedIn = false;
-    }
-    this.pool.clear();
+    this.stopSystemsWatch?.();
+    for (const name of [...this.pool.keys()]) await this.closeDestination(name);
     await super.close();
+  }
+
+  /** Release one destination: its locks, cache, stateful session, sockets and RFC client. */
+  private async closeDestination(name: string): Promise<void> {
+    const dest = this.pool.get(name);
+    if (!dest) return;
+    try {
+      const { released, failed } = await releaseAll(dest.adtClient);
+      if (released.length || failed.length) console.error(`[abap-adt-mcp] ${name}: released ${released.length} lock(s) on close${failed.length ? `, ${failed.length} failed` : ''}`);
+    } catch (e: any) { console.error(`[abap-adt-mcp] ${name}: releasing locks on close failed: ${e?.message || e}`); }
+    sourceCache.clear(dest.adtClient);
+    if (dest.adtClient.loggedin) {
+      try { await dest.adtClient.dropSession(); } catch { /* best effort */ }
+    }
+    dest.httpsAgent.destroy();
+    if (dest.rfcClient) {
+      try { await dest.rfcClient.close(); } catch { /* best effort */ }
+    }
+    dest.loggedIn = false;
+    this.pool.delete(name);
   }
 
   // --- serialization helpers (unchanged) ---------------------------------
@@ -734,7 +803,14 @@ export class AbapAdtServer extends Server {
         });
       };
       try {
-        const response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; })));
+        const target = String(rawArgs.destination || this.defaultDest || '');
+        this.inflight.set(target, (this.inflight.get(target) || 0) + 1);
+        let response;
+        try {
+          response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; })));
+        } finally {
+          this.inflight.set(target, (this.inflight.get(target) || 1) - 1);
+        }
         audited('ok');
         return response;
       } catch (error) {
