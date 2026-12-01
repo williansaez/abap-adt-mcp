@@ -982,7 +982,7 @@ sap-server: true</pre></dd>
 </section>
 
 <!-- ============ LOGS: logging off, no matches, loading ============ -->
-<section data-state="logs-states" data-label="Logs: logging off, nothing found, loading">
+<section data-state="logs-states" data-label="Logs: no file, nothing found, loading">
 <main><div class="wrap page">
   <div class="head"><h1 tabindex="-1">Logs</h1><button class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button></div>
   <div class="tabs" role="group" aria-label="Log">
@@ -990,10 +990,10 @@ sap-server: true</pre></dd>
     <button type="button" aria-pressed="false">Trace</button>
   </div>
 
-  <!-- logging off: exists is false -->
+  <!-- no file: exists is false (audit wording; the trace has its own, see the i18n table) -->
   <div class="card dashed"><div class="empty">
-    <h2>The audit log is off</h2>
-    <p>The server records this log only when you turn it on, or nothing was recorded yet. To turn it on, set the environment variable MCP_AUDIT_FILE to the path below in your MCP server configuration, then restart the server.</p>
+    <h2>No audit log yet</h2>
+    <p>The server writes this log by itself, so the file appears with the agent’s first call. If it never appears, the log was turned off or moved with the environment variable MCP_AUDIT_FILE in your MCP server configuration. The console looks for it here:</p>
     <p class="path" translate="no">/Users/you/.abap-adt-mcp/audit.jsonl</p>
   </div></div>
 

@@ -466,7 +466,7 @@ Under the card (`.sub`): `logsTruncated` when `truncated`; `logsSkipped` when `s
 - First load: a card with `.loading` (spinner + `logsLoading`).
 - Refresh, or a filter change with rows on screen: keep the rows; the Refresh button is `aria-disabled` and shows the spinner icon; replace the rows when the answer arrives; update `updatedAt`.
 - Request failed: error banner with the message and `retry`; keep the rows that were on screen.
-- Logging off (`exists` is false): dashed frame, h2 `logsOffAuditTitle` or `logsOffTraceTitle`, paragraph `logsOff` with `{var}` = `MCP_AUDIT_FILE` or `MCP_ADT_TRACE_FILE`, then the response's `file` in `.path`. No filters, no Export, no Clear.
+- No file (`exists` is false): dashed frame, h2 `logsOffAuditTitle` or `logsOffTraceTitle`, paragraph `logsOffAudit` or `logsOffTrace`, then the response's `file` in `.path`. No filters, no Export, no Clear. The two logs differ: the audit is on by default (the file appears with the agent's first call; `MCP_AUDIT_FILE=off` turns it off), the trace is off until `MCP_ADT_TRACE_FILE` is set.
 - Exists, no entry, Problems on: dashed frame, h2 `logsNoProblemsTitle`, paragraph `logsNoProblems`, buttons `logsShowAll` (switches to All) and, when the period is the last hour or 24 hours, `logsLookBack` (sets the period to 7 days).
 - Exists, no entry, another filter active: dashed frame, h2 `logsNoneTitle`, paragraph `logsNone`, button `logsReset` (All, all systems, Everything, empty text).
 - Exists, no entry, no filter at all: dashed frame, h2 `logsEmptyTitle`, paragraph `logsEmpty`.
@@ -763,9 +763,10 @@ In the TypeScript source the Windows path needs doubled backslashes: `'%APPDATA%
 | `logsTruncated` | The file is large ({size}): only its newest 5 MB were read, so older entries are not shown. | O arquivo é grande ({size}): só os 5 MB mais recentes foram lidos, então entradas mais antigas não aparecem. | N |
 | `logsSkipped` | Damaged lines skipped: {n}. | Linhas danificadas ignoradas: {n}. | N |
 | `logsLoading` | Reading the log… | Lendo o registro… | N |
-| `logsOffAuditTitle` | The audit log is off | O registro de auditoria está desligado | N |
+| `logsOffAuditTitle` | No audit log yet | Ainda não há registro de auditoria | N |
+| `logsOffAudit` | The server writes this log by itself, so the file appears with the agent’s first call. If it never appears, the log was turned off or moved with the environment variable MCP_AUDIT_FILE in your MCP server configuration. The console looks for it here: | O servidor grava este registro sozinho, então o arquivo aparece na primeira chamada do agente. Se ele nunca aparecer, o registro foi desligado ou movido pela variável de ambiente MCP_AUDIT_FILE na configuração do servidor MCP. O console o procura aqui: | N |
 | `logsOffTraceTitle` | The trace log is off | O registro de rastreamento está desligado | N |
-| `logsOff` | The server records this log only when you turn it on, or nothing was recorded yet. To turn it on, set the environment variable {var} to the path below in your MCP server configuration, then restart the server. | O servidor só grava este registro quando você o liga, ou nada foi gravado ainda. Para ligar, defina a variável de ambiente {var} com o caminho abaixo na configuração do servidor MCP e reinicie o servidor. | N |
+| `logsOffTrace` | The server records its requests to SAP only when you turn this log on. To turn it on, set the environment variable MCP_ADT_TRACE_FILE to the path below in your MCP server configuration, then restart the server. | O servidor só grava as requisições ao SAP quando você liga este registro. Para ligar, defina a variável de ambiente MCP_ADT_TRACE_FILE com o caminho abaixo na configuração do servidor MCP e reinicie o servidor. | N |
 | `logsNoProblemsTitle` | No problems found | Nenhum problema encontrado | N |
 | `logsNoProblems` | Nothing failed with these filters. You can show everything, or look further back. | Nada falhou com estes filtros. Você pode mostrar tudo ou olhar mais para trás. | N |
 | `logsShowAll` | Show all | Mostrar tudo | N |
@@ -907,7 +908,7 @@ startConsole({
 setInterval(() => {}, 1 << 30);
 ```
 
-Run it in the background, read the address from `url.txt`, open it. To see "no SAP Logon file", pass `sapLogonFiles: [dir + '/missing.xml']`. To see "logging off", point `logFiles` at files that do not exist. To see the first run, write `{}` to the systems file. Stop the process when done.
+Run it in the background, read the address from `url.txt`, open it. To see "no SAP Logon file", pass `sapLogonFiles: [dir + '/missing.xml']`. To see the "no file" states of the logs, point `logFiles` at files that do not exist. To see the first run, write `{}` to the systems file. Stop the process when done.
 
 ### Task 1: texts
 
@@ -960,7 +961,7 @@ Run it in the background, read the address from `url.txt`, open it. To see "no S
 
 - File: `src/console/page.ts`.
 - Change: section 7.1 to 7.4, 7.6 and 7.7: tabs bound to the two routes, the filter row, the fetch with `limit` steps, rows for the audit and the trace, expandable details, the foot of the card, the truncated and skipped lines, Refresh with the kept rows, every empty state, `updatedAt`.
-- Verify states: `logs-audit` (Problems shows three entries, All shows four; open the error entry), `logs-trace`, `logs-states` (files that do not exist; a filter with no match; Problems on a clean log). 375px: two-line entries, no header row.
+- Verify states: `logs-audit` (Problems shows three entries, All shows four; open the error entry), `logs-trace`, `logs-states` (files that do not exist, for both tabs; a filter with no match; Problems on a clean log). 375px: two-line entries, no header row.
 
 ### Task 9: logs, export and clear
 
