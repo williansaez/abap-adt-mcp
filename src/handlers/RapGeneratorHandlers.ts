@@ -1,3 +1,4 @@
+import { activateReferences } from '../lib/activation.js';
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
@@ -125,6 +126,23 @@ export function withMetadata(content: any, packageName: string, masterLanguage: 
 }
 
 /** Keys in the schema's property order (unknown keys after), missing array properties as [], recursively. */
+/** Set content values by dot path ("a.b[0].c"); missing objects on the way are created. */
+export function setPaths(content: any, values: Record<string, unknown>): any {
+  const out = JSON.parse(JSON.stringify(content));
+  for (const [path, value] of Object.entries(values)) {
+    const parts = path.split('.').flatMap(seg => seg.split(/\[(\d+)\]/).filter(Boolean).map(p => (/^\d+$/.test(p) ? Number(p) : p)));
+    if (!parts.length) throw new McpError(ErrorCode.InvalidParams, `Invalid override path "${path}"`);
+    let node = out;
+    for (const p of parts.slice(0, -1)) {
+      if (node[p] === undefined) node[p] = {};
+      node = node[p];
+      if (node === null || typeof node !== 'object') throw new McpError(ErrorCode.InvalidParams, `Override path "${path}": "${p}" is not an object`);
+    }
+    node[parts[parts.length - 1]] = value;
+  }
+  return out;
+}
+
 export function orderBySchema(value: any, schema: any): any {
   if (Array.isArray(value)) return schema?.items ? value.map(v => orderBySchema(v, schema.items)) : value;
   if (!value || typeof value !== 'object' || !schema?.properties) return value;
@@ -252,6 +270,24 @@ export class RapGeneratorHandlers extends BaseHandler {
         }
       },
       {
+        name: 'rapGenRun',
+        description: 'Run a whole generation in one call, as the Eclipse wizard does from start to Finish: initial validation, the proposed content (with your name overrides), content validation, preview, generation, activation of the generated objects and publishing of the service binding. Stops at the first step that fails and reports which one; nothing is generated when a validation or the preview fails. Use dryRun=true first to see the content and the planned objects without writing. For finer control use the single rapGen* tools.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            genId: GEN_ID,
+            refObjectUri: REF_URI,
+            packageName: { type: 'string', description: 'Target ABAP package' },
+            transport: { type: 'string', description: 'Transport request number (see createTransport); empty string only for a local package. Not needed with dryRun.', optional: true },
+            overrides: { type: 'string', description: 'JSON object of content path -> value applied to the proposal, e.g. {"businessConfiguration.name": "ZPARAM_MBC"}. Paths use dots and [n]; see rapGenGetContent for the names.', optional: true },
+            dryRun: { type: 'boolean', description: 'Stop after the preview: return the content and the planned objects, write nothing (default false)', optional: true },
+            activate: { type: 'boolean', description: 'Activate the generated objects (default true)', optional: true },
+            publish: { type: 'boolean', description: 'Publish the generated service binding (default true)', optional: true }
+          },
+          required: ['genId', 'refObjectUri', 'packageName']
+        }
+      },
+      {
         name: 'rapGenPublishService',
         description: 'Publish a generated service binding so its OData service becomes callable (alternative to publishServiceBinding for rapGen-created bindings).',
         inputSchema: {
@@ -319,11 +355,67 @@ export class RapGeneratorHandlers extends BaseHandler {
           },
           () => this.adtclient.rapGenGenerate(args.genId, args.refObjectUri, args.transport, content)), 'generate objects');
       }
+      case 'rapGenRun':
+        return this.run(() => this.runAll(args), 'run the generator');
       case 'rapGenPublishService':
         return this.run(() => this.adtclient.rapGenPublishService(args.srvbName), 'publish service binding');
       default:
         throw new McpError(ErrorCode.MethodNotFound, `Unknown RAP generator tool: ${toolName}`);
     }
+  }
+
+  /** rapGenRun: the wizard from start to Finish, stopping at the first failing step. */
+  private async runAll(args: any): Promise<any> {
+    const steps: Record<string, any> = {};
+    const stop = (step: string, detail: any) => ({ completed: false, failedStep: step, detail, steps });
+    const entries = await this.feed(args.refObjectUri);
+    const e = entries.find(x => x.id === args.genId) || entries.find(x => x.id.replace(/-/g, '') === args.genId);
+    if (!e) throw new McpError(ErrorCode.InvalidParams, `Generator ${args.genId} is not offered for ${args.refObjectUri}. Available: ${entries.map(x => x.id).join(', ') || 'none'} (older releases: use the single rapGen* tools)`);
+    const base = { referencedObject: args.refObjectUri, package: args.packageName };
+
+    const initial = parseValidation(await this.get(e, 'validation', { ...base, checks: 'package,referencedobject,authorization' }));
+    steps.initialValidation = initial;
+    if (isError(initial)) return stop('initialValidation', initial);
+
+    let content = asJson(await this.explained(e, args, () => this.get(e, 'content', base)));
+    if (args.overrides) {
+      let overrides: Record<string, unknown>;
+      try { overrides = typeof args.overrides === 'string' ? JSON.parse(args.overrides) : args.overrides; } catch { throw new McpError(ErrorCode.InvalidParams, 'overrides must be a JSON object of path -> value'); }
+      content = setPaths(content, overrides);
+    }
+    steps.content = content;
+    const input = await this.input(e, args, content);
+
+    const validation = parseValidation(await this.post(e, 'validation', { referencedObject: args.refObjectUri }, input));
+    steps.contentValidation = validation;
+    if (isError(validation)) return stop('contentValidation', validation);
+
+    const planned = parsePreview(await this.post(e, 'preview', { referencedObject: args.refObjectUri }, input));
+    steps.preview = planned.objects;
+    if (planned.warning) return stop('preview', planned.warning);
+    if (args.dryRun) return { completed: true, dryRun: true, steps, next: 'Call rapGenRun again without dryRun (same overrides, with transport) to generate.' };
+    if (args.transport === undefined) throw new McpError(ErrorCode.InvalidParams, 'rapGenRun needs transport to generate (empty string only for a local package)');
+
+    const answer = parsePreview(await this.post(e, 'generator', { referencedObject: args.refObjectUri, corrNr: args.transport ?? '' }, input, true));
+    steps.generated = answer.objects;
+
+    const generated = planned.objects.filter((o: any) => o.uri);
+    if (args.activate !== false && generated.length) {
+      try {
+        steps.activation = await activateReferences(this.adtclient.httpClient as any, generated.map((o: any) => ({ 'adtcore:uri': o.uri, 'adtcore:type': o.type, 'adtcore:name': o.name })));
+        if (steps.activation?.success === false) return stop('activation', steps.activation);
+      } catch (error: any) { return stop('activation', this.formatAdtError(error)); }
+    }
+    const bindings = planned.objects.filter((o: any) => /^SRVB\b/.test(o.type)).map((o: any) => o.name);
+    if (args.publish !== false && args.activate !== false) {
+      for (const name of bindings) {
+        try { await this.adtclient.publishServiceBinding(name, '0001'); (steps.published ||= []).push(name); } catch (error: any) { return stop('publish', { binding: name, error: this.formatAdtError(error) }); }
+      }
+    }
+    return {
+      completed: true, steps, note: 'SAP also records G4BA, SCO2 and SUSH objects in the transport task; check with transportDetails.',
+      ...(e.id === 'smbc' ? { nextStep: 'To list the maintenance in "Custom Business Configurations", create an IAM App (type MBC) with the binding\'s service and S_TABU_NAM for the table, a Business Catalog with the app assigned, and publish both (IAM tools createIamObject, setIamObjectContent, publishIamObject, where this server has them).' } : {})
+    };
   }
 
   /** Content as SAP's generators take it: metadata first, with the target package and master language. */

@@ -248,3 +248,54 @@ describe('RapGeneratorHandlers over the feed', () => {
     await expect(handler.handle('rapGenGetContent', { genId: 'smbc', refObjectUri: TABLE, packageName: 'Z' })).rejects.toThrow();
   });
 });
+
+describe('rapGenRun', () => {
+  const OK = '<DATA><SEVERITY>OK</SEVERITY><SHORT_TEXT>fine</SHORT_TEXT></DATA>';
+  const PREVIEW = '<a:objectReferences><a:objectReference a:uri="/sap/bc/adt/bct/smbc/zp" a:type="SMBC/BC" a:name="ZP" a:description="CREATE"/><a:objectReference a:uri="/sap/bc/adt/businessservices/bindings/zui_p" a:type="SRVB/SVB" a:name="ZUI_P" a:description="CREATE"/></a:objectReferences>';
+  function runMake(opts: { contentValidation?: string; preview?: string } = {}) {
+    const request = jest.fn(async (path: string, o: any = {}) => {
+      if (path === '/sap/bc/adt/repository/generators') return { status: 200, body: FEED, headers: {} };
+      if (path.endsWith('/schema')) return { status: 200, body: SCHEMA, headers: {} };
+      if (path.endsWith('/content')) return { status: 200, body: CONTENT, headers: {} };
+      if (path.endsWith('/validation')) return { status: 200, body: o.method === 'POST' ? (opts.contentValidation ?? OK) : OK, headers: {} };
+      if (path.endsWith('/preview')) return { status: 200, body: opts.preview ?? PREVIEW, headers: {} };
+      if (path === '/sap/bc/adt/activation') return { status: 200, body: '', headers: {} };
+      return { status: 200, body: PREVIEW, headers: {} };
+    });
+    const client: any = { httpClient: { request }, publishServiceBinding: jest.fn(async () => ({})) };
+    return { request, client, handler: new RapGeneratorHandlers(client) };
+  }
+  const base = { genId: 'smbc', refObjectUri: TABLE, packageName: 'ZPKG' };
+
+  it('stops after the preview on dryRun and applies overrides', async () => {
+    const { request, handler } = runMake();
+    const r = parse(await handler.handle('rapGenRun', { ...base, dryRun: true, overrides: '{"general.referencedObjectName": "ZOTHER"}' }));
+    expect(r).toMatchObject({ completed: true, dryRun: true });
+    expect(r.steps.content.general.referencedObjectName).toBe('ZOTHER');
+    expect(r.steps.preview.map((o: any) => o.name)).toEqual(['ZP', 'ZUI_P']);
+    expect(request.mock.calls.some(c => c[0] === '/sap/bc/adt/activation')).toBe(false);
+  });
+
+  it('generates, activates the planned objects and publishes the binding', async () => {
+    const { request, client, handler } = runMake();
+    const r = parse(await handler.handle('rapGenRun', { ...base, transport: 'TR1' }));
+    expect(r.completed).toBe(true);
+    const act = request.mock.calls.find(c => c[0] === '/sap/bc/adt/activation');
+    expect(act![1].body).toContain('adtcore:uri="/sap/bc/adt/bct/smbc/zp"');
+    expect(client.publishServiceBinding).toHaveBeenCalledWith('ZUI_P', '0001');
+    expect(r.steps.published).toEqual(['ZUI_P']);
+  });
+
+  it('reports the failing step and generates nothing when the content is invalid', async () => {
+    const { request, handler } = runMake({ contentValidation: '<a:m severity="Error" shortText="name taken"/>' });
+    const r = parse(await handler.handle('rapGenRun', { ...base, transport: 'TR1' }));
+    expect(r).toMatchObject({ completed: false, failedStep: 'contentValidation' });
+    expect(request.mock.calls.some(c => /\/smbc$|\/smbc\?/.test(c[0]) && c[1]?.method === 'POST')).toBe(false);
+  });
+
+  it('stops when the preview shows an object that already exists', async () => {
+    const { handler } = runMake({ preview: '<a:objectReferences><a:objectReference a:uri="/u" a:type="DDLS/DF" a:name="ZI_X" a:description="UPDATE"/></a:objectReferences>' });
+    const r = parse(await handler.handle('rapGenRun', { ...base, transport: 'TR1' }));
+    expect(r).toMatchObject({ completed: false, failedStep: 'preview' });
+  });
+});

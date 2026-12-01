@@ -57,7 +57,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   refactor: ['extractMethodEvaluate', 'extractMethodPreview', 'extractMethodExecute', 'changePackagePreview', 'changePackageExecute'],
   revision: ['revisions', 'objectDiff'],
   rapGenerator: ['rapGenList', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
-    'rapGenValidateContent', 'rapGenPreview', 'rapGenGenerate', 'rapGenPublishService'],
+    'rapGenValidateContent', 'rapGenPreview', 'rapGenGenerate', 'rapGenRun', 'rapGenPublishService'],
   navigation: ['typeHierarchy', 'objectStructureElements', 'objectEnhancements', 'packageTree', 'whereUsed', 'cdsViewInfo', 'exportPackageSources'],
   textElements: ['getTextElements', 'setTextElements'],
   search: ['sourceTextSearch', 'grepPackage'],
