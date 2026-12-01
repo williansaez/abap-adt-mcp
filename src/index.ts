@@ -220,8 +220,6 @@ export class AbapAdtServer extends Server {
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
   private stopSystemsWatch?: () => void;
-  /** Tool calls running per destination; a hot reload waits for them before closing it. */
-  private inflight = new Map<string, number>();
   private reloading: Promise<unknown> = Promise.resolve();
   private console?: Promise<ConsoleHandle>;
 
@@ -330,15 +328,22 @@ export class AbapAdtServer extends Server {
     const changed = [...next.keys()].filter((n) => this.systems.has(n) && !same(this.systems.get(n), next.get(n)));
     const namesChanged = added.length > 0 || removed.length > 0 || Boolean(this.setupNeeded) !== Boolean(setup);
 
-    // Route new calls to the new configuration at once; close the old destinations after their calls end.
+    // New calls get the new configuration at once: the old destination objects
+    // leave the pool now, and each closes when the calls already queued on it end
+    // (every SAP call of a destination runs through its queue).
     const stale = [...changed, ...removed];
+    const retired = stale.flatMap((name) => {
+      const dest = this.pool.get(name);
+      this.pool.delete(name);
+      return dest ? [[name, dest] as const] : [];
+    });
     this.systems = next;
     this.setupNeeded = setup;
     this.defaultDest = defaultDestination(this.systems);
     this.toolSchemas = undefined;
-    for (const name of stale) {
-      while ((this.inflight.get(name) || 0) > 0) await new Promise((r) => setTimeout(r, 50));
-      await this.closeDestination(name);
+    for (const [name, dest] of retired) {
+      await dest.queue.catch(() => undefined);
+      await this.closeDestination(name, dest);
     }
     if (added.length || stale.length) {
       console.error(`[abap-adt-mcp] systems file applied: ${[added.length ? `added ${added.join(', ')}` : '', changed.length ? `changed ${changed.join(', ')}` : '', removed.length ? `removed ${removed.join(', ')}` : ''].filter(Boolean).join('; ')}`);
@@ -502,14 +507,13 @@ export class AbapAdtServer extends Server {
     this.stopResumeWatch?.();
     this.stopSystemsWatch?.();
     if (this.console) { const c = this.console; this.console = undefined; await c.then((h) => h.close(), () => undefined); }
-    for (const name of [...this.pool.keys()]) await this.closeDestination(name);
+    for (const [name, dest] of [...this.pool.entries()]) await this.closeDestination(name, dest);
+    this.pool.clear();
     await super.close();
   }
 
   /** Release one destination: its locks, cache, stateful session, sockets and RFC client. */
-  private async closeDestination(name: string): Promise<void> {
-    const dest = this.pool.get(name);
-    if (!dest) return;
+  private async closeDestination(name: string, dest: Destination): Promise<void> {
     try {
       const { released, failed } = await releaseAll(dest.adtClient);
       if (released.length || failed.length) console.error(`[abap-adt-mcp] ${name}: released ${released.length} lock(s) on close${failed.length ? `, ${failed.length} failed` : ''}`);
@@ -523,7 +527,6 @@ export class AbapAdtServer extends Server {
       try { await dest.rfcClient.close(); } catch { /* best effort */ }
     }
     dest.loggedIn = false;
-    this.pool.delete(name);
   }
 
   // --- serialization helpers (unchanged) ---------------------------------
@@ -812,14 +815,7 @@ export class AbapAdtServer extends Server {
         });
       };
       try {
-        const target = String(rawArgs.destination || this.defaultDest || '');
-        this.inflight.set(target, (this.inflight.get(target) || 0) + 1);
-        let response;
-        try {
-          response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; })));
-        } finally {
-          this.inflight.set(target, (this.inflight.get(target) || 1) - 1);
-        }
+        const response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; })));
         audited('ok');
         return response;
       } catch (error) {

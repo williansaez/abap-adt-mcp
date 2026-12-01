@@ -22,6 +22,7 @@ const fakeDest = (url: string) => ({
   system: { name: 'x', url, authType: 'sso' },
   adtClient: { loggedin: false, dropSession: jest.fn() },
   httpsAgent: { destroy: jest.fn() },
+  queue: Promise.resolve() as Promise<unknown>,
 });
 const text = (r: any) => JSON.parse(r.content[0].text);
 
@@ -67,17 +68,21 @@ describe('hot reload', () => {
     expect(server.pool.get('DEV')).toBe(dev);
   });
 
-  it('waits for calls in flight on a changed destination', async () => {
+  it('new calls get the new configuration at once; the old one closes after its queue drains', async () => {
+    write({ DEV: { url: 'https://dev.example:44300' }, QAS: { url: 'https://qas2.example:44300' } });
+    await server.reloadSystems();
     const qas = fakeDest('https://qas2.example:44300');
+    let finish: () => void = () => undefined;
+    qas.queue = new Promise<void>((r) => { finish = r; });
     server.pool.set('QAS', qas);
-    server.inflight.set('QAS', 1);
-    write({ DEV: { url: 'https://dev.example:44300' } });
+    write({ DEV: { url: 'https://dev.example:44300' }, QAS: { url: 'https://qas3.example:44300' } });
     const pending = server.reloadSystems();
     await new Promise((r) => setTimeout(r, 100));
+    expect(server.pool.get('QAS')).toBeUndefined();
     expect(qas.httpsAgent.destroy).not.toHaveBeenCalled();
-    server.inflight.set('QAS', 0);
+    finish();
     const res = await pending;
-    expect(res.removed).toEqual(['QAS']);
+    expect(res.changed).toEqual(['QAS']);
     expect(qas.httpsAgent.destroy).toHaveBeenCalled();
   });
 });

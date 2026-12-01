@@ -306,11 +306,17 @@ function isSea(): boolean {
   try { return require('node:sea').isSea(); } catch { return false; }
 }
 
-/** Where the systems file lives: SAP_SYSTEMS_FILE, ~/.abap-adt-mcp in the executable, else next to the build. */
-export function systemsFilePath(env: NodeJS.ProcessEnv = process.env): string {
+/**
+ * Where the systems file lives: SAP_SYSTEMS_FILE; else a systems.json next to
+ * the build (source checkouts); else ~/.abap-adt-mcp/systems.json, the file the
+ * plugin points at, also inside the single executable.
+ */
+export function systemsFilePath(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = fs.existsSync): string {
   if (env.SAP_SYSTEMS_FILE) return env.SAP_SYSTEMS_FILE;
-  if (isSea()) return path.join(os.homedir(), '.abap-adt-mcp', 'systems.json');
-  return path.resolve(__dirname, '../../systems.json');
+  const home = path.join(os.homedir(), '.abap-adt-mcp', 'systems.json');
+  if (isSea()) return home;
+  const built = path.resolve(__dirname, '../../systems.json');
+  return exists(built) ? built : home;
 }
 
 /** Which source readSystems uses: inline/legacy environment variables, or the systems file. */

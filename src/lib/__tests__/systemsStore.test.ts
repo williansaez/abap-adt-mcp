@@ -80,6 +80,11 @@ describe('systems helpers', () => {
     expect(toSystemConfig('DEV', { url: 'https://h:44300', client: '100' })).toMatchObject({ name: 'DEV', authType: 'sso', client: '100' });
   });
 
+  it('systemsFilePath falls back to ~/.abap-adt-mcp when nothing sits next to the build', () => {
+    expect(systemsFilePath({}, () => false)).toBe(path.join(os.homedir(), '.abap-adt-mcp', 'systems.json'));
+    expect(systemsFilePath({}, () => true)).not.toBe(path.join(os.homedir(), '.abap-adt-mcp', 'systems.json'));
+  });
+
   it('systemsFilePath honours SAP_SYSTEMS_FILE', () => {
     expect(systemsFilePath({ SAP_SYSTEMS_FILE: '/x/s.json' })).toBe('/x/s.json');
     expect(systemsFilePath({})).toMatch(/systems\.json$/);

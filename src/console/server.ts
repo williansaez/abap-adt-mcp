@@ -7,6 +7,7 @@
  */
 import crypto from 'crypto';
 import http from 'http';
+import { isDeepStrictEqual } from 'util';
 import { readStore, writeStore, StoreConflictError, StoreSnapshot } from '../lib/systemsStore.js';
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
@@ -40,14 +41,16 @@ function mask(entry: any): any {
   return out;
 }
 
-/** Keys that loosen or tighten what the agent may do: never changed from an agent-opened console. */
-function policyView(entry: any): string {
+/** Keys that loosen or tighten what the agent may do (policy, toolsets, TLS checks): never changed from an agent-opened console. */
+function protectedView(entry: any): Record<string, unknown> {
   const view: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(entry || {})) {
-    if (k === 'policy' || k === 'toolsets' || k === 'disabledToolsets' || k.startsWith('allow')) view[k] = v;
+    if (['policy', 'toolsets', 'disabledToolsets', 'insecureTls', 'tls'].includes(k) || k.startsWith('allow')) view[k] = v;
   }
-  return JSON.stringify(view, Object.keys(view).sort());
+  return view;
 }
+const isProtected = (entry: any) => Object.keys(protectedView(entry)).length > 0;
+const originOf = (url: unknown) => { try { return new URL(String(url)).origin; } catch { return undefined; } };
 
 function readBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -105,8 +108,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (current !== undefined && !isSso(current)) throw byHand();
     if ((body.create || from) && snap.raw[name] !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
-    if (!opts.policyEditable && policyView(entry) !== policyView(current)) {
-      throw new HttpError(403, 'Policy settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
+    if (!opts.policyEditable) {
+      const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
+      if (!isDeepStrictEqual(protectedView(entry), protectedView(current))) throw new HttpError(403, locked);
+      if (from && isProtected(current)) throw new HttpError(403, locked);
+      // A second entry for the same system would bypass the restrictions of the first.
+      const origin = originOf(entry.url);
+      const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
+      if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
     }
     const next: any = { ...entry };
     for (const k of SECRET_KEYS) if (next[k] === '***') next[k] = current?.[k];
@@ -124,6 +133,9 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const snap = readStore(file);
     if (snap.raw[name] === undefined) throw new HttpError(404, `No system named "${name}"`);
     if (!isSso(snap.raw[name])) throw byHand();
+    if (!opts.policyEditable && isProtected(snap.raw[name])) {
+      throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
+    }
     const { [name]: _gone, ...raw } = snap.raw;
     return state(writeStore(file, raw, version));
   }

@@ -141,6 +141,32 @@ describe('console server', () => {
     expect((await call(free, 'PUT', '/api/systems/DEV', { version, entry: withPolicy })).status).toBe(200);
   });
 
+  it('agent console: changing the value of an existing policy key is refused', async () => {
+    const file = tmpFile({ DEV: { ...SSO, policy: { readOnly: true } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, policy: { readOnly: false } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, policy: { readOnly: true, allowFreeSql: true } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '200', policy: { readOnly: true } } })).status).toBe(200);
+  });
+
+  it('agent console: TLS settings are protected like policy', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, insecureTls: true } })).status).toBe(403);
+  });
+
+  it('agent console: a protected entry cannot be deleted, renamed or shadowed', async () => {
+    const file = tmpFile({ DEV: { ...SSO, policy: { readOnly: true } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'DELETE', `/api/systems/DEV?version=${encodeURIComponent(version)}`)).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV2', { version, entry: { ...SSO, policy: { readOnly: true } }, renameFrom: 'DEV' })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV2', { version, entry: { url: 'https://DEV.example:44300/', client: '100' }, create: true })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/OTHER', { version, entry: { url: 'https://other.example:44300' }, create: true })).status).toBe(200);
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
