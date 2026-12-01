@@ -6,7 +6,7 @@ Related documents: [docs/AUTH.md](AUTH.md) (authentication modes and the SAP-sid
 
 ## 1. Configuration sources and precedence
 
-The server reads its destinations once at startup (`src/lib/systems.ts`), in this order; the first source found wins and the others are ignored:
+The server reads its destinations at startup (`src/lib/systems.ts`) and, when they come from the systems file, again whenever that file changes (checked every 2 s; an invalid file is not applied, see [CONSOLE.md](CONSOLE.md)). The order; the first source found wins and the others are ignored:
 
 | Order | Source | Notes |
 |---|---|---|

@@ -57,7 +57,7 @@ Três pré-requisitos:
 
 ### 1. Descreva os seus sistemas SAP
 
-Crie a pasta `.abap-adt-mcp` na sua pasta pessoal e o arquivo `systems.json` dentro dela, uma entrada por sistema (um "destino"):
+Prefere um formulário? `npx abap-adt-mcp ui` abre o [console](CONSOLE.pt-BR.md) no navegador para adicionar e testar sistemas. À mão: crie a pasta `.abap-adt-mcp` na sua pasta pessoal e o arquivo `systems.json` dentro dela, uma entrada por sistema (um "destino"):
 
 - Windows: a pasta é `C:\Users\<seu usuário>\.abap-adt-mcp`. Cole o JSON no Bloco de Notas e em Salvar como defina "Tipo" como "Todos os arquivos" e o nome como `systems.json`, senão o Bloco de Notas salva `systems.json.txt` e o servidor não encontra nada.
 - macOS: a pasta é `/Users/<voce>/.abap-adt-mcp` (Finder, Shift-Cmd-G, `~`); qualquer editor.

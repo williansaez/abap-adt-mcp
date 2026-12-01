@@ -57,7 +57,7 @@ Drei Voraussetzungen:
 
 ### 1. Beschreiben Sie Ihre SAP-Systeme
 
-Legen Sie in Ihrem Benutzerordner den Ordner `.abap-adt-mcp` an und darin die Datei `systems.json`, ein Eintrag je System (eine "Destination"):
+Lieber ein Formular? `npx abap-adt-mcp ui` öffnet die [Konsole](CONSOLE.de.md) im Browser, um Systeme hinzuzufügen und zu testen. Von Hand: Legen Sie in Ihrem Benutzerordner den Ordner `.abap-adt-mcp` an und darin die Datei `systems.json`, ein Eintrag je System (eine "Destination"):
 
 - Windows: der Ordner ist `C:\Users\<Ihr Benutzername>\.abap-adt-mcp`. Fügen Sie das JSON in den Editor (Notepad) ein und setzen Sie unter "Speichern unter" den Dateityp auf "Alle Dateien" und den Namen auf `systems.json`, sonst speichert Notepad `systems.json.txt`, und der Server findet nichts.
 - macOS: der Ordner ist `/Users/<sie>/.abap-adt-mcp` (Finder, Shift-Cmd-G, `~`); ein beliebiger Editor.

@@ -57,7 +57,7 @@ Three prerequisites:
 
 ### 1. Describe your SAP systems
 
-Create the folder `.abap-adt-mcp` in your home directory and the file `systems.json` inside it, one entry per system (a "destination"):
+Prefer a form? `npx abap-adt-mcp ui` opens the [console](docs/CONSOLE.md) in your browser to add and test systems. By hand: create the folder `.abap-adt-mcp` in your home directory and the file `systems.json` inside it, one entry per system (a "destination"):
 
 - Windows: the folder is `C:\Users\<your user name>\.abap-adt-mcp`. Paste the JSON into Notepad and in Save As set "Save as type" to "All files" and the name to `systems.json`, otherwise Notepad saves `systems.json.txt` and the server finds nothing.
 - macOS: the folder is `/Users/<you>/.abap-adt-mcp` (Finder, Shift-Cmd-G, `~`); any editor.

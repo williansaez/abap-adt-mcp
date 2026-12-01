@@ -308,3 +308,10 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased] - Local console and hot reload
+- `npx abap-adt-mcp ui` (or a double click when started from a terminal) opens a local console in the browser: list, add, edit, rename, delete and test SSO systems in `systems.json`. It listens on `127.0.0.1` with a per-start token, writes the file atomically at mode 0600 with a `.bak` copy, and never overwrites a change made meanwhile in an editor. Basic and OAuth entries are shown, not edited. See docs/CONSOLE.md.
+- New tool `openConsole` opens the same console from the agent. The agent never receives the page address, and policy settings are read-only in that console.
+- The server re-reads the systems file when it changes: changed or removed destinations are closed after their calls in flight end, the others keep their sessions, an invalid file is not applied, and a server in setup mode leaves it without a restart (`tools/list_changed` is sent).
+- With no arguments and a non-terminal stdin the process stays the MCP server, as before.
+
