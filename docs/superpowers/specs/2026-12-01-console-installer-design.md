@@ -147,6 +147,19 @@ Nova ferramenta MCP `openConsole`: o servidor que está a correr (lançado pelo 
 - Por cautela, a documentação do Mac mantém uma nota curta sobre "Definições do Sistema, Privacidade e Segurança, Abrir mesmo assim", para versões antigas ou compilações locais sem notarização.
 - O executável descarregado guarda-se em `~/.abap-adt-mcp/bin/` (a consola oferece-se para se copiar para lá se for aberto a partir de Transferências), para que o caminho no host não mude.
 
+### Atalhos e menus (pedido do Willian, 2026-12-01)
+
+O utilizador não decora endereços: a consola abre-se sempre a partir de um atalho com nome fixo, **"ABAP ADT MCP"** (nome a confirmar), que se encontra pela pesquisa do sistema.
+
+- **Windows:** atalho `.lnk` no Ambiente de Trabalho (caminho real via `[Environment]::GetFolderPath('Desktop')`, que pode estar redirecionado para o OneDrive) e no Menu Iniciar do utilizador (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`), criados por PowerShell (`WScript.Shell`), sem administrador. A pesquisa do Iniciar encontra-o por "abap" ou "mcp". Entrada em Definições, Aplicações, com desinstalação, registada em `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall` (sem administrador).
+- **Mac:** um `.app` mínimo em `~/Applications` (Info.plist com `CFBundleName`/`CFBundleDisplayName`, ícone `.icns`, um script que chama o executável assinado com `ui`) e um alias no Ambiente de Trabalho. Criado na própria máquina, não leva marca de quarentena. O Spotlight e o Launchpad encontram-no.
+- **Quando se criam:** pelo script de instalação, na primeira execução do executável, e por um botão "Criar atalho" na consola. A via `npx` não cria atalhos (depende do Node e da cache do npx).
+- **Ao clicar:**
+  - abre a consola numa janela própria (modo app do Edge/Chrome, `--app=<url>`, com recurso ao navegador normal), sem janela de terminal visível (no Windows o processo corre escondido);
+  - um segundo clique reutiliza a consola em execução (ficheiro de bloqueio com a porta em `~/.abap-adt-mcp/console.lock`) em vez de abrir outra;
+  - o processo termina sozinho alguns segundos depois de a janela fechar (sinal de vida da página).
+- Entra no passo 3 (executável).
+
 ### Script numa linha
 
 - `install.ps1` (Windows) e `install.sh` (Mac), servidos a partir do repositório.
