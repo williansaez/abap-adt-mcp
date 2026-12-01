@@ -462,7 +462,7 @@ const isOn = (v) => v === true || /^(1|true|yes)$/i.test(String(v || ''));
 const button = (cls, k, label, aria, onclick, ...kids) => $('button', { class: 'btn ' + cls, type: 'button', 'data-k': k, 'aria-label': aria, onclick }, ...kids, label);
 
 async function load() {
-  notice = null;
+  notice = null; editing = null; // a fresh state makes an open draft stale
   const [a, b] = await Promise.allSettled([api('GET', '/api/state'), api('GET', '/api/schema')]);
   if (a.status === 'fulfilled') state = a.value; else if (a.reason.status !== 401) notice = { kind: 'fail', text: a.reason.message, retry: true };
   if (b.status === 'fulfilled') schema = b.value.fields; else if (b.reason.status !== 401 && !notice) notice = { kind: 'fail', key: 'errSchema', retry: true };
@@ -546,13 +546,261 @@ function systemRow(s, i) {
       $('div', { class: 'line1' }, $('span', { class: 'name', translate: 'no' }, s.name), chips),
       $('div', { class: 'meta' }, $('span', { class: 'url', translate: 'no' }, e.url || ''), e.client ? $('span', {}, tf('clientN', { n: e.client })) : null, $('span', {}, signInLabel(e)))),
     $('div', { class: 'acts' }, test,
-      readOnly ? null : button('ghost', 'edit-' + i, t('edit'), t('edit') + ' ' + s.name, () => {}),
+      readOnly ? null : button('ghost', 'edit-' + i, t('edit'), t('edit') + ' ' + s.name, () => openForm(i)),
       readOnly || lockedDelete ? null : button('ghost danger', 'del-' + i, t('delete'), t('delete') + ' ' + s.name, () => {})),
     result);
   paintRow(s.name);
   return li;
 }
 let saved = null; // the row that flashes after a save
+let editing = null; // the open form: { name, create, entry, draft, busy, error, ui }
+
+// ---- The form, generated from GET /api/schema -----------------------------
+// Presentation only: the width of each field in the 6-column grid. A field of the
+// schema that is not named here still renders (raw key, no help, full width, last).
+const SPAN = {
+  url: 4, client: 6, language: 6, transport: 6, authType: 6, user: 3, password: 6,
+  'oauth.tokenUrl': 6, 'oauth.clientId': 6, 'oauth.clientSecret': 6, 'oauth.scope': 6,
+  'sso2.command': 6, 'sso2.args': 6, 'sso2.timeoutMs': 6,
+  'tls.ca': 6, 'tls.servername': 3, 'tls.cert': 3, 'tls.key': 3, 'tls.pfx': 3, 'tls.passphrase': 6,
+  'rfc.ashost': 4, 'rfc.sysnr': 2, 'rfc.mshost': 4, 'rfc.sysid': 2, 'rfc.group': 3, 'rfc.msserv': 3, 'rfc.saprouter': 6,
+  'rfc.gwhost': 3, 'rfc.gwserv': 3, 'rfc.sdkPath': 6, 'rfc.sessions': 6, gitUser: 3, gitPassword: 6,
+};
+const ROWS = ['default', 'insecureTls', 'policy.readOnly', 'policy.allowDataPreview', 'policy.allowFreeSql', 'policy.allowedPackages', 'policy.allowedTransports', 'policy.deniedTables', 'policy.deniedTools'];
+const SHORT = ['client', 'language', 'sso2.timeoutMs', 'rfc.sysnr', 'rfc.sysid'];
+const MORE = ['language', 'transport']; // folded under "More options" in Connection
+const known = (key) => key === 'name' || key in SPAN || ROWS.includes(key);
+const idOf = (key) => key.split('.').join('_');
+const NAME = { key: 'name', type: 'string', group: 'connection' }; // the key of the entry, not a schema field
+
+const getPath = (o, key) => key.split('.').reduce((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
+function setPath(o, key, v) {
+  const p = key.split('.'); let a = o;
+  for (const k of p.slice(0, -1)) { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }
+  a[p[p.length - 1]] = v;
+}
+function delPath(o, key) {
+  const p = key.split('.'); let a = o;
+  for (const k of p.slice(0, -1)) { a = a[k]; if (!a || typeof a !== 'object') return; }
+  delete a[p[p.length - 1]];
+}
+
+// What the file says, in the form the control shows it.
+function baseValue(f) {
+  const e = editing.entry, o = getPath(e, f.key);
+  if (f.key === 'name') return editing.name;
+  if (f.type === 'boolean') return isOn(o);
+  if (f.key === 'authType') return signInType(e);
+  if (f.type === 'enum') return o == null || o === '' ? f.options[0] : String(o).toLowerCase();
+  return o == null ? '' : typeof o === 'object' ? JSON.stringify(o) : String(o);
+}
+function curValue(f) {
+  const d = editing.draft;
+  if (f.key === 'name') return d.name;
+  return d.changed.has(f.key) ? d.v[f.key] : baseValue(f);
+}
+const valueOf = (key) => { const f = schema.find((x) => x.key === key); return f ? curValue(f) : key === 'authType' ? signInType(editing.entry) : undefined; };
+function setValue(f, value) {
+  const d = editing.draft;
+  if (f.key === 'name') { d.name = value; return; }
+  d.v[f.key] = value;
+  if (value === baseValue(f)) d.changed.delete(f.key); else d.changed.add(f.key); // an untouched value keeps its exact spelling
+}
+// A field that depends on the sign-in type or the connection type shows only while that choice is made.
+function visible(f) {
+  const w = f.when;
+  return !w || ((!w.authType || w.authType.includes(valueOf('authType'))) && (!w.transport || valueOf('transport') === w.transport));
+}
+// Lists and secrets have their own controls (not built yet): they are left out, and so stay as the file has them.
+const pending = (f) => f.type === 'list' || !!f.secret;
+const inGroup = (g) => schema.filter((f) => f.group === g && !pending(f) && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
+
+function renderField(f) {
+  const id = 'f-' + f.key.split('.').join('-'), v = curValue(f), kn = known(f.key);
+  const label = kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key);
+  const hk = f.key === 'name' ? 'nameHint' : f.key === 'authType' ? 'h_authType_' + v : 'h_' + idOf(f.key);
+  const help = kn && M.en[hk] ? t(hk) : null, did = help ? id + '-d' : null;
+  const hint = help ? $('p', { class: 'hint', id: did }, help) : null;
+  const k = (what) => what + '-' + f.key;
+  if (f.type === 'boolean') {
+    return $('label', { class: 'sw', for: id }, $('span', { class: 'st' }, label),
+      $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': did, checked: v, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
+      help ? $('span', { class: 'sd', id: did }, help) : null);
+  }
+  const span = SHORT.includes(f.key) || !kn ? 6 : f.key === 'name' ? 2 : SPAN[f.key];
+  let control;
+  if (f.type === 'enum') {
+    const opts = f.options.includes(v) ? f.options : [...f.options, v]; // a value the page does not know stays selectable
+    const text = (o) => (M.en['o_' + idOf(f.key) + '_' + o] ? t('o_' + idOf(f.key) + '_' + o) : o);
+    const change = (o) => { setValue(f, o); reform(); };
+    if (f.options.length <= 2) {
+      const lid = id + '-l';
+      return $('div', { class: 'field s' + span },
+        $('span', { class: 'lbl', id: lid }, label),
+        $('div', { class: 'seg', role: 'group', 'aria-labelledby': lid, 'aria-describedby': did }, opts.map((o) => $('button', { type: 'button', 'aria-pressed': String(o === v), 'data-k': k('seg') + '-' + o, onclick: () => change(o) }, text(o)))),
+        hint);
+    }
+    const select = $('select', { id, 'data-k': k('in'), 'aria-describedby': did, onchange: (ev) => change(ev.target.value) }, opts.map((o) => $('option', { value: o }, text(o))));
+    select.value = v;
+    control = $('span', { class: 'select block' }, select, icon('chev'));
+  } else {
+    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did,
+      oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); } };
+    if (f.key === 'url') Object.assign(attrs, { placeholder: 'https://my-sap-host:44300', inputmode: 'url' });
+    if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
+    if (f.key === 'language') attrs.maxlength = '2';
+    control = $('input', attrs);
+    control.value = v;
+  }
+  return $('div', { class: 'field s' + span }, $('label', { for: id }, label), control, hint);
+}
+
+// Consecutive controls share one grid; a switch stands on its own line.
+function bodyOf(fields) {
+  const out = []; let grid = null;
+  for (const f of fields) {
+    const n = renderField(f);
+    if (f.type === 'boolean') { grid = null; out.push(n); } else { if (!grid) { grid = $('div', { class: 'fields' }); out.push(grid); } grid.append(n); }
+  }
+  return out;
+}
+
+const summaryEls = {};
+function summaryOf(g) {
+  const val = (key) => String(valueOf(key) || '').trim();
+  if (g === 'tls') {
+    if (valueOf('insecureTls')) return [$('span', { class: 'chip warn' }, t('sumTlsOff'))];
+    return [val('tls.cert') || val('tls.pfx') ? t('sumTlsClient') : val('tls.ca') ? t('sumTlsCa') : t('sumTlsNone')];
+  }
+  if (g === 'git') return [val('gitUser') ? tf('sumGitUser', { name: val('gitUser') }) : t('sumGitNone')];
+  return [];
+}
+// The text beside a folded group's title describes what will be saved, so it follows every change.
+function paintSummaries() { for (const g of Object.keys(summaryEls)) summaryEls[g].replaceChildren(...summaryOf(g)); }
+
+function foldGroup(g) {
+  const fields = inGroup(g), d = editing.draft;
+  if (!fields.length) return null;
+  const gs = $('span', { class: 'gs' }); summaryEls[g] = gs;
+  const el = $('details', { class: 'fgroup fold', open: !!d.open[g], ontoggle: (ev) => { d.open[g] = ev.target.open; } },
+    $('summary', {}, $('span', { class: 'gt' }, t('g_' + g)), gs, icon('chev-r', 'chev')),
+    $('div', { class: 'gbody' }, $('p', { class: 'intro' }, t('i_' + g)), bodyOf(fields)));
+  return el;
+}
+// Connection and Sign-in are always open; what only some users need sits under "More options".
+function fixedGroup(g, first) {
+  const fields = [...first, ...inGroup(g)], d = editing.draft;
+  const more = fields.filter((f) => MORE.includes(f.key) || !known(f.key)), main = fields.filter((f) => !more.includes(f));
+  if (d.more[g] === undefined) d.more[g] = more.some((f) => f.key in d.v || getPath(editing.entry, f.key) !== undefined);
+  return $('section', { class: 'fgroup' }, $('h3', {}, t('g_' + g)), bodyOf(main),
+    more.length ? $('details', { class: 'more', open: d.more[g], ontoggle: (ev) => { d.more[g] = ev.target.open; } }, $('summary', {}, icon('chev-r', 'chev'), t('moreOptions')), bodyOf(more)) : null);
+}
+function rfcGroup() {
+  const fields = inGroup('rfc');
+  return valueOf('transport') === 'rfc' && fields.length ? $('section', { class: 'fgroup' }, $('h3', {}, t('g_rfc')), $('p', { class: 'intro' }, t('i_rfc')), bodyOf(fields)) : null;
+}
+
+// Builds the form again from the draft (a choice changed what is shown) and keeps the focus.
+function reform() {
+  const old = document.getElementById('form');
+  if (!old) return;
+  const active = document.activeElement, k = active && active.dataset ? active.dataset.k : null;
+  const fresh = buildForm();
+  old.replaceWith(fresh);
+  if (k) { const el = fresh.querySelector('[data-k="' + k + '"]'); if (el) el.focus(); }
+}
+
+function paintSave() {
+  const ed = editing, ui = ed && ed.ui;
+  if (!ui) return;
+  ui.save.setAttribute('aria-disabled', ed.busy ? 'true' : 'false');
+  ui.save.replaceChildren(...(ed.busy ? [icon('spin', 'lamp busy')] : []), t('save'));
+  ui.slot.replaceChildren();
+  ui.slot.hidden = !ed.error;
+  if (!ed.error) return;
+  ui.slot.append(icon('fail'), $('span', { class: 'txt' }, ed.error.key ? t(ed.error.key) : ed.error.text));
+  if (ed.error.reload) ui.slot.append($('button', { class: 'btn small', type: 'button', onclick: load }, t('reload')));
+}
+
+function cancelForm() {
+  const ed = editing;
+  editing = null;
+  render();
+  const i = ed.create ? -1 : state.systems.findIndex((s) => s.name === ed.name);
+  const back = main.querySelector('[data-k="' + (i < 0 ? 'add' : 'edit-' + i) + '"]');
+  if (back) back.focus();
+}
+
+function buildForm() {
+  const ed = editing, d = ed.draft;
+  for (const g of Object.keys(summaryEls)) delete summaryEls[g];
+  const slot = $('div', { class: 'banner fail', role: 'alert', hidden: true });
+  const save = $('button', { class: 'btn primary', type: 'submit', 'data-k': 'save' }, t('save'));
+  ed.ui = { save, slot };
+  const form = $('form', { class: 'form', id: 'form', novalidate: true,
+    onsubmit: (ev) => { ev.preventDefault(); saveForm(); },
+    onkeydown: (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); cancelForm(); } } },
+    $('h2', { tabindex: '-1', 'data-k': 'title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
+    fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('git'),
+    slot, $('div', { class: 'acts' }, save, $('button', { class: 'btn', type: 'button', onclick: cancelForm }, t('cancel'))));
+  paintSummaries();
+  paintSave();
+  // The slide-in plays once, when the form opens; a rebuild must not replay it.
+  if (!ed.fresh) {
+    form.style.animation = 'none';
+    for (const b of form.querySelectorAll('details[open] > .gbody')) b.style.animation = 'none';
+  }
+  ed.fresh = false;
+  return form;
+}
+
+function openForm(i) {
+  if (!schema || !state) return; // Add and Edit open nothing until the fields are known
+  const s = i >= 0 ? state.systems[i] : null;
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {} }, fresh: true };
+  clearDone();
+  render();
+  const first = main.querySelector(matchMedia('(pointer: fine)').matches ? '[data-k="in-name"]' : '[data-k="title"]');
+  if (first) first.focus();
+  const form = document.getElementById('form');
+  if (form) form.scrollIntoView({ block: 'nearest' });
+}
+
+// Only what the user changed is rewritten; everything else goes back as it arrived.
+function buildEntry() {
+  const ed = editing, d = ed.draft, e = JSON.parse(JSON.stringify(ed.entry));
+  const parents = new Set();
+  for (const f of schema) {
+    if (!d.changed.has(f.key) || !visible(f) || pending(f)) continue; // a hidden field is left as the file has it
+    const v = d.v[f.key];
+    if (f.key.includes('.')) parents.add(f.key.split('.')[0]);
+    if (f.type === 'boolean') { if (v) setPath(e, f.key, true); else if (getPath(e, f.key) !== undefined) setPath(e, f.key, false); else delPath(e, f.key); }
+    else if (f.type === 'enum') { setPath(e, f.key, v); if (f.key === 'authType') delete e.auth; }
+    else { const s = String(v).trim(); if (!s) delPath(e, f.key); else setPath(e, f.key, f.type === 'number' ? Number(s) : s); }
+  }
+  if (ed.create && e.authType === undefined) e.authType = valueOf('authType');
+  for (const p of parents) if (e[p] && typeof e[p] === 'object' && !Object.keys(e[p]).length) delete e[p];
+  return e;
+}
+
+async function saveForm() {
+  const ed = editing;
+  if (!ed || ed.busy) return; // aria-disabled keeps focus on the button, so the click is ignored here
+  const name = ed.draft.name.trim();
+  ed.busy = true; ed.error = null; clearDone(); paintStatus('applies'); paintSave();
+  try {
+    state = await api('PUT', '/api/systems/' + encodeURIComponent(name), { version: state.version, entry: buildEntry(), create: ed.create, renameFrom: ed.create ? undefined : ed.name });
+    delete results[name]; delete results[ed.name]; // a saved or renamed system has not been tested yet
+    editing = null; saved = name; doneNote = { key: 'savedNote', vars: { name } };
+    render();
+    const edit = main.querySelector('[data-k="edit-' + state.systems.findIndex((s) => s.name === name) + '"]');
+    if (edit) edit.focus();
+  } catch (e) {
+    ed.busy = false;
+    if (e.status !== 401) ed.error = e.status === 409 ? { key: 'conflict', reload: true } : { text: e.message };
+    paintSave();
+  }
+}
 
 // Screens: each fills the page and returns the key of its standing status note.
 const screens = {
@@ -567,19 +815,22 @@ const screens = {
     if (env) page.append(bannerEl('', t('envSource')));
     if (bad) page.append(bannerEl('fail', t('parseError'), state.parseError, reloadBtn('reload')));
     if (notice) page.append(noticeEl());
-    const actions = env || bad || empty ? [] : [
+    const actions = env || bad || empty || editing ? [] : [
       $('a', { class: 'btn', href: '#/import' }, icon('import'), t('importFromLogon')),
-      button('primary', 'add', t('add'), null, () => {}, icon('plus')),
+      button('primary', 'add', t('add'), null, () => openForm(-1), icon('plus')),
     ];
     page.append(head(t('systems'), ...actions), $('p', { class: 'fileline' }, $('span', {}, t('file')), $('span', { class: 'path', translate: 'no' }, state.file)));
     if (bad) return 'applies';
-    if (empty) {
+    if (empty && !editing) {
       page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, env ? $('p', {}, t('emptyLocked')) : [
         $('h2', {}, t('emptyTitle')), $('p', {}, t('emptyText')),
         $('ol', {}, $('li', {}, t('emptyStep1')), $('li', {}, t('emptyStep2')), $('li', {}, t('emptyStep3'))),
-        $('div', { class: 'acts' }, $('a', { class: 'btn primary', href: '#/import' }, icon('import'), t('importFromLogon')), button('', 'add', t('addByHand'), null, () => {}))])));
+        $('div', { class: 'acts' }, $('a', { class: 'btn primary', href: '#/import' }, icon('import'), t('importFromLogon')), button('', 'add', t('addByHand'), null, () => openForm(-1)))])));
     } else {
-      page.append($('ul', { class: 'card' }, state.systems.map(systemRow)));
+      // An open form replaces the row it edits, or comes last when it adds a system.
+      const items = state.systems.map((s, i) => (editing && !editing.create && editing.name === s.name ? $('li', {}, buildForm()) : systemRow(s, i)));
+      if (editing && editing.create) items.push($('li', {}, buildForm()));
+      page.append($('ul', { class: 'card' }, items));
     }
     return 'applies';
   },
@@ -610,6 +861,7 @@ function render() {
     paintStatus(screens[r.name](page, r));
   }
   main.append(page);
+  saved = null;
   shown = key;
   const h1 = main.querySelector('h1');
   if (moved && h1) h1.focus();
