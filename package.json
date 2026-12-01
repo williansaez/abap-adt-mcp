@@ -91,6 +91,9 @@
       ]
     },
     "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/src/__tests__/jestSetup.ts"
+    ],
     "roots": [
       "<rootDir>/src"
     ],

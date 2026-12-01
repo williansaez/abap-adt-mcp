@@ -1,10 +1,13 @@
 /**
- * Optional JSONL audit trail of every tool call: who asked what on which
- * destination, how long it took, and whether it was refused by policy.
- * Enabled with MCP_AUDIT_FILE=<path>. Arguments are summarized (secrets
- * redacted, long values truncated) so the file stays small and safe.
+ * JSONL audit trail of every tool call: who asked what on which destination,
+ * how long it took, and whether it was refused by policy. On by default in
+ * ~/.abap-adt-mcp/audit.jsonl (the console reads it); MCP_AUDIT_FILE=<path>
+ * moves it, MCP_AUDIT_FILE=off turns it off. Arguments are summarized
+ * (secrets redacted, long values truncated) and the file rotates to .1 past
+ * 10 MB, so it stays small and safe.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 export interface AuditRecord {
@@ -61,10 +64,19 @@ export function summarizeArgs(args: any, redact: (s: string) => string): Record<
   return out;
 }
 
+/** The audit file: MCP_AUDIT_FILE, off for off/0/false/none, else ~/.abap-adt-mcp/audit.jsonl. */
+export function auditFilePath(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string | undefined {
+  const v = env.MCP_AUDIT_FILE?.trim();
+  if (v && /^(off|0|false|none)$/i.test(v)) return undefined;
+  return v || path.join(home, '.abap-adt-mcp', 'audit.jsonl');
+}
+
+export const AUDIT_MAX_BYTES = 10 * 1024 * 1024;
+
 export class AuditLog {
   private warned = false;
   private seq = 0;
-  constructor(private file: string | undefined, private redact: (s: string) => string) {}
+  constructor(private file: string | undefined, private redact: (s: string) => string, private maxBytes = AUDIT_MAX_BYTES) {}
 
   get enabled(): boolean { return !!this.file; }
   nextId(): number { return ++this.seq; }
@@ -80,6 +92,8 @@ export class AuditLog {
     }
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+      // One previous generation is kept; the console reads the current file.
+      try { if (fs.statSync(this.file).size > this.maxBytes) fs.renameSync(this.file, this.file + '.1'); } catch { /* not there yet */ }
       fs.appendFileSync(this.file, line, { mode: 0o600 });
     } catch (e: any) {
       if (!this.warned) {

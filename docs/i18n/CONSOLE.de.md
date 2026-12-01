@@ -27,6 +27,10 @@ Server, die vor dieser Version gestartet wurden, brauchen nach einer Änderung w
 - Öffnet der Agent die Konsole (`openConsole`), ist die Richtlinie auf der Seite schreibgeschützt, damit ein Agent seine eigenen Grenzen nicht erweitert. Öffnen Sie die Konsole selbst mit `npx abap-adt-mcp ui`, um sie zu ändern.
 - Kommt die Konfiguration aus den Umgebungsvariablen `SAP_SYSTEMS` oder `SAP_URL`, zeigt die Konsole sie nur an.
 
+## Protokolle
+
+Der Server schreibt standardmäßig ein Audit-Protokoll in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` schaltet es ab). Die Konsole liest es und den ADT-Trace (`MCP_ADT_TRACE_FILE`) und exportiert eine Fassung für den Support nur mit Metadaten: ohne Argumente, Header oder Inhalte, SAP-Benutzer und Hosts verborgen. Leeren geht nur in einer Konsole, die Sie selbst geöffnet haben.
+
 ## Als Nächstes
 
 Der Import aus SAP Logon (SAP GUI), eine Protokollansicht und eine eigenständige ausführbare Datei ohne Node sind für spätere Versionen geplant.

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { AuditLog, summarizeArgs } from '../audit';
+import { AuditLog, summarizeArgs, auditFilePath } from '../audit';
 
 const redact = (s: string) => s.replace(/hunter2/g, '[REDACTED]');
 
@@ -44,5 +44,20 @@ describe('audit log', () => {
     const cyclic: any = { a: 1 }; cyclic.self = cyclic;
     expect(() => summarizeArgs(cyclic, redact)).not.toThrow();
     expect((summarizeArgs(cyclic, redact) as any)._summary).toBe('[unserializable arguments]');
+  });
+
+  it('is on by default in ~/.abap-adt-mcp, off with MCP_AUDIT_FILE=off', () => {
+    expect(auditFilePath({}, '/h')).toBe(path.join('/h', '.abap-adt-mcp', 'audit.jsonl'));
+    expect(auditFilePath({ MCP_AUDIT_FILE: '/var/log/a.jsonl' }, '/h')).toBe('/var/log/a.jsonl');
+    for (const off of ['off', 'OFF', '0', 'false', 'none']) expect(auditFilePath({ MCP_AUDIT_FILE: off }, '/h')).toBeUndefined();
+  });
+
+  it('rotates to .1 past the size limit', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'audit-rot-')), 'audit.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(2000), { mode: 0o600 });
+    const log = new AuditLog(file, redact, 1000);
+    log.write({ requestId: 1, tool: 'getObjectSource', durationMs: 1, outcome: 'ok' });
+    expect(fs.readFileSync(file + '.1', 'utf8')).toBe('x'.repeat(2000));
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).tool).toBe('getObjectSource');
   });
 });

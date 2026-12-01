@@ -38,7 +38,7 @@ import { clearLedger, releaseAll } from './lib/lockLedger.js';
 import { sourceCache } from './lib/sourceCache.js';
 import { normalizeArgs } from './lib/argAliases.js';
 import { TOOLSET_FEATURE } from './lib/systemProfile.js';
-import { AuditLog, summarizeArgs } from './lib/audit.js';
+import { AuditLog, auditFilePath, summarizeArgs } from './lib/audit.js';
 import { buildHttpsAgent, describeTls, enforceTlsVerification } from './lib/tls.js';
 import { adtTraceCallback } from './lib/adtTrace.js';
 import { listPrompts, getPrompt } from './prompts.js';
@@ -216,7 +216,7 @@ export class AbapAdtServer extends Server {
   private toolSchemas?: Map<string, any>;
   private schemaHandlers: HandlerSet;
   private toolsets: ToolsetSelection;
-  private audit = new AuditLog(process.env.MCP_AUDIT_FILE, redactSecrets);
+  private audit = new AuditLog(auditFilePath(), redactSecrets);
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
   private stopSystemsWatch?: () => void;

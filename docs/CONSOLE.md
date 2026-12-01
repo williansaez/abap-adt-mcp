@@ -27,6 +27,10 @@ Servers started before this version still need a restart of the MCP server after
 - When the agent opens the console (`openConsole`), the policy settings are read-only on the page, so an agent cannot widen its own limits. Open the console yourself with `npx abap-adt-mcp ui` to change them.
 - When the configuration comes from the `SAP_SYSTEMS` or `SAP_URL` environment variables, the console only shows it.
 
+## Logs
+
+The server writes an audit trail by default in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` turns it off). The console reads it and the ADT trace (`MCP_ADT_TRACE_FILE`), and exports a version for support with metadata only: no arguments, headers or bodies, SAP users and hosts hidden. Clearing a log works only in a console you opened yourself.
+
 ## Next
 
 Import from SAP Logon (SAP GUI), a log viewer and a standalone executable that needs no Node are planned for later versions.

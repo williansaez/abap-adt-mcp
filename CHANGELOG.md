@@ -314,4 +314,4 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 - New tool `openConsole` opens the same console from the agent. The agent never receives the page address, and policy settings are read-only in that console.
 - The server re-reads the systems file when it changes: changed or removed destinations are closed after their calls in flight end, the others keep their sessions, an invalid file is not applied, and a server in setup mode leaves it without a restart (`tools/list_changed` is sent).
 - With no arguments and a non-terminal stdin the process stays the MCP server, as before.
-
+- The audit trail is on by default in `~/.abap-adt-mcp/audit.jsonl` and rotates to `.1` past 10 MB; `MCP_AUDIT_FILE=off` turns it off. The console reads, filters and exports it (metadata only, users and hosts hidden) and imports systems from SAP Logon; those screens come with the console redesign.
