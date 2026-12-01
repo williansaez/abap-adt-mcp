@@ -426,7 +426,7 @@ async function api(method, path, body) {
   const res = await fetch(path, { method, headers: { 'X-Console-Token': token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) { unauth = true; render(); }
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, system: data.system });
   return data;
 }
 
@@ -455,12 +455,18 @@ function paintStatus(idleKey) {
 }
 
 const head = (title, ...actions) => $('div', { class: 'head' }, $('h1', { tabindex: '-1' }, title), ...actions);
-const noticeEl = () => bannerEl(notice.kind, notice.key ? t(notice.key) : notice.text, null,
-  notice.retry ? reloadBtn('retry') : notice.reload ? reloadBtn('reload') : null);
+const noticeEl = () => bannerEl(notice.kind, notice.key ? tf(notice.key, notice.vars) : notice.text, notice.detail,
+  notice.retry ? reloadBtn('retry') : notice.reload ? reloadBtn('reload') : notice.open ? openBtn(notice.open) : null);
+// A 422 names the entry at fault; it is another system when it is not the one being saved (here or in an import row).
+const otherSystem = (e, ...mine) => (e.status === 422 && e.system && !mine.includes(e.system) ? e.system : null);
+const openBtn = (name) => {
+  const i = state ? state.systems.findIndex((x) => x.name === name) : -1;
+  return i < 0 ? null : $('button', { class: 'btn small', type: 'button', onclick: () => { if (route().name !== 'systems') location.hash = '#/systems'; openForm(i); } }, tf('openSystem', { name }));
+};
 
 // ---- Systems -------------------------------------------------------------
 let state = null, schema = null;
-let notice = null; // a failed request: { kind, key | text, detail, retry | reload }
+let notice = null; // a failed request: { kind, key | text, vars, detail, retry | reload | open }
 const results = {}; // connection tests by system name; they survive a re-render
 const isOn = (v) => v === true || /^(1|true|yes)$/i.test(String(v || ''));
 const button = (cls, k, label, aria, onclick, ...kids) => $('button', { class: 'btn ' + cls, type: 'button', 'data-k': k, 'aria-label': aria, onclick }, ...kids, label);
@@ -1111,7 +1117,9 @@ async function saveForm() {
     if (edit) edit.focus();
   } catch (e) {
     ed.busy = false;
+    const other = otherSystem(e, name, ed.name);
     if (e.status === 401) paintSave();
+    else if (other) { notice = { kind: 'fail', key: 'errOtherSystem', vars: { name: other }, detail: e.message, open: other }; window.scrollTo(0, 0); render(); }
     else if (e.status === 409) { ed.error = { key: 'conflict', reload: true }; paintSave(); }
     else placeServerError(e);
   }
