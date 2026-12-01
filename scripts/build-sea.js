@@ -14,7 +14,7 @@ fs.mkdirSync(out, { recursive: true });
 // The server loads puppeteer-core (browser SSO, the default sign-in) by a dynamic import that esbuild cannot
 // see, and a single executable has no node_modules. This entry bundles it and hands the server a loader.
 const entry = path.join(out, 'entry.js');
-fs.writeFileSync(entry, `globalThis.__ABAP_ADT_MCP_PUPPETEER__ = () => import('puppeteer-core');\nrequire(${JSON.stringify(path.join(__dirname, '..', 'dist', 'index.js'))});\n`);
+fs.writeFileSync(entry, `globalThis.__ABAP_ADT_MCP_BUNDLED__ = true;\nglobalThis.__ABAP_ADT_MCP_PUPPETEER__ = () => import('puppeteer-core');\nrequire(${JSON.stringify(path.join(__dirname, '..', 'dist', 'index.js'))});\n`);
 
 require('esbuild').buildSync({
   entryPoints: [entry],

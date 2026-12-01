@@ -3,16 +3,18 @@ import { spawn } from 'child_process';
 /** The OS command that opens a URL in the default browser. */
 export function browserCommand(url: string, platform: NodeJS.Platform): { cmd: string; args: string[] } {
   if (platform === 'darwin') return { cmd: 'open', args: [url] };
-  if (platform === 'win32') return { cmd: 'cmd', args: ['/c', 'start', '""', url] };
+  // No cmd.exe: its parser would treat & and ^ in a URL as commands. The shell extension handler takes the URL as one argument.
+  if (platform === 'win32') return { cmd: 'rundll32', args: ['url.dll,FileProtocolHandler', url] };
   return { cmd: 'xdg-open', args: [url] };
 }
 
 /** Open the URL in the default browser; failures only go to stderr (the URL is printed elsewhere). */
 export function openBrowser(url: string): void {
+  // Only web addresses: anything else (file:, javascript:, a path to a program) is never handed to the OS.
+  if (!/^https?:\/\/[^\s"<>^`|]+$/i.test(url)) { console.error('[abap-adt-mcp] refused to open a non-http address'); return; }
   const { cmd, args } = browserCommand(url, process.platform);
   try {
-    // Verbatim on Windows so cmd receives start "" <url> as written.
-    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: process.platform === 'win32' });
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
     child.on('error', (e) => console.error(`[abap-adt-mcp] could not open the browser: ${e.message}`));
     child.unref();
   } catch (e: any) {

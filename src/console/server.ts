@@ -8,7 +8,7 @@
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
-import { readStore, writeStore, StoreConflictError, StoreSnapshot } from '../lib/systemsStore.js';
+import { readStore, writeStore, StoreConflictError, StoreValidationError, StoreSnapshot } from '../lib/systemsStore.js';
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
@@ -293,10 +293,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     } catch (e: any) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       if (e instanceof StoreConflictError) return send(409, { error: e.message });
-      // Validation runs over the whole file: say which system is wrong, it may not be the one being saved.
-      const message = String(e?.message || e);
-      const system = message.match(/^System "([^"]+)"/)?.[1];
-      send(422, { error: message, ...(system ? { system } : {}) });
+      if (e instanceof StoreValidationError) {
+        // Validation runs over the whole file: say which system is wrong, it may not be the one being saved.
+        const system = e.message.match(/^System "([^"]+)"/)?.[1];
+        return send(422, { error: e.message, ...(system ? { system } : {}) });
+      }
+      // Anything else (a file system error, a bug) stays in this process: the page gets no paths or stack details.
+      console.error(`[abap-adt-mcp] console request failed: ${e?.stack || e}`);
+      send(500, { error: 'The console could not complete this request. See the log of the process that runs it.' });
     }
   });
 

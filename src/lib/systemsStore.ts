@@ -9,6 +9,11 @@ import { validateSystemsObject } from './systems.js';
 
 export interface StoreSnapshot { exists: boolean; raw: Record<string, any>; version: string; parseError?: string }
 
+/** The systems map is invalid; the message names the entry and the field and is written for the user. */
+export class StoreValidationError extends Error {
+  constructor(message: string) { super(message); this.name = 'StoreValidationError'; }
+}
+
 export class StoreConflictError extends Error {
   constructor(file: string) {
     super(`${file} changed outside the console; reload it before saving`);
@@ -39,7 +44,7 @@ export function writeStore(file: string, raw: Record<string, any>, expectedVersi
   const current = readStore(file);
   // A file that does not parse is never overwritten from the console: fix it by hand first.
   if (current.version !== expectedVersion || current.parseError) throw new StoreConflictError(file);
-  validateSystemsObject(raw);
+  try { validateSystemsObject(raw); } catch (e: any) { throw new StoreValidationError(String(e?.message || e)); }
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   if (current.exists) fs.copyFileSync(file, file + '.bak');
   const tmp = `${file}.tmp-${process.pid}`;

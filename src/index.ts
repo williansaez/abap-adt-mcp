@@ -1168,7 +1168,8 @@ async function runConsole(): Promise<void> {
   }
 }
 
-if (require.main === module) {
+// The single executable is bundled from an entry file that sets this flag, so the bundle is not require.main.
+if (require.main === module || (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true) {
   switch (startupMode(process.argv, Boolean(process.stdin.isTTY))) {
     case 'version':
       process.stdout.write(PACKAGE_VERSION + '\n');
