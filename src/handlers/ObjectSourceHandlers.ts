@@ -1,4 +1,5 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import { writeObjectSource } from '../lib/sourceWrite.js';
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
 import { session_types } from "abap-adt-api";
@@ -259,7 +260,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       // dropSession/logout reset the client to stateless; writing source requires a stateful session
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(args.objectSourceUrl, args.source, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, args.objectSourceUrl, args.source, handle, args.transport);
         return true;
       });
       // Cache the just-written source so a follow-up syntaxCheckCode can reuse it
@@ -337,7 +338,7 @@ export class ObjectSourceHandlers extends BaseHandler {
 
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(args.objectSourceUrl, newSource, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, args.objectSourceUrl, newSource, handle, args.transport);
         return true;
       });
       sourceCache.set(this.adtclient, args.objectSourceUrl, newSource);
@@ -447,7 +448,7 @@ export class ObjectSourceHandlers extends BaseHandler {
 
     this.adtclient.stateful = session_types.stateful;
     const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-      await this.adtclient.setObjectSource(args.objectSourceUrl, working, handle, args.transport);
+      await writeObjectSource(this.adtclient as any, args.objectSourceUrl, working, handle, args.transport);
       return true;
     });
     sourceCache.set(this.adtclient, args.objectSourceUrl, working);
@@ -517,7 +518,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       const { source: newSource, wrapped } = replaceMethod(current, block, String(args.source));
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, sourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(sourceUrl, newSource, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, sourceUrl, newSource, handle, args.transport);
         return true;
       });
       sourceCache.set(this.adtclient, sourceUrl, newSource);

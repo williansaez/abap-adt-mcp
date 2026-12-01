@@ -308,3 +308,8 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased]
+
+### Fixed
+- `setObjectSource`, `editObjectSource` and `setMethodSource` write objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects). abap-adt-api sent every non-XML source as `text/plain`, which SAP refuses with 415 Unsupported Media Type; a JSON source now goes back with the media type SAP returns when the same resource is read.
