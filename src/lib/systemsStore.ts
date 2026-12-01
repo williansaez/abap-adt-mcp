@@ -43,6 +43,7 @@ export function writeStore(file: string, raw: Record<string, any>, expectedVersi
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   if (current.exists) fs.copyFileSync(file, file + '.bak');
   const tmp = `${file}.tmp-${process.pid}`;
+  fs.rmSync(tmp, { force: true }); // a leftover would keep its old mode
   fs.writeFileSync(tmp, JSON.stringify(raw, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(tmp, file);
   return readStore(file);

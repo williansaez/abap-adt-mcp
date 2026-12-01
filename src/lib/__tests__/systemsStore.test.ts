@@ -54,6 +54,15 @@ describe('systems store', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
+  it('a leftover temp file does not keep its loose mode', () => {
+    if (!unix) return;
+    const file = tmpFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.tmp-${process.pid}`, 'old', { mode: 0o644 });
+    writeStore(file, { DEV: { url: 'https://dev.example:44300' } }, 'none');
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
   it('allows writing an empty map (last entry deleted)', () => {
     const file = tmpFile();
     const s1 = writeStore(file, { DEV: { url: 'https://dev.example:44300' } }, 'none');

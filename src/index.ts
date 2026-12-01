@@ -877,7 +877,7 @@ export class AbapAdtServer extends Server {
         this.console.catch(() => { this.console = undefined; }); // a failed start may be retried
       }
       const handle = await this.console;
-      openBrowser(handle.url);
+      openBrowser(handle.launchUrl());
       return this.serializeResult({ opened: true, file: systemsFilePath(), note: 'The console is open in the browser on this computer.' });
     }
 
@@ -1061,7 +1061,7 @@ if (require.main === module) {
     case 'console':
       startConsole({ systemsFile: systemsFilePath(), policyEditable: true }).then((h) => {
         console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
-        openBrowser(h.url);
+        openBrowser(h.launchUrl());
       }).catch((error) => {
         console.error(`[abap-adt-mcp] Fatal: could not start the console: ${error?.message || error}`);
         process.exit(1);

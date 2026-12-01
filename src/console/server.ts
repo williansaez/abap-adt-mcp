@@ -20,9 +20,17 @@ export interface ConsoleOptions {
   probeFn?: typeof probe;
 }
 
-export interface ConsoleHandle { url: string; port: number; token: string; close(): Promise<void> }
+export interface ConsoleHandle {
+  url: string;
+  port: number;
+  token: string;
+  /** A one-time link (expires after 60 s or first use) that redirects to the page with the token, for handing to a browser process whose arguments other users may see. */
+  launchUrl(): string;
+  close(): Promise<void>;
+}
 
-const NAME_RE = /^[A-Za-z0-9_.-]{1,40}$/;
+// No leading "_": the server reads such keys as comments and ignores them.
+const NAME_RE = /^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$/;
 const MAX_BODY = 64 * 1024;
 const SECRET_KEYS = ['password', 'gitPassword'];
 
@@ -50,6 +58,8 @@ function protectedView(entry: any): Record<string, unknown> {
   return view;
 }
 const isProtected = (entry: any) => Object.keys(protectedView(entry)).length > 0;
+/** An entry of the systems map, never a property every object inherits (toString, constructor). */
+const own = (raw: Record<string, any>, name: string) => (Object.prototype.hasOwnProperty.call(raw, name) ? raw[name] : undefined);
 const originOf = (url: unknown) => { try { return new URL(String(url)).origin; } catch { return undefined; } };
 
 function readBody(req: http.IncomingMessage): Promise<any> {
@@ -77,6 +87,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const tokenBuf = Buffer.from(token);
   const file = opts.systemsFile;
   let port = 0;
+  const launches = new Map<string, number>();
 
   const state = (snap: StoreSnapshot = readStore(file)) => ({
     file,
@@ -97,16 +108,16 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
 
   async function put(name: string, body: any) {
     ensureWritable();
-    if (!NAME_RE.test(name)) throw new HttpError(400, 'Name: letters, digits, "_", "." and "-", up to 40 characters');
+    if (!NAME_RE.test(name)) throw new HttpError(400, 'Name: letters, digits, "_", "." and "-", up to 40 characters, not starting with "_"');
     const entry = body?.entry;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new HttpError(400, 'Missing "entry"');
     if (!isSso(entry)) throw new HttpError(400, 'The console creates and edits SSO entries only; basic and OAuth entries are edited by hand (docs/CONFIGURATION.md).');
     const snap = readStore(file);
     const from = typeof body.renameFrom === 'string' && body.renameFrom !== name ? body.renameFrom : undefined;
     const currentName = from ?? name;
-    const current = snap.raw[currentName];
+    const current = own(snap.raw, currentName);
     if (current !== undefined && !isSso(current)) throw byHand();
-    if ((body.create || from) && snap.raw[name] !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
+    if ((body.create || from) && own(snap.raw, name) !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
     if (!opts.policyEditable) {
       const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
@@ -122,6 +133,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const raw: Record<string, any> = {};
     for (const [k, v] of Object.entries(snap.raw)) {
       if (k === currentName) raw[name] = next;
+      // Any spelling the server accepts as a default ("yes", "1", true) gives way to the new default.
       else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
     }
     if (current === undefined) raw[name] = next;
@@ -131,9 +143,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   async function remove(name: string, version: string) {
     ensureWritable();
     const snap = readStore(file);
-    if (snap.raw[name] === undefined) throw new HttpError(404, `No system named "${name}"`);
-    if (!isSso(snap.raw[name])) throw byHand();
-    if (!opts.policyEditable && isProtected(snap.raw[name])) {
+    const existing = own(snap.raw, name);
+    if (existing === undefined) throw new HttpError(404, `No system named "${name}"`);
+    if (!isSso(existing)) throw byHand();
+    if (!opts.policyEditable && isProtected(existing)) {
       throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
     }
     const { [name]: _gone, ...raw } = snap.raw;
@@ -141,7 +154,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   }
 
   async function test(name: string) {
-    const entry = readStore(file).raw[name];
+    const entry = own(readStore(file).raw, name);
     if (entry === undefined) throw new HttpError(404, `No system named "${name}"`);
     let cfg;
     try { cfg = toSystemConfig(name, entry); } catch (e: any) { return { level: 'fail', text: e.message }; }
@@ -165,12 +178,20 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         'Content-Type': type,
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
+        'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
     const host = String(req.headers.host || '');
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(421, { error: 'Wrong host' });
+    const launch = req.method === 'GET' && req.url?.match(/^\/launch\/([A-Za-z0-9_-]+)$/);
+    if (launch) {
+      const expires = launches.get(launch[1]);
+      launches.delete(launch[1]);
+      if (!expires || expires < Date.now()) return send(404, { error: 'This link was already used or has expired' });
+      res.writeHead(302, { Location: `/#token=${token}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      return res.end();
+    }
     if (!req.url?.startsWith('/api/')) {
       if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) return send(200, PAGE_HTML, 'text/html; charset=utf-8');
       return send(404, { error: 'Not found' });
@@ -194,6 +215,11 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         url: `http://127.0.0.1:${port}/#token=${token}`,
         port,
         token,
+        launchUrl: () => {
+          const code = crypto.randomBytes(18).toString('base64url');
+          launches.set(code, Date.now() + 60_000);
+          return `http://127.0.0.1:${port}/launch/${code}`;
+        },
         close: () => new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
       });
     });

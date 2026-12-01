@@ -14,15 +14,18 @@ const { AbapAdtServer } = require('../index');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { openBrowser } = require('../lib/openBrowser');
 
-const getState = (url: string): Promise<any> => new Promise((resolve, reject) => {
-  const u = new URL(url);
+const getState = async (launch: string): Promise<any> => {
+  const loc: string = await new Promise((r, j) => http.get(launch, (res) => r(String(res.headers.location || ''))).on('error', j));
+  const u = new URL(loc, launch);
   const token = new URLSearchParams(u.hash.slice(1)).get('token') || '';
+  return new Promise((resolve, reject) => {
   http.get({ host: u.hostname, port: u.port, path: '/api/state', headers: { 'X-Console-Token': token } }, (res) => {
     let t = '';
     res.on('data', (c) => { t += c; });
     res.on('end', () => resolve(JSON.parse(t)));
   }).on('error', reject);
-});
+  });
+};
 
 describe('openConsole', () => {
   let server: any;
@@ -41,12 +44,13 @@ describe('openConsole', () => {
     expect(text).not.toMatch(/127\.0\.0\.1|token|#/);
     expect(JSON.parse(text)).toMatchObject({ opened: true });
     expect(openBrowser).toHaveBeenCalledTimes(1);
-    expect(openBrowser.mock.calls[0][0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#token=/);
+    expect(openBrowser.mock.calls[0][0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/launch\/[A-Za-z0-9_-]+$/);
   });
 
   it('reuses the same console and keeps policies read-only', async () => {
     await server.dispatch('openConsole', {}, () => undefined);
-    expect(openBrowser.mock.calls[1][0]).toBe(openBrowser.mock.calls[0][0]);
-    expect((await getState(openBrowser.mock.calls[0][0])).policyEditable).toBe(false);
+    const port = (u: string) => new URL(u).port;
+    expect(port(openBrowser.mock.calls[1][0])).toBe(port(openBrowser.mock.calls[0][0]));
+    expect((await getState(openBrowser.mock.calls[1][0])).policyEditable).toBe(false);
   });
 });

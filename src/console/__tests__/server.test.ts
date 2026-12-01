@@ -167,6 +167,47 @@ describe('console server', () => {
     expect((await call(h, 'PUT', '/api/systems/OTHER', { version, entry: { url: 'https://other.example:44300' }, create: true })).status).toBe(200);
   });
 
+  it('refuses names the server would ignore', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect((await call(h, 'PUT', '/api/systems/_hidden', { version: 'none', entry: SSO, create: true })).status).toBe(400);
+  });
+
+  it('inherited object names are not systems', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'DELETE', `/api/systems/toString?version=${encodeURIComponent(version)}`)).status).toBe(404);
+    expect((await call(h, 'POST', '/api/systems/toString/test')).status).toBe(404);
+    const res = await call(h, 'PUT', '/api/systems/constructor', { version, entry: SSO, create: true });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw.constructor).toEqual(SSO);
+  });
+
+  it('a new default clears every other default flag, whatever its spelling', async () => {
+    const file = tmpFile({ OLD: { ...SSO, default: 'yes' } });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    await call(h, 'PUT', '/api/systems/NEW', { version, entry: { ...SSO, default: true }, create: true });
+    expect(readStore(file).raw.OLD.default).toBeUndefined();
+  });
+
+  it('forbids framing', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await new Promise<http.IncomingMessage>((r) => http.get({ host: '127.0.0.1', port: h.port, path: '/' }, r));
+    expect(String(res.headers['content-security-policy'])).toContain("frame-ancestors 'none'");
+  });
+
+  it('launch links work once and carry no token', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const link = h.launchUrl();
+    expect(link).not.toContain(h.token);
+    const get = () => new Promise<http.IncomingMessage>((r) => http.get(link, r));
+    const first = await get();
+    expect(first.statusCode).toBe(302);
+    expect(first.headers.location).toBe(`/#token=${h.token}`);
+    expect((await get()).statusCode).toBe(404);
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
