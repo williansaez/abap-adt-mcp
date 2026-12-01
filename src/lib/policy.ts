@@ -98,7 +98,7 @@ const TRANSPORT_ARGS: Record<string, string> = {
   createTestInclude: 'transport', runSnippet: 'transport', setDomainProperties: 'transport', setDataElementProperties: 'transport',
   setTextElements: 'transport', changePackagePreview: 'transport',
   transportRelease: 'transportNumber', transportDelete: 'transportNumber', transportSetOwner: 'transportNumber',
-  transportAddUser: 'transportNumber',
+  transportAddUser: 'transportNumber', transportRemoveObjects: 'transportNumber', transportSortAndCompress: 'transportNumber',
 };
 
 export function parsePolicy(raw: any): SystemPolicy | undefined {

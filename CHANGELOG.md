@@ -318,3 +318,11 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 - `editObjectSource` mode (c) for objects kept in the JSON ABAP file format (transport object definitions, Business Configuration objects, application job templates): `jsonSet` (path -> value) and `jsonRemove` (paths) change properties without text anchors, keeping indentation and key order.
 - Every source write checks JSON sources before sending them: broken JSON is refused with its line and column instead of SAP's 400.
 - `setDomainProperties` saves a domain without fixed values. abap-adt-api left out the `valueInformation` block, or its `fixValues` element when the list was empty, and SAP refused the body ("System expected the element '{http://www.sap.com/dictionary/domain}fixValues'"), so such a domain stayed inactive with an empty type. The tool now always sends `valueInformation` with an empty `<doma:fixValues/>` when there are none.
+### Added
+- `transportRemoveObjects`: removes object entries from a modifiable request or its tasks (the organizer's Delete on an object list line), by type and name or all at once, whatever package the objects belong to. It addresses each entry at the task that holds it, by its position, and re-reads the list to report what was removed and what is still there, since SAP answers 200 even when it removes nothing. Use it to empty a request before `transportDelete` (TR861 "contains locked objects").
+- `transportSortAndCompress`: sorts and compresses a task's object list, which SAP requires before removing an entry listed more than once.
+- `deletionCheck` (read only): the check behind Eclipse's Delete dialog (`POST /sap/bc/adt/deletion/check`). It tells per object whether it can be deleted and why not, such as a package that still holds objects nodeContents does not show, or the request that locks it.
+
+### Fixed
+- `transportRemoveObjects` leaves CORR entries (merge and release comments) alone: SAP refuses to delete them and drops them together with the request.
+- When SAP creates a request and then refuses to finish it with "Request ... is locked" (TK 164), the `createTransport` error now names the request left behind and says how to release it (`dropSession`) and then reuse or delete it.

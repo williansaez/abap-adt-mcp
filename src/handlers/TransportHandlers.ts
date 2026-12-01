@@ -5,7 +5,7 @@ import { ADTClient } from "abap-adt-api";
 import { createTwoFilesPatch } from 'diff';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 import { findInUserTree, isEmptyTransportsOfUser, parseUserTreeWithoutTargets } from '../lib/transportTree740.js';
-import { createRequestViaTransportRequests } from '../lib/transportRequest.js';
+import { createRequestViaTransportRequests, removeTransportObject, sortAndCompressTransport, TransportObjectEntry } from '../lib/transportRequest.js';
 
 export class TransportHandlers extends BaseHandler {
     /** cloud: an SAP cloud tenant, where a request without a known target goes to /<SID>_ATO/. */
@@ -252,6 +252,33 @@ export class TransportHandlers extends BaseHandler {
                 }
             },
             {
+                name: 'transportRemoveObjects',
+                description: 'Removes object entries from a modifiable request or task (the organizer\'s Delete on an object list line), whatever package the objects belong to. Give the request: entries are found on the request and all its tasks. Pick entries with objects (type and name, pgmid defaults to R3TR) or all=true. The object itself is not touched, only its entry in the request. Re-reads the list afterwards and reports what was removed and what is still there. Use it to empty a request before transportDelete, or to drop an object that must not travel.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        transportNumber: { type: 'string', description: 'Request or task number' },
+                        objects: {
+                            type: 'array',
+                            description: 'Entries to remove, e.g. [{"type":"TABL","name":"ZTAB"}]',
+                            items: { type: 'object', properties: { pgmid: { type: 'string' }, type: { type: 'string' }, name: { type: 'string' } }, required: ['type', 'name'] },
+                            optional: true
+                        },
+                        all: { type: 'boolean', description: 'Remove every entry of the request and its tasks', optional: true }
+                    },
+                    required: ['transportNumber']
+                }
+            },
+            {
+                name: 'transportSortAndCompress',
+                description: 'Sorts and compresses the object list of a modifiable task (duplicate entries of the same object become one). Needed when transportRemoveObjects reports "Object entry exists more than once".',
+                inputSchema: {
+                    type: 'object',
+                    properties: { transportNumber: { type: 'string', description: 'Task number (a request works on some releases)' } },
+                    required: ['transportNumber']
+                }
+            },
+            {
                 name: 'transportRelease',
                 description: 'Releases a transport.',
                 inputSchema: {
@@ -390,6 +417,10 @@ export class TransportHandlers extends BaseHandler {
                 return this.handleTransportDelete(args);
             case 'transportRelease':
                 return this.handleTransportRelease(args);
+            case 'transportRemoveObjects':
+                return this.handleTransportRemoveObjects(args);
+            case 'transportSortAndCompress':
+                return this.handleTransportSortAndCompress(args);
             case 'transportSetOwner':
                 return this.handleTransportSetOwner(args);
             case 'transportAddUser':
@@ -659,6 +690,20 @@ export class TransportHandlers extends BaseHandler {
      * as a retry when the classic call fails and a target is known.
      */
     private async createRequest(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any, explicitTarget?: string): Promise<string> {
+        try {
+            return await this.createRequestOnce(objSourceUrl, text, devClass, transportLayer, info, explicitTarget);
+        } catch (e: any) {
+            // SAP may create the request and then refuse to finish it because its enqueue stays in this
+            // stateful session (TK 164 "Request ... is locked"): say which request was left behind.
+            const nr = /\b([A-Z0-9]{3}K\d{6})\b/.exec(this.formatAdtError(e))?.[1];
+            if (nr && /lock|bloque/i.test(this.formatAdtError(e)) && e && typeof e === 'object') {
+                try { e.message = `${e.message} (request ${nr} was created but stays locked by this session: call dropSession to release the lock, then reuse ${nr} with transportDetails or remove it with transportDelete)`; } catch { /* read-only message */ }
+            }
+            throw e;
+        }
+    }
+
+    private async createRequestOnce(objSourceUrl: string, text: string, devClass?: string, transportLayer?: string, info?: any, explicitTarget?: string): Promise<string> {
         const targetOf = async (): Promise<string> => {
             try {
                 const ti: any = info ?? await this.adtclient.transportInfo(objSourceUrl, devClass);
@@ -965,6 +1010,69 @@ export class TransportHandlers extends BaseHandler {
         } catch (error: any) {
             this.trackRequest(startTime, false);
             throw this.adtFailure(`Failed to delete transport`, error);
+        }
+    }
+
+    /** Every object entry of a request and its tasks, with the number each one is addressed at. */
+    private static objectEntries(details: any): Array<TransportObjectEntry & { owner: string }> {
+        const list = (n: any) => (Array.isArray(n?.objects) ? n.objects : []).map((o: any) => ({
+            owner: String(n['tm:number']), pgmid: String(o['tm:pgmid'] || ''), type: String(o['tm:type'] || ''),
+            name: String(o['tm:name'] || ''), position: String(o['tm:position'] ?? '')
+        }));
+        return [details, ...(Array.isArray(details?.tasks) ? details.tasks : [])].flatMap(list);
+    }
+
+    async handleTransportRemoveObjects(args: any): Promise<any> {
+        const startTime = performance.now();
+        try {
+            const number = String(args.transportNumber || '').trim().toUpperCase();
+            const wanted: any[] = Array.isArray(args.objects) ? args.objects : [];
+            if (!number) throw new McpError(ErrorCode.InvalidParams, 'transportNumber is required');
+            if (args.all !== true && !wanted.length) throw new McpError(ErrorCode.InvalidParams, 'Pass objects (type and name) or all=true');
+            const key = (p: string, t: string, n: string) => `${p}|${t}|${n}`.toUpperCase();
+            const wantedKeys = new Set(wanted.map(o => key(String(o.pgmid || 'R3TR').trim(), String(o.type || '').trim(), String(o.name || '').trim())));
+            // CORR entries (merge and release comments) are not objects: SAP refuses to delete them and drops them with the request.
+            const picked = (e: TransportObjectEntry) => e.pgmid.toUpperCase() !== 'CORR' && (args.all === true || wantedKeys.has(key(e.pgmid, e.type, e.name.trim())));
+
+            const before = TransportHandlers.objectEntries(await this.transportDetailsAnyRelease(number)).filter(picked);
+            // Highest position first per task, so earlier positions do not shift under the next call.
+            before.sort((a, b) => a.owner.localeCompare(b.owner) || Number(b.position) - Number(a.position));
+            const failed: any[] = [];
+            for (const e of before) {
+                try { await removeTransportObject(this.adtclient.httpClient as any, e.owner, e); }
+                catch (err: any) { failed.push({ task: e.owner, pgmid: e.pgmid, type: e.type, name: e.name, error: String(err?.message || err).slice(0, 300) }); }
+            }
+            // A 200 does not prove the entry went away: the list read afterwards does.
+            const left = TransportHandlers.objectEntries(await this.transportDetailsAnyRelease(number)).filter(picked);
+            const leftKeys = new Set(left.map(e => key(e.pgmid, e.type, e.name.trim())));
+            const removed = before.filter(e => !leftKeys.has(key(e.pgmid, e.type, e.name.trim())));
+            const found = new Set(before.map(e => key(e.pgmid, e.type, e.name.trim())));
+            const notFound = args.all === true ? [] : wanted.filter(o => !found.has(key(String(o.pgmid || 'R3TR').trim(), String(o.type || '').trim(), String(o.name || '').trim())));
+            const dup = failed.some(f => /more than once|sort and compress/i.test(f.error));
+            this.trackRequest(startTime, true);
+            return { content: [{ type: 'text', text: JSON.stringify({
+                status: left.length || failed.length ? 'partial' : 'success',
+                removed: removed.map(e => ({ task: e.owner, pgmid: e.pgmid, type: e.type, name: e.name.trim() })),
+                stillInRequest: left.map(e => ({ task: e.owner, pgmid: e.pgmid, type: e.type, name: e.name.trim() })),
+                notFound, failed,
+                ...(dup ? { hint: 'An entry is listed more than once: call transportSortAndCompress on the task, then run this again.' } : {})
+            }) }] };
+        } catch (error: any) {
+            this.trackRequest(startTime, false);
+            if (error instanceof McpError) throw error;
+            throw this.adtFailure(`Failed to remove objects from transport`, error);
+        }
+    }
+
+    async handleTransportSortAndCompress(args: any): Promise<any> {
+        const startTime = performance.now();
+        try {
+            await sortAndCompressTransport(this.adtclient.httpClient as any, String(args.transportNumber || '').trim().toUpperCase());
+            this.trackRequest(startTime, true);
+            return { content: [{ type: 'text', text: JSON.stringify({ status: 'success', message: 'Object list sorted and compressed' }) }] };
+        } catch (error: any) {
+            this.trackRequest(startTime, false);
+            throw this.adtFailure(`Failed to sort and compress transport`, error);
         }
     }
 

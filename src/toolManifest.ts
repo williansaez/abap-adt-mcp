@@ -20,7 +20,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   auth: ['login', 'logout', 'dropSession'],
   transport: ['transportInfo', 'createTransport', 'hasTransportConfig', 'transportConfigurations',
     'getTransportConfiguration', 'setTransportsConfig', 'createTransportsConfig', 'userTransports',
-    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportSetOwner', 'transportAddUser',
+    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportSortAndCompress', 'transportSetOwner', 'transportAddUser',
     'systemUsers', 'transportReference', 'transportDetails', 'transportUnifiedDiff', 'resolveTransport'],
   objectLock: ['lock', 'unLock', 'listLocks', 'forceUnlock'],
   object: ['objectStructure', 'searchObject', 'findObjectPath', 'objectTypes', 'reentranceTicket'],
@@ -29,7 +29,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'usageReferences', 'syntaxCheckTypes', 'codeCompletionFull', 'runClass', 'codeCompletionElement',
     'usageReferenceSnippets', 'fixProposals', 'fixEdits', 'fragmentMappings', 'abapDocumentation'],
   objectSource: ['getObjectSource', 'setObjectSource', 'editObjectSource', 'getMethodSource', 'setMethodSource'],
-  objectDeletion: ['deleteObject'],
+  objectDeletion: ['deleteObject', 'deletionCheck'],
   objectManagement: ['activateObjects', 'activateByName', 'inactiveObjects', 'activatePackage'],
   objectRegistration: ['objectRegistrationInfo', 'validateNewObject', 'createObject', 'creatableTypeDetails'],
   node: ['nodeContents', 'mainPrograms'],
@@ -104,12 +104,12 @@ export const READ_ONLY_TOOLS = new Set([
   // traces reads
   'tracesList', 'tracesListRequests', 'tracesHitList', 'tracesDbAccess', 'tracesStatements',
   // misc
-  'revisions', 'listLocks', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
+  'revisions', 'listLocks', 'deletionCheck', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
   'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile',
 ]);
 
 export const DESTRUCTIVE_TOOLS = new Set([
-  'deleteObject', 'transportDelete', 'transportRelease', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
+  'deleteObject', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
   'pushRepo', 'runClass', 'renameExecute', 'extractMethodExecute', 'changePackageExecute', 'debuggerSetVariableValue',
   'tracesDelete', 'tracesDeleteConfiguration', 'unPublishServiceBinding', 'dropSession',
   'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet',
