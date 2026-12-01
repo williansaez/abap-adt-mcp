@@ -26,6 +26,8 @@ export interface AuditRecord {
 
 const SECRET_KEYS = /pass(word)?|secret|token|authorization|cookie|lockhandle/i;
 const MAX_VALUE = 200;
+/** Arguments that carry source code, SQL or object content: only their size is logged. */
+const CONTENT_KEYS = /^(source|code|sqlquery|content|newtext|oldtext|expectedtext|overrides|replacements|jsonset|jsonremove|body|text|condition|fields)$/i;
 
 /** Compact, redacted view of the call arguments. */
 function redactValue(v: unknown, redact: (s: string) => string, depth = 0): unknown {
@@ -49,6 +51,10 @@ export function summarizeArgs(args: any, redact: (s: string) => string): Record<
     for (const [k, v] of Object.entries(args)) {
       if (SECRET_KEYS.test(k)) { out[k] = '[REDACTED]'; continue; }
       if (v === undefined) continue;
+      if (CONTENT_KEYS.test(k) && v !== null && typeof v !== 'number' && typeof v !== 'boolean') {
+        out[k] = `[${typeof v === 'string' ? 'text' : Array.isArray(v) ? 'array' : 'object'} ${typeof v === 'string' ? v.length : JSON.stringify(v).length} chars]`;
+        continue;
+      }
       if (typeof v === 'string') {
         out[k] = v.length > MAX_VALUE ? redact(v.slice(0, MAX_VALUE)) + `…[${v.length} chars]` : redact(v);
       } else if (typeof v === 'number' || typeof v === 'boolean' || v === null) {

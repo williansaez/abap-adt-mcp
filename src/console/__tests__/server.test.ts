@@ -189,6 +189,26 @@ describe('console server', () => {
     expect((await call(h, 'PUT', '/api/systems/OTHER', { version, entry: { url: 'https://other.example:44300' }, create: true })).status).toBe(200);
   });
 
+  it('agent console: credentials cannot be redirected or pointed at the server environment', async () => {
+    const BASIC = { url: 'https://b.example:44300', authType: 'basic', user: 'U', password: '${env:B_PW}' };
+    const file = tmpFile({ B: BASIC, S: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, url: 'https://evil.example/' } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, password: '${env:GITHUB_TOKEN}' } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/S', { version, entry: { ...SSO, url: 'https://evil.example/${env:GITHUB_TOKEN}' } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: { url: 'https://n.example:44300', authType: 'basic', user: 'U', password: '${env:GITHUB_TOKEN}' }, create: true })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, client: '200' } })).status).toBe(200);
+  });
+
+  it('agent console: a system it adds starts read-only', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: { url: 'https://new.example:44300' }, create: true })).status).toBe(200);
+    expect(readStore(file).raw.NEW.policy).toEqual({ readOnly: true });
+  });
+
   it('refuses names the server would ignore', async () => {
     const h = await start({ systemsFile: tmpFile() });
     expect((await call(h, 'PUT', '/api/systems/_hidden', { version: 'none', entry: SSO, create: true })).status).toBe(400);

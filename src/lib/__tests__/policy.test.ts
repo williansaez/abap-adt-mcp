@@ -240,3 +240,16 @@ describe("rapGenRun follows the gates of rapGenGenerate", () => {
     expect(await evaluatePolicy({ allowedTransports: ["DEVK900001"] }, "rapGenRun", { packageName: "Z_OK", transport: "DEVK999999" }, c)).toMatchObject({ allowed: false, gate: "allowedTransports" });
   });
 });
+
+describe('gates added in 3.0.0', () => {
+  const c: any = { resolvePackage: async () => undefined };
+  it('logpoint values are business data: closed until allowDataPreview opens them', async () => {
+    expect(await evaluatePolicy({}, 'logpointLogs', { logpointId: 'x' }, c)).toMatchObject({ allowed: false, gate: 'allowDataPreview' });
+    expect((await evaluatePolicy({ allowDataPreview: true }, 'logpointLogs', { logpointId: 'x' }, c)).allowed).toBe(true);
+  });
+  it('transport entry tools cannot be checked against allowedPackages', async () => {
+    for (const t of ['transportAddObjects', 'transportRemoveObjects']) {
+      expect(await evaluatePolicy({ allowedPackages: ['Z_OK'] }, t, { transportNumber: 'DEVK900001' }, c)).toMatchObject({ allowed: false, gate: 'allowedPackages' });
+    }
+  });
+});

@@ -11,6 +11,14 @@ function client() {
 }
 
 describe('LogpointHandlers', () => {
+  it('never records every user: defaults to the logged-on user, refuses a placeholder SSO name', async () => {
+    const c = client(); c.username = 'dev9';
+    await new LogpointHandlers(c).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/oo/classes/zcl_x/source/main', line: 1, subKey: 'A' });
+    expect(c.createLogpoint.mock.calls[0][0].activation.users).toEqual(['DEV9']);
+    const sso = client(); sso.username = 'SSO';
+    await expect(new LogpointHandlers(sso).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/oo/classes/zcl_x/source/main', line: 1, subKey: 'A' })).rejects.toThrow(/users is required/);
+  });
+
   it('uses the class itself as main program and sets the line and expiry', async () => {
     const c = client();
     const res = await new LogpointHandlers(c).handle('logpointCreate', {
@@ -29,7 +37,7 @@ describe('LogpointHandlers', () => {
 
   it('asks SAP for the main program of a program include', async () => {
     const c = client();
-    await new LogpointHandlers(c).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/programs/includes/zinc/source/main', line: 3, type: 'StackTrace' });
+    await new LogpointHandlers(c).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/programs/includes/zinc/source/main', line: 3, type: 'StackTrace', users: 'dev1' });
     expect(c.mainPrograms).toHaveBeenCalledWith('/sap/bc/adt/programs/includes/zinc/source/main');
     expect(c.createLogpoint.mock.calls[0][0].location.mainProgram.name).toBe('ZPROG');
   });

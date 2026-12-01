@@ -74,7 +74,7 @@ export interface PolicyDecision {
 const ALWAYS_ALLOWED = new Set(['login', 'logout', 'dropSession', 'listSystems', 'healthcheck', 'systemProfile', 'exportPackageSources']);
 
 /** Write tools whose target package cannot be determined from their arguments: refused in closed allowedPackages mode. */
-const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'rapGenRun', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
+const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'rapGenRun', 'transportAddObjects', 'transportRemoveObjects', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
 
 /** Tools whose target object (by URL) decides the package for allowedPackages. */
 const OBJECT_URL_ARGS: Record<string, string> = {
@@ -150,7 +150,7 @@ export interface PolicyContext {
 }
 
 /** Tools that return table or CDS rows, the business data of the system. */
-const DATA_TOOLS = new Set(['tableContents', 'runQuery']);
+const DATA_TOOLS = new Set(['tableContents', 'runQuery', 'logpointLogs']);
 
 export interface DataAccess {
   allowDataPreview: boolean;

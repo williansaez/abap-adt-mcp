@@ -23,7 +23,8 @@ export function binDir(home = os.homedir()): string {
 }
 
 const exeName = (platform: NodeJS.Platform) => (platform === 'win32' ? 'abap-adt-mcp.exe' : 'abap-adt-mcp');
-const psq = (s: string) => `'${s.replace(/'/g, "''")}'`;
+// PowerShell also reads the typographic quotes U+2018 to U+201B as single quotes.
+const psq = (s: string) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
 
 // ---- Windows (pure script builders) ----
 

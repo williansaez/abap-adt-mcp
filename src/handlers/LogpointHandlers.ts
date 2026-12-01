@@ -115,6 +115,13 @@ export class LogpointHandlers extends BaseHandler {
         if (!main) throw new McpError(ErrorCode.InvalidRequest, `No main program found for ${sourceUrl}; pass the source URL of an include that belongs to a program, class or function group`);
         const includeName = sourceUrl.split('/').filter(Boolean).slice(-3).find((p: string) => !/^(source|main|includes)$/.test(p)) || '';
 
+        // An empty list records every user's runtime values. Default to the logged-on user; SSO sessions carry a placeholder name, so those must say who.
+        let users = String(args.users || '').split(',').map((u: string) => u.trim().toUpperCase()).filter(Boolean);
+        if (!users.length) {
+            const me = String((this.adtclient as any).username || '').toUpperCase();
+            if (!me || ['SSO', 'SSO2', 'OAUTH', 'BROWSER'].includes(me)) throw new McpError(ErrorCode.InvalidParams, 'users is required: a logpoint without a user filter would record every user\'s values (pass your SAP user, comma separated for several)');
+            users = [me];
+        }
         const definition = this.adtclient.createLogPointDefinition({
             type, subKey: args.subKey, fields: args.fields, condition: args.condition, description: args.description,
         } as any);
@@ -126,7 +133,7 @@ export class LogpointHandlers extends BaseHandler {
             definition,
             activation: {
                 activeUntil: new Date(Date.now() + hours * 3600_000).toISOString(),
-                users: String(args.users || '').split(',').map((u: string) => u.trim().toUpperCase()).filter(Boolean),
+                users,
             },
         });
         return { status: 'success', location, mainProgram: main['adtcore:name'], activeHours: hours, next: 'Run the program, then logpointLogs with this location; logpointDelete when done.' };

@@ -868,6 +868,8 @@ export class AbapAdtServer extends Server {
     if (!url || !a || !b) throw new McpError(ErrorCode.InvalidParams, 'compareSystems needs objectSourceUrl, destination and otherDestination');
     for (const d of [a, b]) {
       if (!this.systems.has(d)) throw new McpError(ErrorCode.InvalidParams, `Unknown destination "${d}". Configured: ${[...this.systems.keys()].join(', ')}`);
+      const gate = await evaluatePolicy(this.systems.get(d)!.policy, 'compareSystems', {}, { resolvePackage: async () => undefined });
+      if (!gate.allowed) throw new McpError(ErrorCode.InvalidRequest, `Policy: compareSystems blocked on destination ${d} (${gate.gate}): ${gate.reason}`);
     }
     const read = async (d: string): Promise<string | null> => {
       let used = url;
@@ -942,6 +944,7 @@ export class AbapAdtServer extends Server {
     }
 
     if (name === 'openConsole') {
+      if (process.env.MCP_HTTP_PORT) throw new McpError(ErrorCode.InvalidRequest, 'openConsole is not available on the HTTP transport: open the console yourself with `npx abap-adt-mcp ui`');
       // The URL carries the token: it goes to the browser only, never into the model context.
       if (!this.console) {
         this.console = startConsole({ systemsFile: systemsFilePath(), policyEditable: false });
@@ -1134,7 +1137,10 @@ async function runConsole(): Promise<void> {
     try {
       const res = await fetch(`http://127.0.0.1:${lock.port}/api/launch`, { method: 'POST', headers: { 'X-Console-Token': lock.token }, signal: AbortSignal.timeout(3000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      openAppWindow(String(((await res.json()) as any).url));
+      const url = String(((await res.json()) as any).url);
+      // Whatever listens on that port now is not trusted: only the local launch link is opened.
+      if (!url.startsWith(`http://127.0.0.1:${lock.port}/launch/`) || /[\s"&|<>^`]/.test(url)) throw new Error('unexpected launch address');
+      openAppWindow(url);
       process.exit(0);
     } catch {
       removeLock(lock.pid);

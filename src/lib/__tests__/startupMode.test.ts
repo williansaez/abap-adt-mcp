@@ -12,6 +12,11 @@ describe('startupMode', () => {
     [['node', 'x'], false, 'server'],
     [['node', 'x', '--http'], true, 'server'],
   ] as const)('%j tty=%s -> %s', (argv, tty, mode) => {
-    expect(startupMode([...argv], tty)).toBe(mode);
+    expect(startupMode([...argv], tty, {})).toBe(mode);
+  });
+
+  it('MCP_HTTP_PORT keeps a terminal start the HTTP server', () => {
+    expect(startupMode(['node', 'x'], true, { MCP_HTTP_PORT: '3000' })).toBe('server');
+    expect(startupMode(['node', 'x', 'ui'], true, { MCP_HTTP_PORT: '3000' })).toBe('console');
   });
 });

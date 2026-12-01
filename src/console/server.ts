@@ -55,6 +55,17 @@ const setField = (obj: any, key: string, value: unknown) => {
   o[parts[parts.length - 1]] = value;
 };
 
+/** Every string value of an entry with its dotted path (arrays are skipped: no field is a list of references). */
+function stringLeaves(o: any, prefix = ''): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const [k, v] of Object.entries(o || {})) {
+    const p = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === 'string') out.push([p, v]);
+    else if (v && typeof v === 'object' && !Array.isArray(v)) out.push(...stringLeaves(v, p));
+  }
+  return out;
+}
+
 /** Inline secrets already in the file show as "***"; ${env:VAR} references are not secret and stay visible. */
 function mask(entry: any): any {
   if (!entry || typeof entry !== 'object') return entry;
@@ -159,6 +170,23 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       const origin = originOf(next.url);
       const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
       if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
+      // Credentials stay where they are: an agent could otherwise point a secret at its own host, or read the
+      // server's environment by writing ${env:NAME} into an address.
+      const before = current ?? {};
+      if (SECRET_FIELDS.some((k) => getField(next, k) !== getField(before, k))) {
+        throw new HttpError(403, 'Secret references are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
+      }
+      for (const [path, value] of stringLeaves(next)) {
+        if (value.includes('${env:') && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
+          throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
+        }
+      }
+      if (current !== undefined && ['url', 'oauth.tokenUrl'].some((k) => getField(next, k) !== getField(before, k))
+        && (next.authType === 'basic' || next.authType === 'oauth' || before.authType === 'basic' || before.authType === 'oauth')) {
+        throw new HttpError(403, 'The address of an entry that signs in with a password or OAuth cannot be changed in a console opened by the agent.');
+      }
+      // A system the agent adds starts read-only; the user widens it from their own console.
+      if (current === undefined && !next.policy) next.policy = { readOnly: true };
     }
     const raw: Record<string, any> = {};
     for (const [k, v] of Object.entries(snap.raw)) {

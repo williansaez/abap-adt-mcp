@@ -10,7 +10,7 @@ describe('audit log', () => {
     const s = summarizeArgs({ destination: 'DEV', lockHandle: 'abc', password: 'x', source: 'a'.repeat(500), n: 3, flag: true, obj: { a: 1 }, big: { s: 'z'.repeat(300) }, note: 'pw hunter2' }, redact)!;
     expect(s.lockHandle).toBe('[REDACTED]');
     expect(s.password).toBe('[REDACTED]');
-    expect(String(s.source)).toMatch(/…\[500 chars\]$/);
+    expect(s.source).toBe('[text 500 chars]');
     expect(s.n).toBe(3);
     expect(s.obj).toEqual({ a: 1 });
     expect(s.big).toMatch(/^\[object \d+ chars\]$/);
