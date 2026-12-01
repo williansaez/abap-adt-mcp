@@ -299,16 +299,16 @@ Jede Variable mit Standardwert und Wirkung, der HTTP-Transport (Token, Sitzungs-
 
 Die Referenz Tool für Tool (Beschreibung, Parameter, Annotationen nur-lesen/destruktiv) ist [docs/TOOLS.md](../../docs/TOOLS.md), erzeugt aus der echten `tools/list`-Antwort und durch einen Vertragstest in der CI geprüft. Jedes Tool außer `listSystems` und `healthcheck` akzeptiert ein optionales `destination`.
 
-Tool-Schemata kosten Kontext. `MCP_TOOLSETS` nimmt ein Preset (`all`, der Standard, oder `focused` = 114 Entwicklungs-Tools) oder eine kommagetrennte Liste der Toolset-Namen unten; `MCP_DISABLED_TOOLSETS` entfernt einige; `core` wird immer veröffentlicht.
+Tool-Schemata kosten Kontext. `MCP_TOOLSETS` nimmt ein Preset (`all`, der Standard, oder `focused` = 119 Entwicklungs-Tools) oder eine kommagetrennte Liste der Toolset-Namen unten; `MCP_DISABLED_TOOLSETS` entfernt einige; `core` wird immer veröffentlicht.
 
 <!-- toolsets:begin -->
-Namen in **Fettschrift** tragen `destructiveHint: true` (23 Tools): sie überschreiben, löschen, geben frei oder führen etwas aus, und Hosts, die Genehmigungen an die Annotation knüpfen, fragen vor jedem davon.
+Namen in **Fettschrift** tragen `destructiveHint: true` (24 Tools): sie überschreiben, löschen, geben frei oder führen etwas aus, und Hosts, die Genehmigungen an die Annotation knüpfen, fragen vor jedem davon.
 
-**Im Preset `focused` (114 Tools)**
+**Im Preset `focused` (119 Tools)**
 
 | Toolset | Tools |
 |---|---|
-| `core` (6)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `systemProfile` |
+| `core` (7)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `compareSystems`, `systemProfile` |
 | `source` (16)<br>Source code | `lock`, `unLock`, `listLocks`, **`forceUnlock`**, `getObjectSource`, **`setObjectSource`**, **`editObjectSource`**, `getMethodSource`, **`setMethodSource`**, `prettyPrinterSetting`, `setPrettyPrinterSetting`, `prettyPrinter`, `revisions`, `objectDiff`, `getTextElements`, **`setTextElements`** |
 | `objects` (27)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage` |
 | `transports` (18)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
@@ -316,7 +316,7 @@ Namen in **Fettschrift** tragen `destructiveHint: true` (23 Tools): sie übersch
 | `tests` (4)<br>Unit tests | `unitTestRun`, `unitTestEvaluation`, `unitTestOccurrenceMarkers`, `createTestInclude` |
 | `atc` (14)<br>ATC | `atcCustomizing`, `atcQuickfixProposals`, **`atcApplyQuickfix`**, `atcCheckVariant`, `atcSummary`, `createAtcRun`, `atcWorklists`, `atcUsers`, `atcExemptProposal`, `atcRequestExemption`, `isProposalMessage`, `atcContactUri`, `atcChangeContact`, `atcDocumentation` |
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
-| `runtime` (3)<br>Runtime errors | `feeds`, `dumps`, `dumpDetails` |
+| `runtime` (7)<br>Runtime errors & logpoints | `feeds`, `dumps`, `dumpDetails`, `logpoints`, `logpointCreate`, `logpointLogs`, **`logpointDelete`** |
 
 **Nur mit `MCP_TOOLSETS=all` oder über den Toolset-Namen (59 Tools)**
 

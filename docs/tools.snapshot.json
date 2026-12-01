@@ -1,6 +1,6 @@
 {
   "version": "2.8.4",
-  "count": 173,
+  "count": 178,
   "toolsets": {
     "core": [
       "login",
@@ -8,6 +8,7 @@
       "dropSession",
       "listSystems",
       "healthcheck",
+      "compareSystems",
       "systemProfile"
     ],
     "source": [
@@ -141,7 +142,11 @@
     "runtime": [
       "feeds",
       "dumps",
-      "dumpDetails"
+      "dumpDetails",
+      "logpoints",
+      "logpointCreate",
+      "logpointLogs",
+      "logpointDelete"
     ],
     "refactoring": [
       "renameEvaluate",
@@ -2621,6 +2626,62 @@
       ]
     },
     {
+      "name": "logpoints",
+      "toolset": "runtime",
+      "readOnly": true,
+      "destructive": false,
+      "required": [],
+      "params": [
+        "user"
+      ]
+    },
+    {
+      "name": "logpointCreate",
+      "toolset": "runtime",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "objectSourceUrl",
+        "line"
+      ],
+      "params": [
+        "objectSourceUrl",
+        "line",
+        "type",
+        "subKey",
+        "fields",
+        "condition",
+        "description",
+        "users",
+        "activeHours"
+      ]
+    },
+    {
+      "name": "logpointLogs",
+      "toolset": "runtime",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "location"
+      ],
+      "params": [
+        "location",
+        "maxKeys"
+      ]
+    },
+    {
+      "name": "logpointDelete",
+      "toolset": "runtime",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "location"
+      ],
+      "params": [
+        "location"
+      ]
+    },
+    {
       "name": "listSystems",
       "toolset": "core",
       "readOnly": true,
@@ -2635,6 +2696,21 @@
       "destructive": false,
       "required": [],
       "params": []
+    },
+    {
+      "name": "compareSystems",
+      "toolset": "core",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "objectSourceUrl",
+        "otherDestination"
+      ],
+      "params": [
+        "objectSourceUrl",
+        "otherDestination",
+        "contextLines"
+      ]
     },
     {
       "name": "systemProfile",

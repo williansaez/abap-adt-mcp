@@ -308,3 +308,7 @@ Sorry for the second release in one day. 2.8.3 fixed transport request creation 
 
 ### Fixed
 - `createTransport` and `resolveTransport` with `createIfMissing` on S/4HANA Cloud for a package that has no requests yet. `transportInfo` then reports no target, so the request went to the classic `/sap/bc/adt/cts/transports` path, which fails on Cloud with CTSPRJ070 "No project found". On an SAP cloud tenant (host `*.s4hana.cloud.sap` or the BTP ABAP domains) the target now defaults to the `/<SID>_ATO/` target group, with the system ID read from `core/http/systeminformation`. `createTransport` also takes an optional `target` to name it explicitly.
+
+## [Unreleased] - Dynamic logpoints and cross-system compare
+- New tools `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete` (toolset `runtime`): dynamic logpoints as in Eclipse ADT. Log a variable, a stack trace, an SQL or table buffer trace at a source line without a code change, then read the recorded values. `logpointCreate` builds the location from the source URL and line; that format is not yet verified against an Eclipse capture.
+- New server tool `compareSystems`: diff one object source between two destinations (Eclipse "Compare With > Other system"). Each side is read through `getObjectSource`, so login, policy and platform gates apply as usual.
