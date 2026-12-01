@@ -27,7 +27,7 @@ export type AuthType = 'sso' | 'sso2' | 'basic' | 'oauth';
 export type Transport = 'http' | 'rfc';
 
 /** Keys of the systems.json "rfc" block; every value is a string. */
-const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
+export const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
 
 /**
  * Trusted local program that obtains a short-lived SAP logon/assertion ticket.

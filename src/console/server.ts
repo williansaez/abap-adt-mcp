@@ -12,6 +12,7 @@ import { readStore, writeStore, StoreConflictError, StoreSnapshot } from '../lib
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
+import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef } from './schema.js';
 import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
 import os from 'os';
 import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
@@ -39,32 +40,41 @@ export interface ConsoleHandle {
 // No leading "_": the server reads such keys as comments and ignores them.
 const NAME_RE = /^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$/;
 const MAX_BODY = 64 * 1024;
-const SECRET_KEYS = ['password', 'gitPassword'];
-
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-const isSso = (entry: any) => (entry?.authType === undefined && entry?.auth === undefined)
-  || ['sso', 'browser'].includes(String(entry?.authType ?? entry?.auth).toLowerCase());
+const setField = (obj: any, key: string, value: unknown) => {
+  const parts = key.split('.');
+  let o = obj;
+  for (const p of parts.slice(0, -1)) o = o[p] && typeof o[p] === 'object' ? o[p] : (o[p] = {});
+  o[parts[parts.length - 1]] = value;
+};
 
+/** Inline secrets already in the file show as "***"; ${env:VAR} references are not secret and stay visible. */
 function mask(entry: any): any {
   if (!entry || typeof entry !== 'object') return entry;
-  const out: any = { ...entry };
-  for (const k of SECRET_KEYS) if (typeof out[k] === 'string' && out[k]) out[k] = '***';
-  if (out.oauth?.clientSecret) out.oauth = { ...out.oauth, clientSecret: '***' };
+  const out: any = JSON.parse(JSON.stringify(entry));
+  for (const k of SECRET_FIELDS) {
+    const v = getField(out, k);
+    if (typeof v === 'string' && v && !isEnvRef(v)) setField(out, k, '***');
+  }
   return out;
 }
 
-/** Keys that loosen or tighten what the agent may do (policy, toolsets, TLS checks): never changed from an agent-opened console. */
+/**
+ * Fields an agent-opened console never changes: policy (what the agent may do),
+ * TLS checks, and paths of programs or libraries this computer would run.
+ * Unknown top-level keys are compared too, so nothing slips through untyped.
+ */
 function protectedView(entry: any): Record<string, unknown> {
   const view: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(entry || {})) {
-    if (['policy', 'toolsets', 'disabledToolsets', 'insecureTls', 'tls'].includes(k) || k.startsWith('allow')) view[k] = v;
-  }
+  for (const k of PROTECTED_FIELDS) { const v = getField(entry, k); if (v !== undefined) view[k] = v; }
+  const known = new Set(FIELDS.map((f) => f.key.split('.')[0]));
+  for (const [k, v] of Object.entries(entry || {})) if (!known.has(k) && k !== 'auth') view[k] = v;
   return view;
 }
-const isProtected = (entry: any) => Object.keys(protectedView(entry)).length > 0;
+const isProtected = (entry: any) => PROTECTED_FIELDS.some((k) => getField(entry, k) !== undefined);
 /** An entry of the systems map, never a property every object inherits (toString, constructor). */
 const own = (raw: Record<string, any>, name: string) => (Object.prototype.hasOwnProperty.call(raw, name) ? raw[name] : undefined);
 const originOf = (url: unknown) => { try { return new URL(String(url)).origin; } catch { return undefined; } };
@@ -105,25 +115,22 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     policyEditable: opts.policyEditable,
     systems: Object.entries(snap.raw)
       .filter(([name]) => !name.startsWith('_'))
-      .map(([name, entry]) => ({ name, editable: isSso(entry), entry: mask(entry) })),
+      .map(([name, entry]) => ({ name, editable: true, entry: mask(entry) })),
   });
 
   const ensureWritable = () => {
     if (configSource(env) === 'env') throw new HttpError(423, 'The running configuration comes from environment variables (SAP_SYSTEMS or SAP_URL); the console only shows it.');
   };
-  const byHand = () => new HttpError(403, `Edit this entry by hand in ${file} (docs/CONFIGURATION.md).`);
 
   async function put(name: string, body: any) {
     ensureWritable();
     if (!NAME_RE.test(name)) throw new HttpError(400, 'Name: letters, digits, "_", "." and "-", up to 40 characters, not starting with "_"');
     const entry = body?.entry;
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new HttpError(400, 'Missing "entry"');
-    if (!isSso(entry)) throw new HttpError(400, 'The console creates and edits SSO entries only; basic and OAuth entries are edited by hand (docs/CONFIGURATION.md).');
     const snap = readStore(file);
     const from = typeof body.renameFrom === 'string' && body.renameFrom !== name ? body.renameFrom : undefined;
     const currentName = from ?? name;
     const current = own(snap.raw, currentName);
-    if (current !== undefined && !isSso(current)) throw byHand();
     if ((body.create || from) && own(snap.raw, name) !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
     if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
     if (!opts.policyEditable) {
@@ -135,8 +142,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
       if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
     }
-    const next: any = { ...entry };
-    for (const k of SECRET_KEYS) if (next[k] === '***') next[k] = current?.[k];
+    const next: any = JSON.parse(JSON.stringify(entry));
+    for (const k of SECRET_FIELDS) {
+      const v = getField(next, k);
+      if (v === '***') { setField(next, k, getField(current, k)); continue; } // unchanged masked value
+      if (typeof v === 'string' && v && !isEnvRef(v)) {
+        throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
+      }
+    }
     const raw: Record<string, any> = {};
     for (const [k, v] of Object.entries(snap.raw)) {
       if (k === currentName) raw[name] = next;
@@ -152,7 +165,6 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const snap = readStore(file);
     const existing = own(snap.raw, name);
     if (existing === undefined) throw new HttpError(404, `No system named "${name}"`);
-    if (!isSso(existing)) throw byHand();
     if (!opts.policyEditable && isProtected(existing)) {
       throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
     }
@@ -173,6 +185,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test)?$/);
     const name = m ? decodeURIComponent(m[1]) : '';
     if (url.pathname === '/api/state' && req.method === 'GET') return state();
+    if (url.pathname === '/api/schema' && req.method === 'GET') return { fields: FIELDS };
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
     if (m && m[2] && req.method === 'POST') return test(name);

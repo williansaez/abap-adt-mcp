@@ -81,19 +81,41 @@ describe('console server', () => {
     expect(readStore(file).raw).toEqual({ DEV: SSO });
   });
 
-  it('refuses a basic entry from the console', async () => {
-    const h = await start({ systemsFile: tmpFile() });
-    expect((await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: BASIC })).status).toBe(400);
+  it('edits every sign-in type; secrets only as ${env:VAR}', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file });
+    expect((await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: { ...BASIC, password: 'hunter2' }, create: true })).status).toBe(400);
+    const ok = await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: BASIC, create: true });
+    expect(ok.status).toBe(200);
+    expect(readStore(file).raw.ECC).toEqual(BASIC);
+    const oauth = { url: 'https://cloud.example', authType: 'oauth', oauth: { tokenUrl: 'https://t.example/oauth/token', clientId: 'c', clientSecret: '${env:CS}' } };
+    expect((await call(h, 'PUT', '/api/systems/CLOUD', { version: ok.body.version, entry: oauth, create: true })).status).toBe(200);
   });
 
-  it('refuses to edit an existing basic entry and masks its secret', async () => {
-    const file = tmpFile({ ECC: BASIC });
+  it('masks inline secrets already in the file, shows references, and keeps a masked value on save', async () => {
+    const file = tmpFile({ ECC: { ...BASIC, password: 'hunter2' }, REF: BASIC });
     const h = await start({ systemsFile: file });
     const state = (await call(h, 'GET', '/api/state')).body;
-    expect(state.systems[0]).toMatchObject({ name: 'ECC', editable: false, entry: { password: '***' } });
-    const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: SSO });
-    expect(res.status).toBe(403);
-    expect(res.body.error).toMatch(/Edit this entry by hand in/);
+    expect(state.systems.find((s: any) => s.name === 'ECC').entry.password).toBe('***');
+    expect(state.systems.find((s: any) => s.name === 'REF').entry.password).toBe('${env:ECC_PW}');
+    const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: { ...BASIC, password: '***', client: '200' } });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw.ECC).toMatchObject({ password: 'hunter2', client: '200' });
+  });
+
+  it('serves the field schema', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/api/schema');
+    expect(res.body.fields.find((f: any) => f.key === 'policy.deniedTables')).toMatchObject({ type: 'list', protected: true });
+  });
+
+  it('agent console: cannot point SSO2 or the RFC SDK at a program', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, authType: 'sso2', sso2: { command: '/tmp/evil' } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '100', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00', sdkPath: '/tmp/evil' } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' } } })).status).toBe(200);
   });
 
   it('409 when the file changed on disk', async () => {
