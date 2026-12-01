@@ -366,6 +366,9 @@ html{scroll-padding-bottom:136px}
 *,*::before,*::after{animation:none!important;transition:none!important}
 }
 /* ===== CONSOLE CSS: END ===== */
+/* additions beyond the mockup: wrappers that take no box of their own, and every field full width at 600px (spec 3.3) */
+.sbody,.sbelow{display:contents}
+@media (max-width:600px){.field.s3{grid-column:span 6}}
 `;
 
 const SPRITE = `<svg class="sprite" aria-hidden="true">
@@ -573,6 +576,10 @@ const known = (key) => key === 'name' || key in SPAN || ROWS.includes(key);
 const idOf = (key) => key.split('.').join('_');
 const NAME = { key: 'name', type: 'string', group: 'connection' }; // the key of the entry, not a schema field
 
+// No backslash in this script (it sits in a template literal): separators are built from character codes.
+const SPLIT = new RegExp('[, ' + String.fromCharCode(9, 10, 13) + ']+');
+const NAME_RE = new RegExp('^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$');
+const REF_RE = new RegExp('^[$][{](?:env:)?[A-Za-z_][A-Za-z0-9_]*[}]$');
 const getPath = (o, key) => key.split('.').reduce((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
 function setPath(o, key, v) {
   const p = key.split('.'); let a = o;
@@ -590,6 +597,7 @@ function baseValue(f) {
   const e = editing.entry, o = getPath(e, f.key);
   if (f.key === 'name') return editing.name;
   if (f.type === 'boolean') return isOn(o);
+  if (f.type === 'list') return o == null ? [] : Array.isArray(o) ? o.map(String) : o.toString().split(SPLIT).filter(Boolean);
   if (f.key === 'authType') return signInType(e);
   if (f.type === 'enum') return o == null || o === '' ? f.options[0] : String(o).toLowerCase();
   return o == null ? '' : typeof o === 'object' ? JSON.stringify(o) : String(o);
@@ -602,31 +610,141 @@ function curValue(f) {
 const valueOf = (key) => { const f = schema.find((x) => x.key === key); return f ? curValue(f) : key === 'authType' ? signInType(editing.entry) : undefined; };
 function setValue(f, value) {
   const d = editing.draft;
+  clearError(f);
   if (f.key === 'name') { d.name = value; return; }
   d.v[f.key] = value;
-  if (value === baseValue(f)) d.changed.delete(f.key); else d.changed.add(f.key); // an untouched value keeps its exact spelling
+  if (JSON.stringify(value) === JSON.stringify(baseValue(f))) d.changed.delete(f.key); else d.changed.add(f.key); // an untouched value keeps its exact spelling
 }
 // A field that depends on the sign-in type or the connection type shows only while that choice is made.
 function visible(f) {
   const w = f.when;
   return !w || ((!w.authType || w.authType.includes(valueOf('authType'))) && (!w.transport || valueOf('transport') === w.transport));
 }
-// Lists and secrets have their own controls (not built yet): they are left out, and so stay as the file has them.
-const pending = (f) => f.type === 'list' || !!f.secret;
-const inGroup = (g) => schema.filter((f) => f.group === g && !pending(f) && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
+const inGroup = (g) => schema.filter((f) => f.group === g && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
+
+const RISKY = ['insecureTls', 'policy.allowDataPreview', 'policy.allowFreeSql'];
+const EXAMPLES = { 'policy.allowedPackages': ['Z*', 'Y*', '$TMP', '/ACME/*'], 'policy.allowedTransports': ['DEVK9*'], 'policy.deniedTables': ['PA0*', 'HRP*', 'USR02', 'T000'] };
+const LIST_HINT = { 'policy.deniedTools': 'listAddTool', 'sso2.args': 'listAddArg' };
+const mkRef = (v) => '$' + '{env:' + v + '}';
+const fid = (f) => 'f-' + f.key.split('.').join('-');
+// The proposed reference follows the system name, by the same rule as the server.
+const refFor = (f) => mkRef('SAP_' + (editing.draft.name.trim() || 'NAME').replace(/[^A-Za-z0-9]/g, '_').toUpperCase() + '_' + f.key.split('.').pop().toUpperCase());
+const varOf = (s) => s.replace('$' + '{', '').replace('}', '').replace('env:', '');
+// Text with one value set in monospace, as nodes.
+const withMono = (text, mono) => {
+  const i = mono ? text.indexOf(mono) : -1;
+  return i < 0 ? [text] : [text.slice(0, i), $('span', { class: 'mono', translate: 'no' }, mono), text.slice(i + mono.length)];
+};
+
+function errEl(f, err) {
+  const msg = err.text != null ? err.text : tf(err.key, err.vars);
+  return $('p', { class: 'err', id: fid(f) + '-d' }, icon('fail'),
+    $('span', {}, err.ex ? [msg + ' ', $('span', { class: 'mono', translate: 'no' }, err.ex)] : withMono(msg, err.vars && err.vars.ref)));
+}
+function helpText(f) {
+  const hk = f.key === 'name' ? 'nameHint' : f.key === 'authType' ? 'h_authType_' + curValue(f) : 'h_' + idOf(f.key);
+  const h = known(f.key) && M.en[hk] ? t(hk) : null;
+  return h && f.key in EXAMPLES ? h + ' ' + t('globHelp') : h; // the lists of patterns explain the wildcards
+}
+// The help line, or the error that replaces it (same id).
+function helpEl(f) {
+  const err = editing.draft.errors[f.key], h = helpText(f);
+  return err ? errEl(f, err) : h ? $('p', { class: 'hint', id: fid(f) + '-d' }, h) : null;
+}
+// An error goes away on the next change of its field; the help line returns.
+function clearError(f) {
+  const d = editing.draft;
+  if (!d.errors[f.key]) return;
+  delete d.errors[f.key];
+  const w = document.querySelector('[data-f="' + f.key + '"]'), old = document.getElementById(fid(f) + '-d');
+  if (!w) return;
+  const inp = w.querySelector('[data-k="in-' + f.key + '"]');
+  if (inp) inp.removeAttribute('aria-invalid');
+  if (old && old.classList.contains('err')) { const h = helpEl(f); if (h) old.replaceWith(h); else old.remove(); }
+}
+
+const secretPaint = []; // repaints of every secret field, so the proposed reference follows the name
+
+function listField(f, id, label, hint, did, bad) {
+  const input = $('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: t(LIST_HINT[f.key] || 'listAdd'), 'data-k': 'in-' + f.key, 'aria-describedby': did, 'aria-invalid': bad });
+  const box = $('div', { class: 'tags', onclick: (ev) => { if (ev.target === box) input.focus(); } }, input);
+  const items = () => curValue(f);
+  // The input stays in place, so focus is never lost.
+  const paint = () => { for (const n of box.querySelectorAll('.tag')) n.remove(); input.before(...items().map(tag)); };
+  const set = (arr) => { setValue(f, arr); paint(); paintSummaries(); };
+  const add = (list) => {
+    const next = items().slice();
+    for (const s of list) { const x = s.trim(); if (x && !next.includes(x)) next.push(x); }
+    if (next.length !== items().length) set(next);
+  };
+  const tag = (s) => $('span', { class: 'tag', translate: 'no' }, s,
+    $('button', { type: 'button', 'aria-label': tf('listRemove', { item: s }), onclick: () => { set(items().filter((x) => x !== s)); input.focus(); } }, icon('x')));
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); add([input.value]); input.value = ''; }
+    else if (ev.key === 'Backspace' && !input.value && items().length) set(items().slice(0, -1));
+  });
+  input.addEventListener('input', () => { if (input.value.includes(',')) { add(input.value.split(',')); input.value = ''; } });
+  input.addEventListener('paste', (ev) => {
+    const text = (ev.clipboardData && ev.clipboardData.getData('text')) || '', parts = text.trim().split(SPLIT);
+    if (parts.length > 1) { ev.preventDefault(); add(parts); }
+  });
+  input.addEventListener('blur', () => { if (input.value.trim()) { add([input.value]); input.value = ''; } });
+  paint();
+  const eg = EXAMPLES[f.key] ? $('div', { class: 'eg' }, $('span', {}, t('listExamples')), EXAMPLES[f.key].map((x) => $('button', { type: 'button', translate: 'no', onclick: () => add([x]) }, x))) : null;
+  return $('div', { class: 'field s6', 'data-f': f.key }, $('label', { for: id }, label), box, hint, eg);
+}
+
+// A secret is a reference to an environment variable, never the secret itself (section 5.4.6).
+function secretField(f, id, label) {
+  const d = editing.draft, wrap = $('div', { class: 'sbody' }), below = $('div', { class: 'sbelow' });
+  const stored = () => baseValue(f) === '***' && !d.replace[f.key];
+  const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'in-' + f.key, 'aria-describedby': id + '-d',
+    oninput: (ev) => { setValue(f, ev.target.value); paintBelow(); } });
+  const use = (r) => { input.value = r; setValue(f, r); paintBelow(); input.focus(); };
+  function paintBelow() {
+    const v = String(curValue(f)).trim(), isRef = REF_RE.test(v), err = d.errors[f.key], r = refFor(f), nodes = [];
+    input.placeholder = r;
+    if (err) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    if (err) nodes.push(errEl(f, err));
+    else if (isRef) nodes.push($('p', { class: 'sline', id: id + '-d' }, icon('check'), $('span', {}, withMono(tf('secretRefOk', { var: varOf(v) }), varOf(v)), ' ', t('secretWhere'))));
+    else nodes.push($('p', { class: 'hint', id: id + '-d' }, withMono(tf('secretHelp', { ref: r }), r)));
+    const btns = [];
+    if (!isRef) btns.push($('button', { class: 'btn small', type: 'button', 'data-k': 'use-' + f.key, onclick: () => use(r) }, withMono(tf('secretUse', { ref: r }), r)));
+    if (d.replace[f.key]) btns.push($('button', { class: 'btn small', type: 'button', 'data-k': 'keep-' + f.key, onclick: () => {
+      d.replace[f.key] = false; d.changed.delete(f.key); delete d.v[f.key]; clearError(f); paintBody(); wrap.querySelector('button').focus();
+    } }, t('secretKeep')));
+    if (btns.length) nodes.push($('div', { class: 'sline' }, btns));
+    below.replaceChildren(...nodes);
+  }
+  function paintBody() {
+    if (stored()) {
+      wrap.replaceChildren($('div', { class: 'sline stored', id: id + '-d' }, icon('warn', 't-warn'), $('span', {}, t('secretStored')),
+        $('button', { class: 'btn small', type: 'button', id, 'data-k': 'in-' + f.key, onclick: () => { d.replace[f.key] = true; setValue(f, refFor(f)); paintBody(); input.focus(); } }, t('secretReplace'))));
+      return;
+    }
+    input.value = curValue(f);
+    paintBelow();
+    wrap.replaceChildren(input, below);
+  }
+  secretPaint.push(() => { if (!stored()) paintBelow(); });
+  paintBody();
+  return $('div', { class: 'field s6 secret', 'data-f': f.key }, $('label', { for: id }, label), wrap);
+}
 
 function renderField(f) {
-  const id = 'f-' + f.key.split('.').join('-'), v = curValue(f), kn = known(f.key);
+  const d = editing.draft, id = fid(f), v = curValue(f), kn = known(f.key), err = d.errors[f.key];
   const label = kn ? t(f.key === 'name' ? 'name' : 'f_' + idOf(f.key)) : $('span', { class: 'mono', translate: 'no' }, f.key);
-  const hk = f.key === 'name' ? 'nameHint' : f.key === 'authType' ? 'h_authType_' + v : 'h_' + idOf(f.key);
-  const help = kn && M.en[hk] ? t(hk) : null, did = help ? id + '-d' : null;
-  const hint = help ? $('p', { class: 'hint', id: did }, help) : null;
+  const hint = helpEl(f), did = hint ? id + '-d' : null, bad = err ? 'true' : null;
   const k = (what) => what + '-' + f.key;
   if (f.type === 'boolean') {
-    return $('label', { class: 'sw', for: id }, $('span', { class: 'st' }, label),
-      $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': did, checked: v, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
-      help ? $('span', { class: 'sd', id: did }, help) : null);
+    const risk = RISKY.includes(f.key), help = helpText(f);
+    return $('label', { class: 'sw' + (risk ? ' risk' : ''), for: id, 'data-f': f.key },
+      $('span', { class: 'st' }, label, risk ? $('span', { class: 'chip warn' }, icon('warn'), t('riskTag')) : null),
+      $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': help ? id + '-d' : null, checked: v, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
+      help ? $('span', { class: 'sd', id: id + '-d' }, help) : null);
   }
+  if (f.type === 'list') return listField(f, id, label, hint, did, bad);
+  if (f.secret) return secretField(f, id, label);
   const span = SHORT.includes(f.key) || !kn ? 6 : f.key === 'name' ? 2 : SPAN[f.key];
   let control;
   if (f.type === 'enum') {
@@ -635,7 +753,7 @@ function renderField(f) {
     const change = (o) => { setValue(f, o); reform(); };
     if (f.options.length <= 2) {
       const lid = id + '-l';
-      return $('div', { class: 'field s' + span },
+      return $('div', { class: 'field s' + span, 'data-f': f.key },
         $('span', { class: 'lbl', id: lid }, label),
         $('div', { class: 'seg', role: 'group', 'aria-labelledby': lid, 'aria-describedby': did }, opts.map((o) => $('button', { type: 'button', 'aria-pressed': String(o === v), 'data-k': k('seg') + '-' + o, onclick: () => change(o) }, text(o)))),
         hint);
@@ -644,15 +762,15 @@ function renderField(f) {
     select.value = v;
     control = $('span', { class: 'select block' }, select, icon('chev'));
   } else {
-    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did,
-      oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); } };
+    const attrs = { class: 'input mono' + (SHORT.includes(f.key) ? ' short' : ''), id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad,
+      oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); if (f.key === 'name') for (const p of secretPaint) p(); } };
     if (f.key === 'url') Object.assign(attrs, { placeholder: 'https://my-sap-host:44300', inputmode: 'url' });
     if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
     if (f.key === 'language') attrs.maxlength = '2';
     control = $('input', attrs);
     control.value = v;
   }
-  return $('div', { class: 'field s' + span }, $('label', { for: id }, label), control, hint);
+  return $('div', { class: 'field s' + span, 'data-f': f.key }, $('label', { for: id }, label), control, hint);
 }
 
 // Consecutive controls share one grid; a switch stands on its own line.
@@ -734,6 +852,7 @@ function cancelForm() {
 function buildForm() {
   const ed = editing, d = ed.draft;
   for (const g of Object.keys(summaryEls)) delete summaryEls[g];
+  secretPaint.length = 0;
   const slot = $('div', { class: 'banner fail', role: 'alert', hidden: true });
   const save = $('button', { class: 'btn primary', type: 'submit', 'data-k': 'save' }, t('save'));
   ed.ui = { save, slot };
@@ -757,7 +876,7 @@ function buildForm() {
 function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
-  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {} }, fresh: true };
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {} }, fresh: true };
   clearDone();
   render();
   const first = main.querySelector(matchMedia('(pointer: fine)').matches ? '[data-k="in-name"]' : '[data-k="title"]');
@@ -771,10 +890,11 @@ function buildEntry() {
   const ed = editing, d = ed.draft, e = JSON.parse(JSON.stringify(ed.entry));
   const parents = new Set();
   for (const f of schema) {
-    if (!d.changed.has(f.key) || !visible(f) || pending(f)) continue; // a hidden field is left as the file has it
+    if (!d.changed.has(f.key) || !visible(f)) continue; // a hidden field is left as the file has it
     const v = d.v[f.key];
     if (f.key.includes('.')) parents.add(f.key.split('.')[0]);
-    if (f.type === 'boolean') { if (v) setPath(e, f.key, true); else if (getPath(e, f.key) !== undefined) setPath(e, f.key, false); else delPath(e, f.key); }
+    if (f.type === 'list') { if (v.length) setPath(e, f.key, v); else delPath(e, f.key); }
+    else if (f.type === 'boolean') { if (v) setPath(e, f.key, true); else if (getPath(e, f.key) !== undefined) setPath(e, f.key, false); else delPath(e, f.key); }
     else if (f.type === 'enum') { setPath(e, f.key, v); if (f.key === 'authType') delete e.auth; }
     else { const s = String(v).trim(); if (!s) delPath(e, f.key); else setPath(e, f.key, f.type === 'number' ? Number(s) : s); }
   }
@@ -783,9 +903,70 @@ function buildEntry() {
   return e;
 }
 
+// Opens the group (and "More options") that holds a field, so an error is never hidden.
+function reveal(f) {
+  const d = editing.draft;
+  if (['tls', 'policy', 'git'].includes(f.group)) d.open[f.group] = true;
+  else if (MORE.includes(f.key) || !known(f.key)) d.more[f.group] = true;
+}
+// Rebuilds the form with the errors in place and puts focus on the first marked field.
+function showErrors() {
+  reform();
+  const bad = document.querySelector('#form [aria-invalid="true"]');
+  if (bad) bad.focus();
+}
+
+// Client-side checks of section 5.4.8, for the fields that are rendered. Returns true when the form may be sent.
+function validate() {
+  const ed = editing, d = ed.draft, errs = {}, had = Object.keys(d.errors).length;
+  const RANGE = { 'sso2.timeoutMs': [1000, 300000] };
+  const PATTERN_ERR = { client: 'errClient', language: 'errLanguage', 'rfc.sysnr': 'errSysnr' };
+  for (const f of [NAME, ...schema]) {
+    if (!visible(f) || f.type === 'boolean' || f.type === 'enum' || f.type === 'list') continue;
+    const v = String(curValue(f)).trim(), bad = (key, vars, ex) => { errs[f.key] = { key, vars, ex }; };
+    if (f.key === 'name') {
+      if (!v) bad('errRequired');
+      else if (!NAME_RE.test(v)) bad('errName');
+      else if (state.systems.some((s) => s.name.toLowerCase() === v.toLowerCase() && (ed.create || s.name !== ed.name))) bad('errNameTaken');
+      continue;
+    }
+    if (!v) { if (f.required || (f.key === 'client' && valueOf('transport') === 'rfc')) bad('errRequired'); continue; } // an RFC logon always names its client
+    if (f.secret) { if (v !== '***' && !REF_RE.test(v)) bad('errSecret', { ref: refFor(f) }); continue; }
+    if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, 'https:' + '//my-sap-host:44300'); continue; }
+    if (f.type === 'number') {
+      const r = RANGE[f.key] || [0, Number.MAX_SAFE_INTEGER], n = Number(v);
+      if (!/^[0-9]+$/.test(v) || n < r[0] || n > r[1]) bad('errNumber', { min: r[0], max: r[1] });
+      continue;
+    }
+    if (f.pattern && !new RegExp(f.pattern).test(v)) bad(PATTERN_ERR[f.key] || 'errPattern');
+  }
+  d.errors = errs;
+  const keys = Object.keys(errs);
+  for (const key of keys) reveal(key === 'name' ? NAME : schema.find((f) => f.key === key));
+  if (keys.length) showErrors(); else if (had) reform();
+  return !keys.length;
+}
+
+// A server sentence goes under the field it names (section 5.4.8); otherwise it stays in the save error slot.
+function placeServerError(e) {
+  const ed = editing, msg = e.message, fields = [NAME, ...schema].filter((f) => visible(f) && f.type !== 'boolean');
+  let hit = null, text = msg;
+  const i = msg.indexOf(': ');
+  if (i > 0) { const head = msg.slice(0, i); hit = fields.find((f) => f.key === head || (head === 'Name' && f.key === 'name')) || null; if (hit) text = msg.slice(i + 2); }
+  if (!hit) { const pieces = msg.split(new RegExp('[^A-Za-z0-9._]+')); hit = schema.find((f) => fields.includes(f) && pieces.includes(f.key)) || null; }
+  // The "already points to this system" refusal is about the address, though the sentence never says "url".
+  if (!hit && e.status === 403 && msg.includes('already points to this system')) hit = fields.find((f) => f.key === 'url') || null;
+  if (!hit) { ed.error = { text: msg }; paintSave(); return; }
+  ed.draft.errors = { [hit.key]: { text } };
+  ed.error = { key: 'errSeeField' };
+  reveal(hit);
+  showErrors();
+}
+
 async function saveForm() {
   const ed = editing;
   if (!ed || ed.busy) return; // aria-disabled keeps focus on the button, so the click is ignored here
+  if (!validate()) return;
   const name = ed.draft.name.trim();
   ed.busy = true; ed.error = null; clearDone(); paintStatus('applies'); paintSave();
   try {
@@ -797,8 +978,9 @@ async function saveForm() {
     if (edit) edit.focus();
   } catch (e) {
     ed.busy = false;
-    if (e.status !== 401) ed.error = e.status === 409 ? { key: 'conflict', reload: true } : { text: e.message };
-    paintSave();
+    if (e.status === 401) paintSave();
+    else if (e.status === 409) { ed.error = { key: 'conflict', reload: true }; paintSave(); }
+    else placeServerError(e);
   }
 }
 
