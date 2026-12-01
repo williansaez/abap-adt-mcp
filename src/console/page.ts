@@ -370,6 +370,7 @@ html{scroll-padding-bottom:136px}
 .sbody,.sbelow{display:contents}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 @media (max-width:600px){.field.s3{grid-column:span 6}}
+.btn .lamp{width:16px;height:16px}
 `;
 
 const SPRITE = `<svg class="sprite" aria-hidden="true">
@@ -1433,6 +1434,294 @@ function importScreen(page) {
   return impStatus();
 }
 
+// ---- Logs (section 7) ---------------------------------------------------------
+const NBSP = String.fromCharCode(160), NL = String.fromCharCode(10), SLASH = String.fromCharCode(92);
+const PERIODS = { hour: 3600000, day: 86400000, week: 604800000, ever: 0 };
+const LIMITS = [200, 500, 1000, 2000, 5000];
+// One record per log kind, kept while the page is open: filters, rows, open details.
+const newLog = () => ({ f: { problems: true, dest: '', period: 'day', q: '' }, limit: 200, page: null, loading: false, err: null, updatedAt: null, open: new Set(), seq: 0, focusRow: null });
+const L = { audit: newLog(), trace: newLog() };
+let lu = null; // the nodes of the open Logs screen, updated in place
+let lgExport = false, lgClearAsk = false, lgBusy = false, lgTimer = null;
+
+const fmtNum = (n, d) => new Intl.NumberFormat(lang, { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(n);
+function fmtTime(ts) {
+  const d = typeof ts === 'string' || typeof ts === 'number' ? new Date(ts) : null;
+  return !d || isNaN(d) ? String(ts == null ? '' : ts) : new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
+}
+const fmtClock = (d) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
+function durEl(ms) {
+  if (typeof ms !== 'number' || !isFinite(ms)) return $('small', {}, '-');
+  const s = Math.round(ms) >= 1000, d = s ? (ms >= 10000 ? 1 : 2) : 0;
+  return [fmtNum(s ? ms / 1000 : Math.round(ms), d) + NBSP, $('small', {}, s ? 's' : 'ms')];
+}
+const fmtSize = (b) => (b < 1024 ? fmtNum(b) + NBSP + 'B' : b < 1048576 ? fmtNum(Math.round(b / 1024)) + NBSP + 'KB' : fmtNum(b / 1048576, 1) + NBSP + 'MB');
+
+// The query shared by the list and the export (the list adds limit).
+function lgQuery(kind, withLimit) {
+  const lg = L[kind], f = lg.f, q = new URLSearchParams({ kind });
+  if (f.dest) q.set('destination', f.dest);
+  if (f.q.trim()) q.set('tool', f.q.trim());
+  if (f.problems) q.set('problems', '1');
+  if (PERIODS[f.period]) q.set('since', new Date(Date.now() - PERIODS[f.period]).toISOString());
+  if (withLimit) q.set('limit', String(lg.limit));
+  return q.toString();
+}
+async function lgFetch(kind) {
+  const lg = L[kind], seq = ++lg.seq;
+  lg.loading = true; lg.err = null;
+  paintLog(kind);
+  let page;
+  try { page = await api('GET', '/api/logs?' + lgQuery(kind, true)); }
+  catch (e) {
+    if (seq !== lg.seq) return;
+    lg.loading = false;
+    if (e.status !== 401) lg.err = { text: e.message, retry: true };
+    paintLog(kind);
+    return;
+  }
+  if (seq !== lg.seq) return; // a newer request is on its way
+  Object.assign(lg, { loading: false, page, updatedAt: new Date(), open: new Set() });
+  paintLog(kind);
+}
+const lgChange = (kind) => { L[kind].limit = 200; lgFetch(kind); };
+
+// How an entry looks: [lamp colour, icon, result text, muted].
+const auditLook = (o) => (o === 'ok' ? ['quiet', 'check', t('outOk'), true] : o === 'error' ? ['fail', 'fail', t('outError')] : o === 'denied' ? ['warn', 'lock', t('outDenied')]
+  : o === 'unavailable' ? ['warn', 'warn', t('outUnavailable')] : ['idle', 'idle', String(o == null ? '' : o)]);
+function traceLook(e) {
+  const s = e.status == null || e.status === '' ? NaN : Number(e.status);
+  return isNaN(s) ? ['fail', 'fail', t('outNoAnswer')] : s < 400 ? ['quiet', 'check', String(s), true] : s < 500 ? ['warn', 'warn', String(s)] : ['fail', 'fail', String(s)];
+}
+function detEl(kind, e) {
+  const rows = [], add = (k, v, cls) => rows.push($('dt', {}, t(k)), $('dd', { class: cls }, v));
+  const pre = (v) => $('pre', { tabindex: '0', translate: 'no' }, v);
+  const hdrs = (h) => (h && typeof h === 'object' ? Object.keys(h).map((k) => k + ': ' + h[k]).join(NL) : '');
+  const has = (v) => v != null && v !== '';
+  if (kind === 'audit') {
+    if (has(e.message)) add('detMessage', String(e.message));
+    if (has(e.errorKind)) add('detErrorKind', String(e.errorKind), 'mono');
+    if (has(e.gate)) add('detGate', String(e.gate), 'mono');
+    if (e.retried !== undefined) add('detRetried', t(e.retried ? 'yes' : 'no'));
+    if (e.args !== undefined) add('detArgs', pre(JSON.stringify(e.args, null, 2)));
+  } else {
+    if (has(e.method) || has(e.uri)) add('colRequest', [e.method, e.uri].filter(has).join(' '), 'mono');
+    if (has(e.error)) add('outError', String(e.error));
+    if (hdrs(e.requestHeaders)) add('detReqHeaders', pre(hdrs(e.requestHeaders)));
+    if (hdrs(e.responseHeaders)) add('detResHeaders', pre(hdrs(e.responseHeaders)));
+  }
+  return $('div', { class: 'ldet' }, rows.length ? $('dl', {}, rows) : $('p', { class: 'hint' }, t('detNone')));
+}
+function logRow(kind, e, i) {
+  const lg = L[kind], look = kind === 'audit' ? auditLook(e.outcome) : traceLook(e);
+  const what = kind === 'audit' ? $('span', { class: 'what', translate: 'no' }, e.tool == null ? '' : String(e.tool))
+    : $('span', { class: 'what', translate: 'no' }, e.method ? $('i', {}, String(e.method)) : null, e.uri == null ? '' : String(e.uri));
+  const btn = $('button', { class: 'lbtn', type: 'button', 'aria-expanded': String(lg.open.has(i)), 'data-k': 'lg-row-' + i, onclick: () => {
+    const on = !lg.open.has(i);
+    if (on) lg.open.add(i); else lg.open.delete(i);
+    btn.setAttribute('aria-expanded', String(on));
+    if (on) li.append(detEl(kind, e)); else li.querySelector('.ldet').remove();
+  } },
+  icon(look[1], 'lamp ' + look[0]), what,
+  $('span', { class: 'lm' }, $('span', { class: 'when' }, fmtTime(e.ts)), $('span', { class: 'sys', translate: 'no' }, e.destination == null ? '' : String(e.destination)),
+    $('span', { class: 'out' + (look[3] ? ' fine' : '') + (kind === 'trace' ? ' num' : '') }, look[2])),
+  $('span', { class: 'dur' }, durEl(e.durationMs)), icon('chev-r', 'chev'));
+  const li = $('li', {}, btn, lg.open.has(i) ? detEl(kind, e) : null);
+  return li;
+}
+
+// A dashed frame with its title, text and actions.
+const lgFrame = (title, text, ...more) => $('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h2', {}, t(title)), $('p', {}, t(text)), ...more));
+const lgAct = (k, key, fn) => $('button', { class: 'btn', type: 'button', 'data-k': k, onclick: fn }, t(key));
+function lgBody(kind) {
+  const lg = L[kind], p = lg.page, f = lg.f;
+  lu.more = null;
+  if (!p) return lg.loading ? [$('div', { class: 'card' }, $('p', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('logsLoading')))] : [];
+  if (!p.exists) return [lgFrame(kind === 'audit' ? 'logsOffAuditTitle' : 'logsOffTraceTitle', kind === 'audit' ? 'logsOffAudit' : 'logsOffTrace', $('p', { class: 'path', translate: 'no' }, p.file))];
+  if (!p.entries.length) {
+    const plain = !f.problems && !f.dest && f.period === 'ever' && !f.q.trim();
+    if (p.sizeBytes === 0 || plain) return [lgFrame('logsEmptyTitle', 'logsEmpty')]; // an empty file, whatever the filters
+    if (f.problems) {
+      return [lgFrame('logsNoProblemsTitle', 'logsNoProblems', $('div', { class: 'acts' },
+        lgAct('lg-showall', 'logsShowAll', () => { f.problems = false; lgSync(); lu.pA.focus(); lgChange(kind); }),
+        f.period === 'hour' || f.period === 'day' ? lgAct('lg-lookback', 'logsLookBack', () => { f.period = 'week'; lgSync(); lu.period.focus(); lgChange(kind); }) : null))];
+    }
+    return [lgFrame('logsNoneTitle', 'logsNone', $('div', { class: 'acts' },
+      lgAct('lg-reset', 'logsReset', () => { Object.assign(f, { problems: false, dest: '', period: 'ever', q: '' }); lgSync(); lu.pA.focus(); lgChange(kind); })))];
+  }
+  const n = p.entries.length, next = LIMITS.find((x) => x > lg.limit);
+  const foot = $('div', { class: 'lfoot' });
+  if (!p.more) foot.append($('span', {}, tf('logsShowing', { n: fmtNum(n) })));
+  else if (next) {
+    lu.more = $('button', { class: 'btn small', type: 'button', 'data-k': 'lg-more', onclick: () => { if (lg.loading) return; lg.limit = next; lg.focusRow = n; lgFetch(kind); } }, t('logsShowMore'));
+    foot.append($('span', {}, tf('logsMore', { n: fmtNum(n) })), lu.more);
+  } else foot.append($('span', {}, tf('logsMax', { n: fmtNum(n) })));
+  const th = (k, cls) => $('span', { class: cls || null }, k ? t(k) : '');
+  const out = [$('div', { class: 'card log ' + kind },
+    $('div', { class: 'lhead', 'aria-hidden': 'true' }, th(), th('colWhen'), th(kind === 'audit' ? 'colTool' : 'colRequest'), th('logsSystem'), th(kind === 'audit' ? 'colResult' : 'colStatus'), th('colTook', 'r'), th()),
+    $('ul', {}, p.entries.map((e, i) => logRow(kind, e, i))), foot)];
+  const notes = [p.truncated ? tf('logsTruncated', { size: fmtSize(p.sizeBytes) }) : null, p.skipped > 0 ? tf('logsSkipped', { n: fmtNum(p.skipped) }) : null].filter(Boolean);
+  if (notes.length) out.push($('p', { class: 'sub' }, notes.join(' ')));
+  return out;
+}
+
+// Everything that follows the data: buttons, file line, filters, panels, banner, rows, clock.
+function paintLog(kind) {
+  if (!lu || lu.kind !== kind) return;
+  const lg = L[kind], p = lg.page, ex = !!(p && p.exists), canClear = !!(state && state.policyEditable);
+  if (lu.busy !== lg.loading) {
+    lu.busy = lg.loading;
+    lu.refresh.replaceChildren(icon(lg.loading ? 'spin' : 'refresh', lg.loading ? 'lamp busy' : ''), t('refresh'));
+    if (lg.loading) lu.refresh.setAttribute('aria-disabled', 'true'); else lu.refresh.removeAttribute('aria-disabled');
+  }
+  if (lu.more) { if (lg.loading) lu.more.setAttribute('aria-disabled', 'true'); else lu.more.removeAttribute('aria-disabled'); }
+  if (!ex && p && (lgExport || lgClearAsk)) { lgExport = false; lgClearAsk = false; lu.exportSlot.replaceChildren(); lu.clearSlot.replaceChildren(); }
+  lu.exp.hidden = !ex; lu.exp.setAttribute('aria-expanded', String(lgExport));
+  lu.fileline.hidden = !ex; lu.filters.hidden = !ex;
+  lu.clear.hidden = !canClear; lu.locked.hidden = !ex || canClear;
+  if (ex) { lu.path.textContent = p.file; lu.size.textContent = fmtSize(p.sizeBytes); }
+  if (lu.err !== lg.err) {
+    lu.err = lg.err;
+    lu.banner.replaceChildren(...(lg.err ? [bannerEl('fail', lg.err.text, null, lg.err.retry ? $('button', { class: 'btn small', type: 'button', onclick: () => lgFetch(kind) }, t('retry')) : null)] : []));
+    if (lg.err) window.scrollTo(0, 0);
+  }
+  if (lu.shownPage !== p || lu.shownLoad !== (!p && lg.loading)) { // while a new answer is on its way the rows stay
+    lu.shownPage = p; lu.shownLoad = !p && lg.loading;
+    const active = document.activeElement, fk = active && lu.body.contains(active) ? active.dataset.k : null;
+    lu.body.replaceChildren(...lgBody(kind));
+    const row = lg.focusRow != null ? lu.body.querySelector('[data-k="lg-row-' + lg.focusRow + '"]') : null;
+    const back = row || (fk ? lu.body.querySelector('[data-k="' + fk + '"]') : null);
+    lg.focusRow = null;
+    if (back) back.focus();
+    if (lu.more && lg.loading) lu.more.setAttribute('aria-disabled', 'true');
+  }
+  if (lu.expGo) syncExport();
+  lu.updated.textContent = lg.updatedAt ? tf('updatedAt', { time: fmtClock(lg.updatedAt) }) : '';
+  paintStatus('logsFooter');
+}
+
+// ---- Export for support and Clear (section 7.5) ---------------------------
+function syncExport() {
+  const none = !L[lu.kind].page || !L[lu.kind].page.entries.length;
+  if (none || lgBusy) lu.expGo.setAttribute('aria-disabled', 'true'); else lu.expGo.removeAttribute('aria-disabled');
+  lu.expHint.textContent = t(none ? 'exportNothing' : 'exportCaution');
+}
+function exportPanel() {
+  lu.expH2 = $('h2', { tabindex: '-1' }, t('exportOpen'));
+  lu.expHint = $('p', { class: 'hint' });
+  lu.expGo = $('button', { class: 'btn primary', type: 'button', 'data-k': 'lg-export-go', onclick: lgDoExport }, icon('download'), t('exportGo'));
+  const el = $('div', { class: 'panel', role: 'group', 'aria-label': t('exportOpen') }, lu.expH2, $('p', { class: 'hint' }, t('exportText')),
+    $('dl', {}, $('dt', {}, t('exportIncluded')), $('dd', {}, t('exportIncludedText')), $('dt', {}, t('exportRemoved')), $('dd', {}, t('exportRemovedText'))),
+    lu.expHint, $('div', { class: 'acts' }, lu.expGo, $('button', { class: 'btn', type: 'button', 'data-k': 'lg-export-cancel', onclick: () => setExport(false, true) }, t('cancel'))));
+  syncExport();
+  return el;
+}
+function setExport(on, refocus) {
+  lgExport = on;
+  lu.exp.setAttribute('aria-expanded', String(on));
+  if (on) { clearDone(); paintStatus('logsFooter'); lu.exportSlot.replaceChildren(exportPanel()); lu.expH2.focus(); }
+  else { lu.exportSlot.replaceChildren(); lu.expGo = null; if (refocus) lu.exp.focus(); }
+}
+const baseName = (path) => path.split('/').pop().split(SLASH).pop();
+function clearPanel() {
+  const kind = lu.kind, ask = t(kind === 'audit' ? 'clearAuditAsk' : 'clearTraceAsk');
+  lu.clearCancel = $('button', { class: 'btn', type: 'button', 'data-k': 'lg-clear-cancel', onclick: () => setClear(false, true) }, t('cancel'));
+  lu.clearGo = $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'lg-clear-go', onclick: lgDoClear }, t(kind === 'audit' ? 'clearAuditGo' : 'clearTraceGo'));
+  return $('div', { class: 'panel', role: 'group', 'aria-label': ask }, $('p', {}, ask, $('span', { class: 'hint' }, tf('clearNote', { file: baseName(L[kind].page.file) }))),
+    $('div', { class: 'acts' }, lu.clearCancel, lu.clearGo));
+}
+function setClear(on, refocus) {
+  lgClearAsk = on;
+  if (on) { clearDone(); paintStatus('logsFooter'); lu.clearSlot.replaceChildren(clearPanel()); lu.clearCancel.focus(); }
+  else { lu.clearSlot.replaceChildren(); if (refocus) lu.clear.focus(); }
+}
+function lgFailed(kind, e) {
+  if (e.status === 401) return;
+  L[kind].err = { text: e.message };
+  paintLog(kind);
+}
+async function lgDoExport() {
+  if (lgBusy || !lu || !lu.expGo || lu.expGo.getAttribute('aria-disabled') === 'true') return;
+  const kind = lu.kind;
+  lgBusy = true; L[kind].err = null; clearDone(); syncExport();
+  try {
+    const r = await api('GET', '/api/logs/export?' + lgQuery(kind, false));
+    const url = URL.createObjectURL(new Blob([r.content], { type: 'application/x-ndjson' }));
+    const a = $('a', { href: url, download: r.filename });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (lu && lu.kind === kind) { doneNote = { key: 'exportDone', vars: { name: r.filename } }; setExport(false, true); paintLog(kind); }
+  } catch (e) { if (lu && lu.kind === kind) lgFailed(kind, e); }
+  finally { lgBusy = false; if (lu && lu.expGo) syncExport(); }
+}
+async function lgDoClear() {
+  if (lgBusy || !lu || !lu.clearGo) return;
+  const kind = lu.kind;
+  lgBusy = true; L[kind].err = null; clearDone(); lu.clearGo.setAttribute('aria-disabled', 'true');
+  try {
+    const page = await api('DELETE', '/api/logs?kind=' + kind);
+    Object.assign(L[kind], { page, updatedAt: new Date(), open: new Set() });
+    if (lu && lu.kind === kind) { doneNote = { key: 'clearDone' }; setClear(false, true); paintLog(kind); }
+  } catch (e) { if (lu && lu.kind === kind) { if (lu.clearGo) lu.clearGo.removeAttribute('aria-disabled'); lgFailed(kind, e); } }
+  finally { lgBusy = false; }
+}
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || ev.defaultPrevented || !lu || !(lgExport || lgClearAsk)) return;
+  const inClear = lgClearAsk && (lu.clearSlot.contains(document.activeElement) || !lgExport);
+  ev.preventDefault();
+  if (inClear) setClear(false, true); else setExport(false, true);
+});
+
+// Keeps the controls equal to the filters after a button of an empty frame changed them.
+function lgSync() {
+  const f = L[lu.kind].f;
+  lu.pP.setAttribute('aria-pressed', String(f.problems)); lu.pA.setAttribute('aria-pressed', String(!f.problems));
+  lu.dest.value = f.dest; lu.period.value = f.period; lu.q.value = f.q;
+}
+function lgFilters(kind) {
+  const f = L[kind].f, names = state ? state.systems.map((s) => s.name) : [];
+  if (f.dest && !names.includes(f.dest)) names.push(f.dest);
+  const seg = (on, key) => $('button', { type: 'button', 'aria-pressed': String(f.problems === on), 'data-k': 'lg-p-' + on, onclick: () => { if (f.problems === on) return; f.problems = on; lgSync(); lgChange(kind); } }, t(key));
+  lu.pP = seg(true, 'logsProblems'); lu.pA = seg(false, 'logsAll');
+  const pick = (aria, key, opts, val, set) => {
+    const s = $('select', { 'aria-label': aria, 'data-k': key, onchange: (ev) => { set(ev.target.value); lgChange(kind); } }, opts.map(([v, text]) => $('option', { value: v }, text)));
+    s.value = val;
+    return [$('span', { class: 'select' }, s, icon('chev')), s];
+  };
+  const dest = pick(t('logsSystem'), 'lg-dest', [['', t('logsAllSystems')], ...names.map((n) => [n, n])], f.dest, (v) => { f.dest = v; });
+  const period = pick(t('logsPeriod'), 'lg-period', [['hour', t('logsHour')], ['day', t('logsDay')], ['week', t('logsWeek')], ['ever', t('logsEver')]], f.period, (v) => { f.period = v; });
+  lu.dest = dest[1]; lu.period = period[1];
+  lu.q = $('input', { class: 'input', type: 'search', autocomplete: 'off', spellcheck: 'false', 'data-k': 'lg-q', placeholder: t(kind === 'audit' ? 'logsToolPh' : 'logsUriPh'),
+    oninput: (ev) => { f.q = ev.target.value; clearTimeout(lgTimer); lgTimer = setTimeout(() => lgChange(kind), 300); } });
+  lu.q.value = f.q;
+  return $('div', { class: 'filters' }, $('div', { class: 'seg', role: 'group', 'aria-label': t('importShow') }, lu.pP, lu.pA), dest[0], period[0],
+    $('label', { class: 'search' }, $('span', { class: 'sr' }, t(kind === 'audit' ? 'logsToolLabel' : 'logsUriLabel')), icon('search'), lu.q));
+}
+
+function logsScreen(page, r) {
+  const kind = r.kind, lg = L[kind], entering = shown !== 'logs' + kind;
+  lu = { kind, busy: null, err: null, shownPage: undefined };
+  if (entering) { lgExport = false; lgClearAsk = false; } // a panel belongs to the log it was opened on
+  lu.refresh = $('button', { class: 'btn', type: 'button', 'data-k': 'lg-refresh', onclick: () => { if (!lg.loading) lgFetch(kind); } }, icon('refresh'), t('refresh'));
+  lu.exp = $('button', { class: 'btn', type: 'button', 'aria-expanded': 'false', 'data-k': 'lg-export', onclick: () => setExport(!lgExport, false) }, icon('download'), t('exportOpen'));
+  lu.banner = $('div'); lu.exportSlot = $('div'); lu.clearSlot = $('div'); lu.body = $('div');
+  lu.updated = $('span', { class: 'num' });
+  lu.path = $('span', { class: 'path', translate: 'no' }); lu.size = $('span', { class: 'num' });
+  lu.clear = $('button', { class: 'btn ghost danger small', type: 'button', 'data-k': 'lg-clear', onclick: () => setClear(!lgClearAsk, true) }, t('clearOpen'));
+  lu.fileline = $('p', { class: 'fileline' }, $('span', {}, t('file')), lu.path, lu.size, lu.clear);
+  lu.locked = $('p', { class: 'locked' }, icon('lock'), $('span', {}, t('clearLocked')));
+  lu.filters = lgFilters(kind);
+  const tab = (k, key) => $('button', { type: 'button', 'aria-pressed': String(kind === k), 'data-k': 'lg-tab-' + k, onclick: () => { location.hash = k === 'trace' ? '#/logs/trace' : '#/logs'; } }, t(key));
+  page.append(lu.banner, head(t('logsTitle'), lu.refresh, lu.exp), lu.exportSlot,
+    $('div', { class: 'tabs', role: 'group', 'aria-label': t('logsKind') }, tab('audit', 'logsAudit'), tab('trace', 'logsTrace')),
+    $('p', { class: 'sub' }, t(kind === 'audit' ? 'logsAuditSub' : 'logsTraceSub')), lu.fileline, lu.clearSlot, lu.locked, lu.filters, lu.body);
+  footExtra = [lu.updated];
+  if (lgExport) lu.exportSlot.replaceChildren(exportPanel());
+  if (lgClearAsk && lg.page) lu.clearSlot.replaceChildren(clearPanel());
+  if (entering) lgFetch(kind); else paintLog(kind);
+  return 'logsFooter';
+}
+
 // Screens: each fills the page and returns the key of its standing status note.
 const screens = {
   systems(page) {
@@ -1466,13 +1755,13 @@ const screens = {
     return 'applies';
   },
   import: importScreen,
-  logs(page) { page.append(head(t('logsTitle'))); return 'logsFooter'; },
+  logs: logsScreen,
 };
 
 let shown = null;
 function render() {
   const r = route(), key = r.name + (r.kind || '');
-  const moved = shown !== null && shown !== key;
+  const moved = shown !== null && !shown.startsWith(r.name); // the Audit and Trace tabs are one screen
   if (shown !== key) clearDone();
   document.documentElement.lang = lang; document.title = t('title');
   sel.setAttribute('aria-label', t('uiLanguage'));
@@ -1486,7 +1775,7 @@ function render() {
   const active = document.activeElement, focusK = active && active.dataset ? active.dataset.k : null;
   main.replaceChildren();
   const page = $('div', { class: 'wrap page' });
-  iu = null; footExtra = null;
+  iu = null; lu = null; footExtra = null;
   if (unauth) {
     page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h1', { tabindex: '-1' }, t('tokenMissingTitle')), $('p', {}, t('tokenMissing')))));
   } else {

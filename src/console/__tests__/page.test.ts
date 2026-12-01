@@ -40,6 +40,11 @@ describe('console page', () => {
     }
   });
 
+  it('ships a script that parses', () => {
+    const script = PAGE_HTML.slice(PAGE_HTML.lastIndexOf('<script>') + 8, PAGE_HTML.lastIndexOf('</script>'));
+    expect(() => new Function(script)).not.toThrow();
+  });
+
   it('writes data only as text and opens no native dialog', () => {
     expect(PAGE_HTML).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|[^.\w](alert|confirm|prompt)\(/);
   });
