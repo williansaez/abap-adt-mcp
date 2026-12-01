@@ -1,0 +1,345 @@
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import { startConsole, ConsoleHandle } from '../server';
+import { readStore } from '../../lib/systemsStore';
+
+jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+interface Res { status: number; body: any }
+
+function call(h: ConsoleHandle, method: string, p: string, body?: unknown, headers: Record<string, string> = {}): Promise<Res> {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request({
+      host: '127.0.0.1', port: h.port, method, path: p,
+      headers: { 'X-Console-Token': h.token, 'Content-Type': 'application/json', ...headers },
+    }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => {
+        let parsed: any = text;
+        try { parsed = JSON.parse(text); } catch { /* html or empty */ }
+        resolve({ status: res.statusCode || 0, body: parsed });
+      });
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+function tmpFile(content?: unknown): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-'));
+  const file = path.join(dir, 'systems.json');
+  if (content !== undefined) fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content), { mode: 0o600 });
+  return file;
+}
+
+const SSO = { url: 'https://dev.example:44300', client: '100' };
+const BASIC = { url: 'https://ecc.example:44300', authType: 'basic', user: 'DEV', password: '${env:ECC_PW}' };
+
+describe('console server', () => {
+  const open: ConsoleHandle[] = [];
+  const start = async (opts: Partial<Parameters<typeof startConsole>[0]> & { systemsFile: string }) => {
+    const h = await startConsole({ policyEditable: true, env: { SAP_SYSTEMS_FILE: opts.systemsFile }, ...opts });
+    open.push(h);
+    return h;
+  };
+  afterAll(async () => { for (const h of open) await h.close(); });
+
+  it('url carries the token in the fragment only', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect(h.url).toBe(`http://127.0.0.1:${h.port}/#token=${h.token}`);
+  });
+
+  it('401 without token, 421 with a foreign Host', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect((await call(h, 'GET', '/api/state', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+    expect((await call(h, 'GET', '/api/state', undefined, { Host: 'evil.example' })).status).toBe(421);
+  });
+
+  it('serves the page without a token', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/', undefined, { 'X-Console-Token': '' });
+    expect(res.status).toBe(200);
+    expect(String(res.body)).toMatch(/<html/i);
+  });
+
+  it('initial state without file', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/api/state');
+    expect(res.body).toMatchObject({ exists: false, systems: [], source: 'file', policyEditable: true, version: 'none' });
+  });
+
+  it('creates an SSO entry', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file });
+    const res = await call(h, 'PUT', '/api/systems/DEV', { version: 'none', entry: SSO });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw).toEqual({ DEV: SSO });
+  });
+
+  it('edits every sign-in type; secrets only as ${env:VAR}', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file });
+    expect((await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: { ...BASIC, password: 'hunter2' }, create: true })).status).toBe(400);
+    const ok = await call(h, 'PUT', '/api/systems/ECC', { version: 'none', entry: BASIC, create: true });
+    expect(ok.status).toBe(200);
+    expect(readStore(file).raw.ECC).toEqual(BASIC);
+    const oauth = { url: 'https://cloud.example', authType: 'oauth', oauth: { tokenUrl: 'https://t.example/oauth/token', clientId: 'c', clientSecret: '${env:CS}' } };
+    expect((await call(h, 'PUT', '/api/systems/CLOUD', { version: ok.body.version, entry: oauth, create: true })).status).toBe(200);
+  });
+
+  it('masks inline secrets already in the file, shows references, and keeps a masked value on save', async () => {
+    const file = tmpFile({ ECC: { ...BASIC, password: 'hunter2' }, REF: BASIC });
+    const h = await start({ systemsFile: file });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    expect(state.systems.find((s: any) => s.name === 'ECC').entry.password).toBe('***');
+    expect(state.systems.find((s: any) => s.name === 'REF').entry.password).toBe('${env:ECC_PW}');
+    const res = await call(h, 'PUT', '/api/systems/ECC', { version: state.version, entry: { ...BASIC, password: '***', client: '200' } });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw.ECC).toMatchObject({ password: 'hunter2', client: '200' });
+  });
+
+  it('serves the field schema', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await call(h, 'GET', '/api/schema');
+    expect(res.body.fields.find((f: any) => f.key === 'policy.deniedTables')).toMatchObject({ type: 'list', protected: true });
+  });
+
+  it('agent console: cannot point SSO2 or the RFC SDK at a program', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, authType: 'sso2', sso2: { command: '/tmp/evil' } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '100', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00', sdkPath: '/tmp/evil' } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' } } })).status).toBe(200);
+  });
+
+  it('409 when the file changed on disk', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    const manual = JSON.stringify({ HAND: { url: 'https://hand.example' } });
+    fs.writeFileSync(file, manual);
+    const later = new Date(Date.now() + 2000);
+    fs.utimesSync(file, later, later);
+    expect((await call(h, 'PUT', '/api/systems/QAS', { version, entry: SSO })).status).toBe(409);
+    expect(fs.readFileSync(file, 'utf8')).toBe(manual);
+  });
+
+  it('invalid JSON on disk: reported, never overwritten', async () => {
+    const file = tmpFile('{ nope');
+    const h = await start({ systemsFile: file });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    expect(state.parseError).toMatch(/JSON/);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: state.version, entry: SSO })).status).toBe(409);
+    expect(fs.readFileSync(file, 'utf8')).toBe('{ nope');
+  });
+
+  it('name rules, duplicates and rename', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    let { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/a%20b', { version, entry: SSO })).status).toBe(400);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: SSO, create: true })).status).toBe(409);
+    const res = await call(h, 'PUT', '/api/systems/QAS', { version, entry: SSO, renameFrom: 'DEV' });
+    expect(res.status).toBe(200);
+    expect(Object.keys(readStore(file).raw)).toEqual(['QAS']);
+    version = res.body.version;
+    expect((await call(h, 'DELETE', `/api/systems/QAS?version=${encodeURIComponent(version)}`)).status).toBe(200);
+    expect(readStore(file).raw).toEqual({});
+  });
+
+  it('policy is read-only when policyEditable is false', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const locked = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(locked, 'GET', '/api/state')).body;
+    const withPolicy = { ...SSO, policy: { readOnly: false } };
+    expect((await call(locked, 'PUT', '/api/systems/DEV', { version, entry: withPolicy })).status).toBe(403);
+    const free = await start({ systemsFile: file, policyEditable: true });
+    expect((await call(free, 'PUT', '/api/systems/DEV', { version, entry: withPolicy })).status).toBe(200);
+  });
+
+  it('agent console: changing the value of an existing policy key is refused', async () => {
+    const file = tmpFile({ DEV: { ...SSO, policy: { readOnly: true } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, policy: { readOnly: false } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, policy: { readOnly: true, allowFreeSql: true } } })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '200', policy: { readOnly: true } } })).status).toBe(200);
+  });
+
+  it('agent console: TLS settings are protected like policy', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, insecureTls: true } })).status).toBe(403);
+  });
+
+  it('agent console: a protected entry cannot be deleted, renamed or shadowed', async () => {
+    const file = tmpFile({ DEV: { ...SSO, policy: { readOnly: true } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'DELETE', `/api/systems/DEV?version=${encodeURIComponent(version)}`)).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV2', { version, entry: { ...SSO, policy: { readOnly: true } }, renameFrom: 'DEV' })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/DEV2', { version, entry: { url: 'https://DEV.example:44300/', client: '100' }, create: true })).status).toBe(403);
+    expect((await call(h, 'PUT', '/api/systems/OTHER', { version, entry: { url: 'https://other.example:44300' }, create: true })).status).toBe(200);
+  });
+
+  it('refuses names the server would ignore', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    expect((await call(h, 'PUT', '/api/systems/_hidden', { version: 'none', entry: SSO, create: true })).status).toBe(400);
+  });
+
+  it('inherited object names are not systems', async () => {
+    const file = tmpFile({ DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    expect((await call(h, 'DELETE', `/api/systems/toString?version=${encodeURIComponent(version)}`)).status).toBe(404);
+    expect((await call(h, 'POST', '/api/systems/toString/test')).status).toBe(404);
+    const res = await call(h, 'PUT', '/api/systems/constructor', { version, entry: SSO, create: true });
+    expect(res.status).toBe(200);
+    expect(readStore(file).raw.constructor).toEqual(SSO);
+  });
+
+  it('a new default clears every other default flag, whatever its spelling', async () => {
+    const file = tmpFile({ OLD: { ...SSO, default: 'yes' } });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    await call(h, 'PUT', '/api/systems/NEW', { version, entry: { ...SSO, default: true }, create: true });
+    expect(readStore(file).raw.OLD.default).toBeUndefined();
+  });
+
+  it('forbids framing', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const res = await new Promise<http.IncomingMessage>((r) => http.get({ host: '127.0.0.1', port: h.port, path: '/' }, r));
+    expect(String(res.headers['content-security-policy'])).toContain("frame-ancestors 'none'");
+  });
+
+  it('launch links work once and carry no token', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const link = h.launchUrl();
+    expect(link).not.toContain(h.token);
+    const get = () => new Promise<http.IncomingMessage>((r) => http.get(link, r));
+    const first = await get();
+    expect(first.statusCode).toBe(302);
+    expect(first.headers.location).toBe(`/#token=${h.token}`);
+    expect((await get()).statusCode).toBe(404);
+  });
+
+  it('proposes systems from SAP Logon, marking names already configured', async () => {
+    const fixture = path.join(__dirname, '..', '..', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml');
+    const h = await start({ systemsFile: tmpFile({ ECC: SSO }), sapLogonFiles: [fixture, '/nonexistent/x.xml'] });
+    const res = await call(h, 'GET', '/api/saplogon');
+    expect(res.status).toBe(200);
+    expect(res.body.files).toEqual([fixture]);
+    expect(res.body.proposals.find((p: any) => p.name === 'ECC')).toMatchObject({ exists: true });
+    expect(res.body.proposals[0]).toMatchObject({ name: 'S4D', entry: { url: 'https://s4d.example.com:44301' } });
+  });
+
+  describe('logs', () => {
+    const logs = () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsolelogs-'));
+      const audit = path.join(dir, 'audit.jsonl');
+      const trace = path.join(dir, 'trace.jsonl');
+      fs.writeFileSync(audit, [
+        { ts: '2026-12-01T10:00:00Z', tool: 'getObjectSource', destination: 'DEV', outcome: 'ok', durationMs: 5, args: { a: 1 } },
+        { ts: '2026-12-01T11:00:00Z', tool: 'setObjectSource', destination: 'DEV', outcome: 'error', durationMs: 9, message: 'User JDOE has no authorization' },
+      ].map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
+      return { audit, trace };
+    };
+
+    it('reads a log with filters, newest first', async () => {
+      const h = await start({ systemsFile: tmpFile(), logFiles: logs() });
+      const res = await call(h, 'GET', '/api/logs?kind=audit&problems=1');
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ kind: 'audit', exists: true });
+      expect(res.body.entries.map((e: any) => e.tool)).toEqual(['setObjectSource']);
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body).toMatchObject({ kind: 'trace', exists: false, entries: [] });
+      expect((await call(h, 'GET', '/api/logs?kind=other')).status).toBe(400);
+    });
+
+    it('exports metadata only, anonymized', async () => {
+      const h = await start({ systemsFile: tmpFile(), logFiles: logs() });
+      const res = await call(h, 'GET', '/api/logs/export?kind=audit');
+      expect(res.body.filename).toMatch(/^abap-adt-mcp-audit-\d{8}-\d{6}\.jsonl$/);
+      expect(res.body.content).not.toMatch(/JDOE|"args"/);
+      expect(res.body.content.trim().split('\n')).toHaveLength(2);
+    });
+
+    it('clears a log only in a console the user opened', async () => {
+      const files = logs();
+      const agent = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: false });
+      expect((await call(agent, 'DELETE', '/api/logs?kind=audit')).status).toBe(403);
+      expect(fs.statSync(files.audit).size).toBeGreaterThan(0);
+      const user = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: true });
+      expect((await call(user, 'DELETE', '/api/logs?kind=audit')).status).toBe(200);
+      expect(fs.statSync(files.audit).size).toBe(0);
+    });
+  });
+
+  it('agent console: a masked protected secret does not count as a change', async () => {
+    const file = tmpFile({ DEV: { ...SSO, tls: { pfx: '/x.pfx', passphrase: 'inline-pass' } } });
+    const h = await start({ systemsFile: file, policyEditable: false });
+    const state = (await call(h, 'GET', '/api/state')).body;
+    const entry = { ...state.systems[0].entry, client: '200' };
+    expect(entry.tls.passphrase).toBe('***');
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: state.version, entry })).status).toBe(200);
+    expect(readStore(file).raw.DEV.tls.passphrase).toBe('inline-pass');
+  });
+
+  it('a validation error names the system it belongs to', async () => {
+    const file = tmpFile({ ECC: { url: 'https://ecc.example:44300', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' } }, DEV: SSO });
+    const h = await start({ systemsFile: file });
+    const { version } = (await call(h, 'GET', '/api/state')).body;
+    const res = await call(h, 'PUT', '/api/systems/DEV', { version, entry: { ...SSO, client: '200' } });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ system: 'ECC' });
+    expect(res.body.error).toMatch(/client is required/);
+  });
+
+  it('listens on a fixed port when asked', async () => {
+    const probe = await start({ systemsFile: tmpFile() });
+    const port = probe.port;
+    await probe.close();
+    const h = await start({ systemsFile: tmpFile(), port });
+    expect(h.port).toBe(port);
+    expect(h.url).toContain(`127.0.0.1:${port}/`);
+  });
+
+  it('423 when the configuration comes from the environment', async () => {
+    const file = tmpFile();
+    const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
+    expect((await call(h, 'GET', '/api/state')).body.source).toBe('env');
+    expect((await call(h, 'PUT', '/api/systems/DEV', { version: 'none', entry: SSO })).status).toBe(423);
+  });
+
+  it('test runs the injected probe', async () => {
+    const probeFn = jest.fn().mockResolvedValue({ level: 'ok', text: 'DEV: reachable' });
+    const h = await start({ systemsFile: tmpFile({ DEV: SSO }), probeFn });
+    const res = await call(h, 'POST', '/api/systems/DEV/test');
+    expect(res.body).toEqual({ level: 'ok', text: 'DEV: reachable' });
+    expect(probeFn.mock.calls[0][0]).toMatchObject({ name: 'DEV', url: SSO.url });
+  });
+});
+
+describe('console server: launcher routes', () => {
+  it('alive calls onAlive, launch gives a one-time link, both need the token', async () => {
+    const onAlive = jest.fn();
+    const h = await startConsole({ policyEditable: true, systemsFile: tmpFile(), env: { SAP_SYSTEMS_FILE: '/nonexistent/s.json' }, onAlive });
+    try {
+      expect((await call(h, 'POST', '/api/alive', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+      expect((await call(h, 'POST', '/api/launch', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+      expect(onAlive).not.toHaveBeenCalled();
+      expect((await call(h, 'POST', '/api/alive')).body).toEqual({ ok: true });
+      expect(onAlive).toHaveBeenCalledTimes(1);
+      const { url } = (await call(h, 'POST', '/api/launch')).body;
+      const path = new URL(url).pathname;
+      expect((await call(h, 'GET', path)).status).toBe(302);
+      expect((await call(h, 'GET', path)).status).toBe(404);
+    } finally { await h.close(); }
+  });
+});

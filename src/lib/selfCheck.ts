@@ -112,6 +112,6 @@ export async function runSelfCheck(
   const failed = lines.some(l => l.level === 'fail');
   write(failed
     ? 'Fix the FAIL lines, run --check again, then restart the MCP server in your host.'
-    : 'Ready. Restart the MCP server in your host (/reload-plugins in Claude Code) and ask the agent to list your SAP systems.');
+    : 'Ready. A running MCP server picks up the systems file within a few seconds (older versions need a restart: /reload-plugins in Claude Code); then ask the agent to list your SAP systems.');
   return failed ? 1 : 0;
 }

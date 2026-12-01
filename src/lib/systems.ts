@@ -14,6 +14,7 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
@@ -26,7 +27,7 @@ export type AuthType = 'sso' | 'sso2' | 'basic' | 'oauth';
 export type Transport = 'http' | 'rfc';
 
 /** Keys of the systems.json "rfc" block; every value is a string. */
-const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
+export const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
 
 /**
  * Trusted local program that obtains a short-lived SAP logon/assertion ticket.
@@ -300,6 +301,49 @@ function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.P
   return map;
 }
 
+/** True inside a Node single executable (node:sea), where paths relative to dist mean nothing. */
+function isSea(): boolean {
+  try { return require('node:sea').isSea(); } catch { return false; }
+}
+
+/**
+ * Where the systems file lives: SAP_SYSTEMS_FILE; else a systems.json next to
+ * the build (source checkouts); else ~/.abap-adt-mcp/systems.json, the file the
+ * plugin points at, also inside the single executable.
+ */
+export function systemsFilePath(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = fs.existsSync): string {
+  if (env.SAP_SYSTEMS_FILE) return env.SAP_SYSTEMS_FILE;
+  const home = path.join(os.homedir(), '.abap-adt-mcp', 'systems.json');
+  if (isSea()) return home;
+  const built = path.resolve(__dirname, '../../systems.json');
+  return exists(built) ? built : home;
+}
+
+/** Which source readSystems uses: inline/legacy environment variables, or the systems file. */
+export function configSource(env: NodeJS.ProcessEnv = process.env): 'env' | 'file' {
+  if (env.SAP_SYSTEMS) return 'env';
+  if (fs.existsSync(systemsFilePath(env))) return 'file';
+  return env.SAP_URL ? 'env' : 'file';
+}
+
+// Any ${env:VAR} resolves, so a file can be checked outside the host that sets the variables.
+const PLACEHOLDER_ENV: NodeJS.ProcessEnv = new Proxy({}, { get: () => 'placeholder' });
+
+/** Validate a raw systems map the way readSystems would; an empty map is allowed (nothing configured yet). */
+export function validateSystemsObject(obj: unknown): void {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('The systems file must hold a JSON object');
+  const entries = Object.entries(obj).filter(([k]) => !k.startsWith('_'));
+  if (entries.length === 0) return;
+  parseMap(obj as Record<string, any>, 'sso', PLACEHOLDER_ENV);
+}
+
+/** One raw entry as a SystemConfig (connection test of a single entry). */
+export function toSystemConfig(name: string, raw: any): SystemConfig {
+  const cfg = fromRawEntry(name, resolveEnvRefs(raw, PLACEHOLDER_ENV, `systems.${name}`), 'sso');
+  validateSystem(cfg);
+  return cfg;
+}
+
 /** Read the configured systems. Throws if the configuration is present but invalid. */
 export function readSystems(env: NodeJS.ProcessEnv = process.env): Map<string, SystemConfig> {
   const systems = readSystemsRaw(env);
@@ -335,7 +379,7 @@ function readSystemsRaw(env: NodeJS.ProcessEnv): Map<string, SystemConfig> {
     return parseMap(obj, defaultAuth, env);
   }
 
-  const filePath = env.SAP_SYSTEMS_FILE || path.resolve(__dirname, '../../systems.json');
+  const filePath = systemsFilePath(env);
   if (fs.existsSync(filePath)) {
     let obj: any;
     try {
@@ -395,8 +439,8 @@ export class NoSystemsConfiguredError extends Error {
     super(
       `No ABAP systems configured: ${systemsFile} does not exist. ` +
       'Ask the agent to set up abap-adt-mcp (skill abap-adt-mcp-setup) or write the file by hand ' +
-      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), then restart the MCP server ' +
-      '(/reload-plugins in Claude Code).'
+      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), or open the console (npx abap-adt-mcp ui). ' +
+      'Once the file is saved the running server picks it up within a few seconds (or reload the MCP server).'
     );
     this.name = 'NoSystemsConfiguredError';
   }

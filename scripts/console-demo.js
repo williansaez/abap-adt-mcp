@@ -1,0 +1,41 @@
+// Development only: runs the local console with throwaway demo data, for the preview pane.
+// Data comes from section 14 of docs/superpowers/specs/2026-12-01-console-ui-design.md.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { startConsole } = require('../dist/console/server.js');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adt-console-demo-'));
+const file = path.join(dir, 'systems.json');
+const audit = path.join(dir, 'audit.jsonl');
+const trace = path.join(dir, 'trace.jsonl');
+
+fs.writeFileSync(file, JSON.stringify({
+  ECC: { url: 'https://ecc.example:44300', client: '100', authType: 'basic', user: 'DEV', password: '${env:ECC_PW}', transport: 'rfc', rfc: { ashost: 'ecc-app.example', sysnr: '00' } },
+  S4D: { url: 'https://s4d.example:44300', client: '100', default: true },
+  BWP: { url: 'https://bwp.example:44320', client: '200', authType: 'sso', policy: { readOnly: true, allowDataPreview: true, deniedTables: ['PA0*', 'HRP*', 'USR02'], deniedTools: ['runSnippet', 'runClass'] } },
+  CLD: { url: 'https://cld.example', authType: 'oauth', oauth: { tokenUrl: 'https://cld-auth.example/oauth/token', clientId: 'sb-abap-adt', clientSecret: '${env:SAP_CLD_CLIENTSECRET}' }, gitUser: 'octo-dev', gitPassword: 'stored-in-clear' },
+}), { mode: 0o600 });
+
+const now = Date.now();
+const iso = (minutesAgo) => new Date(now - minutesAgo * 60000).toISOString();
+const jsonl = (entries) => entries.map((e) => JSON.stringify(e)).join('\n') + '\n';
+fs.writeFileSync(audit, jsonl([
+  { ts: iso(30), tool: 'getObjectSource', destination: 'S4D', outcome: 'ok', durationMs: 312 },
+  { ts: iso(20), tool: 'debuggerListen', destination: 'BWP', outcome: 'unavailable', durationMs: 1, message: 'The debugger toolset is not available on this system' },
+  { ts: iso(10), tool: 'runQuery', destination: 'ECC', outcome: 'denied', durationMs: 2, gate: 'dataAccess', message: 'Reading table data is closed on this system by policy' },
+  { ts: iso(5), tool: 'setObjectSource', destination: 'S4D', outcome: 'error', durationMs: 1840, errorKind: 'lock', retried: false, message: 'Object ZCL_ORDER_API is locked in request S4DK900123', args: { objectUrl: '/sap/bc/adt/oo/classes/zcl_order_api', activate: true } },
+]));
+fs.writeFileSync(trace, jsonl([
+  { ts: iso(6), destination: 'S4D', method: 'GET', uri: '/sap/bc/adt/oo/classes/zcl_order_api/source/main', status: 200, durationMs: 298, requestHeaders: { accept: 'text/plain' }, responseHeaders: { 'content-type': 'text/plain' } },
+  { ts: iso(5), destination: 'S4D', method: 'POST', uri: '/sap/bc/adt/oo/classes/zcl_order_api?_action=LOCK', status: 403, durationMs: 1210, error: 'Object ZCL_ORDER_API is locked', requestHeaders: {}, responseHeaders: {} },
+]));
+
+startConsole({
+  systemsFile: file,
+  policyEditable: true,
+  env: { SAP_SYSTEMS_FILE: file },
+  sapLogonFiles: [path.join(__dirname, '..', 'src', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml')],
+  logFiles: { audit, trace },
+  port: Number(process.env.PORT) || 4317,
+}).then((h) => console.log(`Console demo: ${h.url}\nDemo data: ${dir}`));

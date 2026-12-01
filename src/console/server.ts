@@ -1,0 +1,288 @@
+/**
+ * Local console: a small HTTP server on 127.0.0.1 that serves one page and a
+ * JSON API over the systems file. Every /api call needs the per-start token in
+ * X-Console-Token, and a Host other than this loopback port is refused (DNS
+ * rebinding). Only SSO entries are created or edited here; policy fields are
+ * read-only when the console was opened by the agent (openConsole).
+ */
+import crypto from 'crypto';
+import http from 'http';
+import { isDeepStrictEqual } from 'util';
+import { readStore, writeStore, StoreConflictError, StoreSnapshot } from '../lib/systemsStore.js';
+import { configSource, toSystemConfig } from '../lib/systems.js';
+import { probe } from '../lib/selfCheck.js';
+import { PAGE_HTML } from './page.js';
+import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef } from './schema.js';
+import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
+import os from 'os';
+import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
+
+export interface ConsoleOptions {
+  systemsFile: string;
+  policyEditable: boolean;
+  env?: NodeJS.ProcessEnv;
+  probeFn?: typeof probe;
+  /** SAP Logon landscapes to read; defaults to this platform's SAP GUI file. */
+  sapLogonFiles?: string[];
+  /** Audit and trace files; defaults to MCP_AUDIT_FILE / MCP_ADT_TRACE_FILE, else ~/.abap-adt-mcp. */
+  logFiles?: Record<LogKind, string>;
+  /** Fixed port (development preview); default: any free port. */
+  port?: number;
+  /** Called on every authenticated POST /api/alive (the page's heartbeat). */
+  onAlive?: () => void;
+}
+
+export interface ConsoleHandle {
+  url: string;
+  port: number;
+  token: string;
+  /** A one-time link (expires after 60 s or first use) that redirects to the page with the token, for handing to a browser process whose arguments other users may see. */
+  launchUrl(): string;
+  close(): Promise<void>;
+}
+
+// No leading "_": the server reads such keys as comments and ignores them.
+const NAME_RE = /^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$/;
+const MAX_BODY = 64 * 1024;
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+const setField = (obj: any, key: string, value: unknown) => {
+  const parts = key.split('.');
+  let o = obj;
+  for (const p of parts.slice(0, -1)) o = o[p] && typeof o[p] === 'object' ? o[p] : (o[p] = {});
+  o[parts[parts.length - 1]] = value;
+};
+
+/** Inline secrets already in the file show as "***"; ${env:VAR} references are not secret and stay visible. */
+function mask(entry: any): any {
+  if (!entry || typeof entry !== 'object') return entry;
+  const out: any = JSON.parse(JSON.stringify(entry));
+  for (const k of SECRET_FIELDS) {
+    const v = getField(out, k);
+    if (typeof v === 'string' && v && !isEnvRef(v)) setField(out, k, '***');
+  }
+  return out;
+}
+
+/**
+ * Fields an agent-opened console never changes: policy (what the agent may do),
+ * TLS checks, and paths of programs or libraries this computer would run.
+ * Unknown top-level keys are compared too, so nothing slips through untyped.
+ */
+function protectedView(entry: any): Record<string, unknown> {
+  const view: Record<string, unknown> = {};
+  for (const k of PROTECTED_FIELDS) { const v = getField(entry, k); if (v !== undefined) view[k] = v; }
+  const known = new Set(FIELDS.map((f) => f.key.split('.')[0]));
+  for (const [k, v] of Object.entries(entry || {})) if (!known.has(k) && k !== 'auth') view[k] = v;
+  return view;
+}
+const isProtected = (entry: any) => PROTECTED_FIELDS.some((k) => getField(entry, k) !== undefined);
+/** An entry of the systems map, never a property every object inherits (toString, constructor). */
+const own = (raw: Record<string, any>, name: string) => (Object.prototype.hasOwnProperty.call(raw, name) ? raw[name] : undefined);
+const originOf = (url: unknown) => { try { return new URL(String(url)).origin; } catch { return undefined; } };
+
+function readBody(req: http.IncomingMessage): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new HttpError(413, 'Request body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      if (!text) return resolve({});
+      try { resolve(JSON.parse(text)); } catch { reject(new HttpError(400, 'Body is not valid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
+  const env = opts.env ?? process.env;
+  const probeFn = opts.probeFn ?? probe;
+  const token = crypto.randomBytes(24).toString('base64url');
+  const tokenBuf = Buffer.from(token);
+  const file = opts.systemsFile;
+  let port = 0;
+  const launches = new Map<string, number>();
+  const launchUrl = () => {
+    const code = crypto.randomBytes(18).toString('base64url');
+    launches.set(code, Date.now() + 60_000);
+    return `http://127.0.0.1:${port}/launch/${code}`;
+  };
+
+  const state = (snap: StoreSnapshot = readStore(file)) => ({
+    file,
+    source: configSource(env),
+    exists: snap.exists,
+    version: snap.version,
+    ...(snap.parseError ? { parseError: snap.parseError } : {}),
+    policyEditable: opts.policyEditable,
+    systems: Object.entries(snap.raw)
+      .filter(([name]) => !name.startsWith('_'))
+      .map(([name, entry]) => ({ name, editable: true, entry: mask(entry) })),
+  });
+
+  const ensureWritable = () => {
+    if (configSource(env) === 'env') throw new HttpError(423, 'The running configuration comes from environment variables (SAP_SYSTEMS or SAP_URL); the console only shows it.');
+  };
+
+  async function put(name: string, body: any) {
+    ensureWritable();
+    if (!NAME_RE.test(name)) throw new HttpError(400, 'Name: letters, digits, "_", "." and "-", up to 40 characters, not starting with "_"');
+    const entry = body?.entry;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new HttpError(400, 'Missing "entry"');
+    const snap = readStore(file);
+    const from = typeof body.renameFrom === 'string' && body.renameFrom !== name ? body.renameFrom : undefined;
+    const currentName = from ?? name;
+    const current = own(snap.raw, currentName);
+    if ((body.create || from) && own(snap.raw, name) !== undefined) throw new HttpError(409, `A system named "${name}" already exists`);
+    if (from && current === undefined) throw new HttpError(404, `No system named "${from}"`);
+    // Masked secrets are put back first, so an unchanged "***" is not a change.
+    const next: any = JSON.parse(JSON.stringify(entry));
+    for (const k of SECRET_FIELDS) {
+      const v = getField(next, k);
+      if (v === '***') { setField(next, k, getField(current, k)); continue; } // unchanged masked value
+      if (typeof v === 'string' && v && !isEnvRef(v)) {
+        throw new HttpError(400, `${k}: write it as a reference such as \${env:SAP_${name.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_${k.split('.').pop()!.toUpperCase()}} and set that variable where the server runs. Passwords are not stored in the file.`);
+      }
+    }
+    if (!opts.policyEditable) {
+      const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
+      if (!isDeepStrictEqual(protectedView(next), protectedView(current))) throw new HttpError(403, locked);
+      if (from && isProtected(current)) throw new HttpError(403, locked);
+      // A second entry for the same system would bypass the restrictions of the first.
+      const origin = originOf(next.url);
+      const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
+      if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
+    }
+    const raw: Record<string, any> = {};
+    for (const [k, v] of Object.entries(snap.raw)) {
+      if (k === currentName) raw[name] = next;
+      // Any spelling the server accepts as a default ("yes", "1", true) gives way to the new default.
+      else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
+    }
+    if (current === undefined) raw[name] = next;
+    return state(writeStore(file, raw, String(body.version)));
+  }
+
+  async function remove(name: string, version: string) {
+    ensureWritable();
+    const snap = readStore(file);
+    const existing = own(snap.raw, name);
+    if (existing === undefined) throw new HttpError(404, `No system named "${name}"`);
+    if (!opts.policyEditable && isProtected(existing)) {
+      throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
+    }
+    const { [name]: _gone, ...raw } = snap.raw;
+    return state(writeStore(file, raw, version));
+  }
+
+  async function test(name: string) {
+    const entry = own(readStore(file).raw, name);
+    if (entry === undefined) throw new HttpError(404, `No system named "${name}"`);
+    let cfg;
+    try { cfg = toSystemConfig(name, entry); } catch (e: any) { return { level: 'fail', text: e.message }; }
+    return probeFn(cfg);
+  }
+
+  async function route(req: http.IncomingMessage): Promise<unknown> {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test)?$/);
+    const name = m ? decodeURIComponent(m[1]) : '';
+    if (url.pathname === '/api/state' && req.method === 'GET') return state();
+    if (url.pathname === '/api/schema' && req.method === 'GET') return { fields: FIELDS };
+    if (url.pathname === '/api/alive' && req.method === 'POST') { opts.onAlive?.(); return { ok: true }; }
+    if (url.pathname === '/api/launch' && req.method === 'POST') return { url: launchUrl() };
+    if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
+    if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
+    if (m && m[2] && req.method === 'POST') return test(name);
+    if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {
+      const kind = url.searchParams.get('kind');
+      if (kind !== 'audit' && kind !== 'trace') throw new HttpError(400, 'kind must be "audit" or "trace"');
+      const files = opts.logFiles ?? logFiles(env, os.homedir());
+      const q = url.searchParams;
+      const filter: LogFilter = {
+        destination: q.get('destination') || undefined,
+        tool: q.get('tool') || undefined,
+        problems: q.get('problems') === '1',
+        since: q.get('since') || undefined,
+        limit: q.get('limit') ? Number(q.get('limit')) : undefined,
+      };
+      if (url.pathname === '/api/logs/export' && req.method === 'GET') {
+        const page = readLog(files[kind], { ...filter, limit: 5000 });
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+        return { filename: `abap-adt-mcp-${kind}-${stamp}.jsonl`, content: exportLog(kind, page.entries) };
+      }
+      if (req.method === 'GET') return { kind, ...readLog(files[kind], filter) };
+      if (req.method === 'DELETE') {
+        // The audit trail records what the agent did: an agent-opened console cannot erase it.
+        if (!opts.policyEditable) throw new HttpError(403, 'Logs can only be cleared from a console you open yourself (npx abap-adt-mcp ui).');
+        clearLog(files[kind]);
+        return { kind, ...readLog(files[kind], {}) };
+      }
+    }
+    if (url.pathname === '/api/saplogon' && req.method === 'GET') {
+      // Read-only proposals; saving goes through PUT /api/systems like any entry.
+      const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, os.homedir()));
+      return { files: found.files, proposals: proposeEntries(found.services, Object.keys(readStore(file).raw)) };
+    }
+    throw new HttpError(url.pathname.startsWith('/api/') ? 405 : 404, 'Not found');
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const send = (status: number, body: unknown, type = 'application/json; charset=utf-8') => {
+      res.writeHead(status, {
+        'Content-Type': type,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      });
+      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+    };
+    const host = String(req.headers.host || '');
+    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(421, { error: 'Wrong host' });
+    const launch = req.method === 'GET' && req.url?.match(/^\/launch\/([A-Za-z0-9_-]+)$/);
+    if (launch) {
+      const expires = launches.get(launch[1]);
+      launches.delete(launch[1]);
+      if (!expires || expires < Date.now()) return send(404, { error: 'This link was already used or has expired' });
+      res.writeHead(302, { Location: `/#token=${token}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      return res.end();
+    }
+    if (!req.url?.startsWith('/api/')) {
+      if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) return send(200, PAGE_HTML, 'text/html; charset=utf-8');
+      return send(404, { error: 'Not found' });
+    }
+    const given = Buffer.from(String(req.headers['x-console-token'] || ''));
+    if (given.length !== tokenBuf.length || !crypto.timingSafeEqual(given, tokenBuf)) return send(401, { error: 'Missing or wrong console token' });
+    try {
+      send(200, await route(req));
+    } catch (e: any) {
+      if (e instanceof HttpError) return send(e.status, { error: e.message });
+      if (e instanceof StoreConflictError) return send(409, { error: e.message });
+      // Validation runs over the whole file: say which system is wrong, it may not be the one being saved.
+      const message = String(e?.message || e);
+      const system = message.match(/^System "([^"]+)"/)?.[1];
+      send(422, { error: message, ...(system ? { system } : {}) });
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(opts.port ?? 0, '127.0.0.1', () => {
+      port = (server.address() as any).port;
+      resolve({
+        url: `http://127.0.0.1:${port}/#token=${token}`,
+        port,
+        token,
+        launchUrl,
+        close: () => new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
+      });
+    });
+  });
+}

@@ -12,7 +12,7 @@ npx -y abap-adt-mcp --check
 
 One line per check: Node.js (22.12 or newer), the systems file (path, valid JSON, every `${env:VAR}` set), each destination reached over HTTPS with its own TLS settings (any HTTP status, 401 included, means host, port and certificate are fine; `ENOTFOUND`, `ECONNREFUSED`, a timeout or a certificate error is named with its fix), and a browser when a destination uses `sso`. It exits 1 while a line reads `FAIL`.
 
-When `--check` is clean and the host still shows nothing, the host is starting something else: plain Claude Desktop chat never starts a plugin's MCP server (use Code, Cowork, or `claude_desktop_config.json`), and GUI apps on macOS do not see Node installed by nvm, fnm or Homebrew (`spawn npx ENOENT` in the host log; give the full path of `npx` as `command`). A server started before the systems file existed answers `healthcheck` with `status: "needsSetup"`: restart it (`/reload-plugins` in Claude Code).
+When `--check` is clean and the host still shows nothing, the host is starting something else: plain Claude Desktop chat never starts a plugin's MCP server (use Code, Cowork, or `claude_desktop_config.json`), and GUI apps on macOS do not see Node installed by nvm, fnm or Homebrew (`spawn npx ENOENT` in the host log; give the full path of `npx` as `command`). A server started before the systems file existed answers `healthcheck` with `status: "needsSetup"` until the file is saved; it then picks the file up within a few seconds. If it still answers `needsSetup`, the file is invalid (the host log says why) or the server is older than the console: restart it (`/reload-plugins` in Claude Code).
 
 ## How an error reaches the model
 
@@ -202,6 +202,15 @@ The most common question on such a system comes before RFC is set up: reads work
 ## Node version and puppeteer
 
 `package.json` declares `engines.node >= 22.12.0`, the floor `puppeteer-core` 25 requires; CI runs 22 and 24. Node 18 and 20 are past end of life and no longer supported. `puppeteer-core` is ESM-only and loaded through a dynamic import at the first SSO login, so a server without SSO destinations never touches it and an unsupported Node fails at login time, not at startup. `node --version` in the environment the host uses settles it (Claude Desktop starts the server with a minimal `PATH` and does not inherit your shell environment, see [docs/HOSTS.md](HOSTS.md#claude-desktop)). The browser login needs a display: on a headless server or in a container use `basic` or `oauth` destinations.
+
+## Node is not installed
+
+The npm package and `npx` need Node 22.12 or newer. Without Node, use the standalone executable from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest); it carries its own Node ([CONSOLE.md](CONSOLE.md#standalone-executable)).
+
+## SmartScreen or Gatekeeper blocks the executable
+
+- **Windows:** the executable is not signed yet. At "Windows protected your PC" click **More info**, then **Run anyway**. No administrator rights are needed.
+- **Mac:** the executable from a release is notarized and opens normally. A local build (`npm run sea:build`) is not notarized: open System Settings, Privacy & Security, scroll to the blocked app and click **Open Anyway**. Do this only for a build you made yourself.
 
 ## Where the logs are
 

@@ -1,0 +1,123 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import {
+  binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, macInfoPlist, macLauncherScript, Runner,
+} from '../shortcuts';
+
+function tmpHome(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'adtshort-'));
+}
+
+function fakeRun(onCall?: (cmd: string, args: string[]) => void): { run: Runner; calls: string[][] } {
+  const calls: string[][] = [];
+  const run: Runner = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    onCall?.(cmd, args);
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  return { run, calls };
+}
+
+describe('windows builders', () => {
+  it('quotes a path with a space and a single quote in the PowerShell script', () => {
+    const s = windowsInstallScript("C:\\Users\\O'Brien\\My Apps\\abap-adt-mcp.exe", "C:\\Users\\O'Brien\\My Apps\\launch.vbs", 'C:\\Windows\\System32\\wscript.exe');
+    expect(s).toContain("$exe = 'C:\\Users\\O''Brien\\My Apps\\abap-adt-mcp.exe'");
+    expect(s).toContain("$vbs = 'C:\\Users\\O''Brien\\My Apps\\launch.vbs'");
+    expect(s).toContain("GetFolderPath('Desktop')");
+    expect(s).toContain("GetFolderPath('Programs')");
+    expect(s).toContain("$s.TargetPath = 'C:\\Windows\\System32\\wscript.exe'");
+    expect(s).toContain('NoModify');
+  });
+
+  it('doubles the quotes around the exe in the vbs line', () => {
+    expect(windowsVbs('C:\\My Apps\\abap-adt-mcp.exe')).toBe(
+      'CreateObject("WScript.Shell").Run """C:\\My Apps\\abap-adt-mcp.exe"" ui --exit-when-closed", 0, False\r\n',
+    );
+  });
+});
+
+describe('mac builders', () => {
+  it('builds the plist and launcher', () => {
+    const p = macInfoPlist();
+    expect(p).toContain('<key>LSUIElement</key><true/>');
+    expect(p).toContain('io.github.williansaez.abap-adt-mcp.launcher');
+    expect(p).not.toContain('CFBundleIconFile');
+    expect(macLauncherScript('/a b/abap-adt-mcp')).toBe('#!/bin/sh\nexec "/a b/abap-adt-mcp" ui --exit-when-closed >/dev/null 2>&1\n');
+  });
+});
+
+describe('installShortcuts on mac (temp home, fake runner)', () => {
+  it('copies the exe, writes the app, asks Finder for the alias and uninstall removes it', async () => {
+    const home = tmpHome();
+    const src = path.join(home, 'download', 'abap-adt-mcp');
+    fs.mkdirSync(path.dirname(src), { recursive: true });
+    fs.writeFileSync(src, 'binary');
+    const alias = path.join(home, 'Desktop', 'ABAP ADT MCP');
+    const { run, calls } = fakeRun((cmd) => { if (cmd === 'osascript') fs.mkdirSync(alias, { recursive: true }); });
+
+    const created = await installShortcuts(src, { home, platform: 'darwin', run });
+
+    const app = path.join(home, 'Applications', 'ABAP ADT MCP.app');
+    expect(fs.readFileSync(path.join(binDir(home), 'abap-adt-mcp'), 'utf8')).toBe('binary');
+    expect(fs.readFileSync(path.join(app, 'Contents', 'Info.plist'), 'utf8')).toContain('CFBundleExecutable');
+    const launcher = path.join(app, 'Contents', 'MacOS', 'launcher');
+    expect(fs.statSync(launcher).mode & 0o111).toBeTruthy();
+    expect(fs.readFileSync(launcher, 'utf8')).toContain(`exec "${path.join(binDir(home), 'abap-adt-mcp')}" ui --exit-when-closed`);
+    expect(calls.some((c) => c[0] === 'osascript')).toBe(true);
+    expect(created).toEqual(expect.arrayContaining([app, alias]));
+
+    const removed = await uninstallShortcuts({ home, platform: 'darwin', run });
+    expect(removed).toEqual(expect.arrayContaining([app, alias]));
+    expect(fs.existsSync(app)).toBe(false);
+    expect(fs.existsSync(alias)).toBe(false);
+    expect(fs.existsSync(path.join(binDir(home), 'abap-adt-mcp'))).toBe(true);
+  });
+
+  it('falls back to a symlink when osascript fails', async () => {
+    const home = tmpHome();
+    const src = path.join(home, 'x');
+    fs.writeFileSync(src, 'b');
+    const run: Runner = async (cmd) => ({ code: cmd === 'osascript' ? 1 : 0, stdout: '', stderr: '' });
+    await installShortcuts(src, { home, platform: 'darwin', run });
+    const alias = path.join(home, 'Desktop', 'ABAP ADT MCP');
+    expect(fs.lstatSync(alias).isSymbolicLink()).toBe(true);
+  });
+
+  it('does not copy when installing from the bin path itself', async () => {
+    const home = tmpHome();
+    const exe = path.join(binDir(home), 'abap-adt-mcp');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.writeFileSync(exe, 'same');
+    const { run } = fakeRun();
+    await installShortcuts(exe, { home, platform: 'darwin', run });
+    expect(fs.readFileSync(exe, 'utf8')).toBe('same');
+    expect(fs.existsSync(`${exe}.new`)).toBe(false);
+  });
+});
+
+describe('installShortcuts on windows (fake runner)', () => {
+  it('writes the vbs, runs PowerShell once and returns what it printed', async () => {
+    const home = tmpHome();
+    const src = path.join(home, 'dl.exe');
+    fs.writeFileSync(src, 'new');
+    const exe = path.join(binDir(home), 'abap-adt-mcp.exe');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.writeFileSync(exe, 'old');
+    const calls: string[][] = [];
+    const run: Runner = async (cmd, args) => { calls.push([cmd, ...args]); return { code: 0, stdout: 'C:\\D\\a.lnk\r\nC:\\P\\a.lnk\r\n', stderr: '' }; };
+
+    const created = await installShortcuts(src, { home, platform: 'win32', run });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].slice(0, 6)).toEqual(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command']);
+    expect(fs.readFileSync(exe, 'utf8')).toBe('new');
+    expect(fs.readFileSync(`${exe}.old`, 'utf8')).toBe('old');
+    expect(fs.readFileSync(path.join(binDir(home), 'launch.vbs'), 'utf8')).toContain('--exit-when-closed');
+    expect(created).toEqual(expect.arrayContaining(['C:\\D\\a.lnk', 'C:\\P\\a.lnk']));
+  });
+});
+
+it('throws on linux', async () => {
+  await expect(installShortcuts('/x', { platform: 'linux' })).rejects.toThrow(/not supported/);
+});

@@ -13,7 +13,7 @@ export const HANDLER_KEYS = [
 export type HandlerKey = typeof HANDLER_KEYS[number];
 
 /** Tools served by the server itself (no destination handler). */
-export const SERVER_TOOLS = ['listSystems', 'healthcheck', 'systemProfile', 'compareSystems'] as const;
+'listSystems', 'healthcheck', 'systemProfile', 'compareSystems', 'openConsole',
 
 // tool name -> handler key
 export const TOOL_ROUTES: Record<HandlerKey, string[]> = {

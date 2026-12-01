@@ -23,7 +23,14 @@ import { CookieHttpClient } from './lib/cookieHttpClient.js';
 import { RfcHttpClient, nwRfcConnector, rfcLogonParams, logonTicketOf } from './lib/rfc/rfcHttpClient.js';
 import { browserLogin } from './lib/browserLogin.js';
 import { getSso2Cookies } from './lib/sso2TicketProvider.js';
-import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError } from './lib/systems.js';
+import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
+import { watchSystemsFile } from './lib/systemsWatch.js';
+import { startupMode } from './lib/startupMode.js';
+import { startConsole, ConsoleHandle } from './console/server.js';
+import { openBrowser } from './lib/openBrowser.js';
+import { openAppWindow } from './lib/appWindow.js';
+import { readLiveLock, writeLock, removeLock } from './lib/consoleLock.js';
+import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -34,7 +41,7 @@ import { clearLedger, releaseAll } from './lib/lockLedger.js';
 import { sourceCache } from './lib/sourceCache.js';
 import { normalizeArgs } from './lib/argAliases.js';
 import { TOOLSET_FEATURE } from './lib/systemProfile.js';
-import { AuditLog, summarizeArgs } from './lib/audit.js';
+import { AuditLog, auditFilePath, summarizeArgs } from './lib/audit.js';
 import { buildHttpsAgent, describeTls, enforceTlsVerification } from './lib/tls.js';
 import { adtTraceCallback } from './lib/adtTrace.js';
 import { listPrompts, getPrompt } from './prompts.js';
@@ -217,15 +224,18 @@ export class AbapAdtServer extends Server {
   private toolSchemas?: Map<string, any>;
   private schemaHandlers: HandlerSet;
   private toolsets: ToolsetSelection;
-  private audit = new AuditLog(process.env.MCP_AUDIT_FILE, redactSecrets);
+  private audit = new AuditLog(auditFilePath(), redactSecrets);
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
+  private stopSystemsWatch?: () => void;
+  private reloading: Promise<unknown> = Promise.resolve();
+  private console?: Promise<ConsoleHandle>;
 
   constructor() {
     super(
       { name: "abap-adt-mcp", version: PACKAGE_VERSION },
       {
-        capabilities: { tools: {}, prompts: {} },
+        capabilities: { tools: { listChanged: true }, prompts: {} },
         instructions: [
           'ABAP ADT MCP server. Every tool accepts an optional `destination` parameter selecting the target SAP system; call listSystems first to see the configured destinations.',
           '',
@@ -285,6 +295,71 @@ export class AbapAdtServer extends Server {
     // having noticed: drop them all, which also ends a request that was in
     // flight, so no call (and no queue behind it) waits forever.
     this.stopResumeWatch = watchForResume((gapMs) => this.dropConnections(`the process was suspended for about ${Math.round(gapMs / 1000)} s (sleep or hibernate)`));
+
+    // Saving the systems file (by hand or from the console) applies without a restart.
+    if (configSource() === 'file') {
+      this.stopSystemsWatch = watchSystemsFile(systemsFilePath(), () => { void this.reloadSystems(); });
+    }
+  }
+
+  /**
+   * Re-read the systems file and apply it: destinations that changed or
+   * disappeared are closed once their calls in flight end; the others keep
+   * their sessions. An invalid file leaves the running configuration as it is.
+   * Calls are serialized so two quick saves apply in order.
+   */
+  reloadSystems(): Promise<{ added: string[]; changed: string[]; removed: string[]; error?: string }> {
+    const run = this.reloading.then(() => this.applySystems());
+    this.reloading = run.catch(() => undefined);
+    return run;
+  }
+
+  private async applySystems(): Promise<{ added: string[]; changed: string[]; removed: string[]; error?: string }> {
+    let next: Map<string, SystemConfig>;
+    let setup: string | undefined;
+    try {
+      next = readSystems();
+    } catch (e: any) {
+      // No file, or a file with no entries: back to setup mode, like a fresh start.
+      if (e instanceof NoSystemsConfiguredError || /systems map is empty/.test(String(e?.message))) {
+        next = new Map();
+        setup = e instanceof NoSystemsConfiguredError ? e.message : new NoSystemsConfiguredError(systemsFilePath()).message;
+      } else {
+        const error = String(e?.message || e);
+        console.error(`[abap-adt-mcp] systems file not applied, the previous configuration stays: ${error}`);
+        return { added: [], changed: [], removed: [], error };
+      }
+    }
+    const same = (a?: SystemConfig, b?: SystemConfig) => JSON.stringify(a) === JSON.stringify(b);
+    const added = [...next.keys()].filter((n) => !this.systems.has(n));
+    const removed = [...this.systems.keys()].filter((n) => !next.has(n));
+    const changed = [...next.keys()].filter((n) => this.systems.has(n) && !same(this.systems.get(n), next.get(n)));
+    const namesChanged = added.length > 0 || removed.length > 0 || Boolean(this.setupNeeded) !== Boolean(setup);
+
+    // New calls get the new configuration at once: the old destination objects
+    // leave the pool now, and each closes when the calls already queued on it end
+    // (every SAP call of a destination runs through its queue).
+    const stale = [...changed, ...removed];
+    const retired = stale.flatMap((name) => {
+      const dest = this.pool.get(name);
+      this.pool.delete(name);
+      return dest ? [[name, dest] as const] : [];
+    });
+    this.systems = next;
+    this.setupNeeded = setup;
+    this.defaultDest = defaultDestination(this.systems);
+    this.toolSchemas = undefined;
+    for (const [name, dest] of retired) {
+      await dest.queue.catch(() => undefined);
+      await this.closeDestination(name, dest);
+    }
+    if (added.length || stale.length) {
+      console.error(`[abap-adt-mcp] systems file applied: ${[added.length ? `added ${added.join(', ')}` : '', changed.length ? `changed ${changed.join(', ')}` : '', removed.length ? `removed ${removed.join(', ')}` : ''].filter(Boolean).join('; ')}`);
+    }
+    if (namesChanged) {
+      try { await this.sendToolListChanged(); } catch { /* no client connected yet */ }
+    }
+    return { added, changed, removed };
   }
 
   // --- connection / destination management -------------------------------
@@ -440,23 +515,28 @@ export class AbapAdtServer extends Server {
    */
   async close(): Promise<void> {
     this.stopResumeWatch?.();
-    for (const [name, dest] of this.pool) {
-      try {
-        const { released, failed } = await releaseAll(dest.adtClient);
-        if (released.length || failed.length) console.error(`[abap-adt-mcp] ${name}: released ${released.length} lock(s) on close${failed.length ? `, ${failed.length} failed` : ''}`);
-      } catch (e: any) { console.error(`[abap-adt-mcp] ${name}: releasing locks on close failed: ${e?.message || e}`); }
-      sourceCache.clear(dest.adtClient);
-      if (dest.adtClient.loggedin) {
-        try { await dest.adtClient.dropSession(); } catch { /* best effort */ }
-      }
-      dest.httpsAgent.destroy();
-      if (dest.rfcClient) {
-        try { await dest.rfcClient.close(); } catch { /* best effort */ }
-      }
-      dest.loggedIn = false;
-    }
+    this.stopSystemsWatch?.();
+    if (this.console) { const c = this.console; this.console = undefined; await c.then((h) => h.close(), () => undefined); }
+    for (const [name, dest] of [...this.pool.entries()]) await this.closeDestination(name, dest);
     this.pool.clear();
     await super.close();
+  }
+
+  /** Release one destination: its locks, cache, stateful session, sockets and RFC client. */
+  private async closeDestination(name: string, dest: Destination): Promise<void> {
+    try {
+      const { released, failed } = await releaseAll(dest.adtClient);
+      if (released.length || failed.length) console.error(`[abap-adt-mcp] ${name}: released ${released.length} lock(s) on close${failed.length ? `, ${failed.length} failed` : ''}`);
+    } catch (e: any) { console.error(`[abap-adt-mcp] ${name}: releasing locks on close failed: ${e?.message || e}`); }
+    sourceCache.clear(dest.adtClient);
+    if (dest.adtClient.loggedin) {
+      try { await dest.adtClient.dropSession(); } catch { /* best effort */ }
+    }
+    dest.httpsAgent.destroy();
+    if (dest.rfcClient) {
+      try { await dest.rfcClient.close(); } catch { /* best effort */ }
+    }
+    dest.loggedIn = false;
   }
 
   // --- serialization helpers (unchanged) ---------------------------------
@@ -617,7 +697,14 @@ export class AbapAdtServer extends Server {
       inputSchema: { type: 'object', properties: {} },
       annotations: { title: 'Healthcheck', ...toolAnnotations('healthcheck') },
     });
-    if (this.setupNeeded) return tools.filter((t) => t.name === 'listSystems' || t.name === 'healthcheck');
+    tools.push({
+      name: 'openConsole',
+      title: 'Open Console',
+      description: "Open the local abap-adt-mcp console in the user's browser to add, edit and test SAP systems. The page runs on this computer; policy settings are read-only there. Changes apply to this server within a few seconds. Returns no URL: tell the user to look at their browser.",
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { title: 'Open Console', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    });
+    if (this.setupNeeded) return tools.filter((t) => ['listSystems', 'healthcheck', 'openConsole'].includes(t.name));
     tools.push(this.withDestination({
       name: 'compareSystems',
       description: 'Compare the source of one object between two destinations (like Eclipse "Compare With > Other system"), for example DEV against TEST before or after a transport. Returns identical=true, or a unified diff from destination to otherDestination with line counts; missingOn names a system where the object does not exist. Works for any text source getObjectSource reads (classes, includes, CDS, behavior definitions, JSON-format objects).',
@@ -849,6 +936,17 @@ export class AbapAdtServer extends Server {
       });
     }
 
+    if (name === 'openConsole') {
+      // The URL carries the token: it goes to the browser only, never into the model context.
+      if (!this.console) {
+        this.console = startConsole({ systemsFile: systemsFilePath(), policyEditable: false });
+        this.console.catch(() => { this.console = undefined; }); // a failed start may be retried
+      }
+      const handle = await this.console;
+      openBrowser(handle.launchUrl());
+      return this.serializeResult({ opened: true, file: systemsFilePath(), note: 'The console is open in the browser on this computer.' });
+    }
+
     if (this.setupNeeded) throw new McpError(ErrorCode.InvalidRequest, this.setupNeeded);
     if (name === 'compareSystems') return this.compareSystems(rawArgs, onRetry);
 
@@ -1018,21 +1116,86 @@ export class AbapAdtServer extends Server {
 }
 
 // Start only when executed directly (tests and tooling import the class).
-if (require.main === module && process.argv.includes('--version')) {
-  process.stdout.write(PACKAGE_VERSION + '\n');
-} else if (require.main === module && process.argv.includes('--check')) {
-  // Terminal self-check (lib/selfCheck.ts): not an MCP session, stdout is free.
-  runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
-} else if (require.main === module) {
-  let server: AbapAdtServer;
-  try {
-    server = new AbapAdtServer();
-  } catch (error: any) {
-    console.error(`[abap-adt-mcp] Fatal: ${error?.message || error}`);
-    process.exit(1);
+/** True inside the single executable (node:sea exists and says so). */
+function isSea(): boolean {
+  try { return Boolean(require('node:sea').isSea()); } catch { return false; }
+}
+
+/** The console: reuse a running one (second click), else start one, open its window and, with --exit-when-closed, stop when the page goes away. */
+async function runConsole(): Promise<void> {
+  const exitWhenClosed = process.argv.includes('--exit-when-closed');
+  const lock = readLiveLock();
+  if (lock) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${lock.port}/api/launch`, { method: 'POST', headers: { 'X-Console-Token': lock.token }, signal: AbortSignal.timeout(3000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      openAppWindow(String(((await res.json()) as any).url));
+      process.exit(0);
+    } catch {
+      removeLock(lock.pid);
+    }
   }
-  server.run().catch((error) => {
-    console.error('Fatal error running server:', error);
-    process.exit(1);
-  });
+  // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
+  if (process.argv.length <= 2 && isSea() && path.dirname(process.execPath) !== binDir()) {
+    try { (await installShortcuts(process.execPath)).forEach((m) => console.error(`[abap-adt-mcp] created ${m}`)); }
+    catch (e: any) { console.error(`[abap-adt-mcp] could not create shortcuts: ${e?.message || e}`); }
+  }
+  let lastAlive = 0;
+  const started = Date.now();
+  const h = await startConsole({ systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); } });
+  writeLock({ pid: process.pid, port: h.port, token: h.token });
+  const cleanup = () => removeLock(process.pid);
+  process.on('exit', cleanup);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
+  console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
+  openAppWindow(h.launchUrl());
+  if (exitWhenClosed) {
+    setInterval(() => {
+      const now = Date.now();
+      if (lastAlive ? now - lastAlive > 15_000 : now - started > 120_000) process.exit(0);
+    }, 1000);
+  }
+}
+
+if (require.main === module) {
+  switch (startupMode(process.argv, Boolean(process.stdin.isTTY))) {
+    case 'version':
+      process.stdout.write(PACKAGE_VERSION + '\n');
+      break;
+    case 'check':
+      // Terminal self-check (lib/selfCheck.ts): not an MCP session, stdout is free.
+      runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
+      break;
+    case 'console':
+      runConsole().catch((error) => {
+        console.error(`[abap-adt-mcp] Fatal: could not start the console: ${error?.message || error}`);
+        process.exit(1);
+      });
+      break;
+    case 'install':
+      if (!isSea()) {
+        console.error('[abap-adt-mcp] install needs the standalone executable (not npx or node).');
+        process.exit(1);
+      }
+      installShortcuts(process.execPath).then((made) => { made.forEach((m) => console.log(m)); process.exit(0); })
+        .catch((e) => { console.error(`[abap-adt-mcp] install failed: ${e?.message || e}`); process.exit(1); });
+      break;
+    case 'uninstall':
+      uninstallShortcuts().then((gone) => { gone.forEach((m) => console.log(m)); process.exit(0); })
+        .catch((e) => { console.error(`[abap-adt-mcp] uninstall failed: ${e?.message || e}`); process.exit(1); });
+      break;
+    default: {
+      let server: AbapAdtServer;
+      try {
+        server = new AbapAdtServer();
+      } catch (error: any) {
+        console.error(`[abap-adt-mcp] Fatal: ${error?.message || error}`);
+        process.exit(1);
+      }
+      server.run().catch((error) => {
+        console.error('Fatal error running server:', error);
+        process.exit(1);
+      });
+    }
+  }
 }

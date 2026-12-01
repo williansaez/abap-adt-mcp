@@ -6,7 +6,7 @@ Related documents: [docs/AUTH.md](AUTH.md) (authentication modes and the SAP-sid
 
 ## 1. Configuration sources and precedence
 
-The server reads its destinations once at startup (`src/lib/systems.ts`), in this order; the first source found wins and the others are ignored:
+The server reads its destinations at startup (`src/lib/systems.ts`) and, when they come from the systems file, again whenever that file changes (checked every 2 s; an invalid file is not applied, see [CONSOLE.md](CONSOLE.md)). The order; the first source found wins and the others are ignored:
 
 | Order | Source | Notes |
 |---|---|---|
@@ -609,7 +609,7 @@ All variables declared in [server.json](../server.json), plus a few the server r
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MCP_AUDIT_FILE` | unset (off) | Path of the JSONL audit trail, one record per tool call ([section 7](#7-audit-log-record-format)). The parent directory must be creatable or writable by the user running the server; in a container that user is `node` (section 6). |
+| `MCP_AUDIT_FILE` | `~/.abap-adt-mcp/audit.jsonl` | `off` (or `0`, `false`, `none`) turns it off. Path of the JSONL audit trail, one record per tool call ([section 7](#7-audit-log-record-format)). The parent directory must be creatable or writable by the user running the server; in a container that user is `node` (section 6). |
 | `MCP_ADT_TRACE_FILE` | unset (off) | Diagnostics only: path of a JSONL file with one line per ADT request of every destination (method, URI, query, status, request and response headers, duration), for a backend that behaves differently from the others. Cookie, Set-Cookie, Authorization, CSRF token and `sap-contextid` values are reduced to their name and length. No response body is kept; for a status of 400 and above the line carries the first 300 characters of the error text (the SAP message), after the same redaction as error messages. A status of 501 marks a failure that got no SAP answer at all (a connection or RFC error). The file is created readable by its owner only. Turn it off again when done: it records every URI the server calls. |
 
 **HTTP transport**
@@ -816,7 +816,7 @@ docker run -d --name abap-adt-mcp \
 
 ## 7. Audit log record format
 
-`MCP_AUDIT_FILE=/path/audit.jsonl` appends one JSON object per line per tool call (`src/lib/audit.ts`). The directory is created with mode `0700`, the file with `0600`; a write failure is reported once on stderr and never fails the call (the container case in section 6 is the common way to hit it). Renaming the file for rotation is safe, the next call creates a new one. `listSystems` and `healthcheck` are audited like every other call.
+The audit trail is on by default in `~/.abap-adt-mcp/audit.jsonl`; `MCP_AUDIT_FILE=/path/audit.jsonl` moves it and `MCP_AUDIT_FILE=off` turns it off. It appends one JSON object per line per tool call (`src/lib/audit.ts`). The directory is created with mode `0700`, the file with `0600`; a write failure is reported once on stderr and never fails the call (the container case in section 6 is the common way to hit it). Past 10 MB the server renames the file to `audit.jsonl.1` (replacing an older `.1`) and starts a new one; renaming it yourself is safe too, the next call creates a new one. `listSystems` and `healthcheck` are audited like every other call.
 
 Fields in the order they are written; optional fields are absent, not null:
 
@@ -942,7 +942,7 @@ Everything the server writes lives under `~/.abap-adt-mcp/` unless a variable re
 | `~/.abap-adt-mcp/http-token` | HTTP transport without `MCP_HTTP_TOKEN` | `0600` | The bearer token; rewritten at every start, so a plain restart already rotates it and nothing has to be deleted first. |
 | `~/.abap-adt-mcp/cache/` | `apiReleaseState` | dir `0700`, file `0600` | One JSON file per edition of SAP's cloudification repository (`raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc`), refreshed after 24 hours, reused when the download fails. Delete to force a download; seed it by hand on an air-gapped host. `MCP_CACHE_DIR` relocates it. |
 | `~/.abap-adt-mcp/exports/` | `exportPackageSources` | root `0700` | One sub-folder per exported package in abapGit layout plus an `EXPORT.json` manifest. Plain files: delete what you no longer need. `MCP_EXPORT_ROOT` relocates the root. |
-| `MCP_AUDIT_FILE` | audit | dir `0700`, file `0600` | Grows without limit; rotate by renaming. |
+| `MCP_AUDIT_FILE` (default `~/.abap-adt-mcp/audit.jsonl`) | audit | dir `0700`, file `0600` | Rotated to `.1` past 10 MB; one previous generation is kept. |
 
 Things that live only in memory, per destination and per server instance: the SSO cookie jar, the OAuth token, the stateful ADT session, the lock ledger (`listLocks`), the source cache (`MCP_SOURCE_CACHE_TTL_SECONDS`), the objectUrl-to-package memo used by `allowedPackages`, and the capability profile. `logout` and `dropSession` release the locks and clear the source cache for their destination; a session expiry re-authenticates, clears the cache and forgets lock handles (which are invalid anyway, hence `kind: "staleLockHandle"` on the next write); on stdio a `SIGINT`/`SIGTERM` releases everything, and an HTTP session releases everything when it is deleted or expires (see [section 6](#6-http-transport) for what a signal does there).
 

@@ -153,3 +153,31 @@ jobs:
             ./mcp-publisher publish
           fi
 
+  binaries:
+    needs: verify
+    uses: ./.github/workflows/sea-binaries.yml
+    secrets: inherit
+
+  release-assets:
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub Release if needed and upload to it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          pattern: binary-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: sha256sum abap-adt-mcp-* | tee SHA256SUMS
+      - name: Attach to the GitHub Release
+        # The release has been created by hand so far; work with or without it.
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" assets/* --clobber

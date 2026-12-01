@@ -59,7 +59,7 @@ describe('tool catalog contract', () => {
         }
       }
       for (const r of t.inputSchema.required || []) expect(props[r]).toBeDefined();
-      if (t.name !== 'listSystems' && t.name !== 'healthcheck') expect(props.destination).toBeDefined();
+      if (!['listSystems', 'healthcheck', 'openConsole'].includes(t.name)) expect(props.destination).toBeDefined();
     }
   });
 
