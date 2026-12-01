@@ -444,9 +444,10 @@ const foot = document.getElementById('f'), fmsg = document.getElementById('fm');
 // Status bar: the standing note, or a done note until the next change.
 let doneNote = null, painted = '';
 const clearDone = () => { doneNote = null; };
-function paintStatus(idleKey) {
+let footExtra = null; // the buttons and progress a screen puts after the message
+function paintStatus(idle) { // a key of the standing note, or { text } for a note the screen composes
   const done = doneNote ? tf(doneNote.key, doneNote.vars) : null;
-  const text = done || t(idleKey);
+  const text = done || (typeof idle === 'string' ? t(idle) : idle.text);
   foot.classList.toggle('done', !!done);
   const sig = (done ? 'd:' : 'i:') + text;
   if (sig === painted) return; // a live region announces only a change
@@ -1125,6 +1126,223 @@ async function saveForm() {
   }
 }
 
+// ---- Import from SAP Logon (section 6) --------------------------------------
+let imp = null; // null | { loading } | { error } | the model: { files, rows, q, filter, bulk, fix, running, done }
+let iu = null; // the nodes of the open import screen, updated in place
+const urlKey = (u) => String(u || '').trim().toLowerCase();
+const CLIENT_RE = new RegExp('^[0-9]{3}$');
+const EXAMPLE_URL = 'https:' + '//my-sap-host:44300';
+const impLocked = (r) => r.added || r.result === 'pending' || r.result === 'saving' || r.result === 'ok';
+
+function impModel(data) {
+  const rows = data.proposals.map((p) => {
+    const url = (p.entry && p.entry.url) || '';
+    return { description: p.description || '', systemId: p.systemId || '', notes: p.notes || [], needsUrl: !!p.needsUrl, purl: url, name: p.name, url, client: '', added: false, sel: false, err: {}, result: null, message: '' };
+  });
+  rows.sort((a, b) => (a.description || a.systemId).localeCompare(b.description || b.systemId, lang, { sensitivity: 'base' }));
+  rows.forEach((r, i) => { r.id = 'ir' + i; });
+  return { files: data.files, rows, q: '', filter: 'new', bulk: '', fix: false, running: false, done: null };
+}
+// The file may have changed since the model was built: a row is "added" when its proposed address is in the file now.
+function impSync() {
+  const have = new Set(state.systems.map((s) => urlKey(s.entry && s.entry.url)));
+  for (const r of imp.rows) { r.added = !!r.purl && have.has(urlKey(r.purl)); if (r.added) r.sel = false; }
+}
+async function fetchImport(refocus) {
+  try { imp = impModel(await api('GET', '/api/saplogon')); }
+  catch (e) { if (e.status === 401) return; imp = { error: e.message }; }
+  render();
+  if (refocus) { const h1 = main.querySelector('h1'); if (h1) h1.focus(); }
+}
+function reread() { imp = { loading: true }; render(); fetchImport(true); }
+
+function impShown() {
+  const q = imp.q.trim().toLowerCase();
+  return imp.rows.filter((r) => (imp.filter === 'all' || (imp.filter === 'sel' ? r.sel : !r.added)) && (!q || [r.description, r.systemId, r.name, r.url].some((x) => x.toLowerCase().includes(q))));
+}
+function impStatus() {
+  const sel = imp.rows.filter((r) => r.sel), missing = sel.filter((r) => !r.url.trim()).length;
+  if (imp.fix) return { text: t('importFix') };
+  if (!sel.length) return { text: t('importIdle') };
+  return { text: tf('importSummary', { n: sel.length }) + (missing ? ' ' + tf('importMissing', { n: missing }) : '') };
+}
+// Counts, select-all, bulk button, Import button and status bar: everything that follows the selection.
+function paintImp() {
+  if (!iu || !imp || !imp.rows) return;
+  const shown = impShown(), free = shown.filter((r) => !impLocked(r)), sel = imp.rows.filter((r) => r.sel);
+  iu.counts.new.textContent = String(imp.rows.filter((r) => !r.added).length);
+  iu.counts.sel.textContent = String(sel.length);
+  iu.counts.all.textContent = String(imp.rows.length);
+  for (const b of iu.seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === 'imp-f-' + imp.filter));
+  iu.allText.textContent = tf('importSelectShown', { n: free.length });
+  const on = free.filter((r) => r.sel).length;
+  iu.all.checked = free.length > 0 && on === free.length;
+  iu.all.indeterminate = on > 0 && on < free.length;
+  iu.all.disabled = !free.length;
+  iu.setBtn.textContent = tf('importBulkSet', { n: sel.length });
+  iu.setBtn.disabled = !sel.length || !(imp.bulk === '' || CLIENT_RE.test(imp.bulk));
+  iu.go.textContent = tf('importGo', { n: sel.length });
+  iu.go.setAttribute('aria-disabled', String(!sel.length || imp.running));
+  paintStatus(impStatus());
+}
+function paintImpList() {
+  const shown = impShown(), q = imp.q.trim();
+  iu.list.replaceChildren(...shown.map(impRow));
+  const none = shown.length ? null : q
+    ? [$('p', {}, tf('importNoMatch', { q })), $('button', { class: 'btn small', type: 'button', 'data-k': 'imp-clear', onclick: () => { imp.q = ''; iu.search.value = ''; paintImpList(); iu.search.focus(); } }, t('importClearSearch'))]
+    : [$('p', {}, t(imp.filter === 'sel' ? 'importNoneSelected' : 'importNoneNew'))];
+  iu.none.replaceChildren(...(none || []));
+  iu.none.hidden = !none;
+  paintImp();
+}
+
+const impMeta = (r) => $('div', { class: 'meta' },
+  $('span', { class: 'mono', translate: 'no' }, r.systemId),
+  r.sel ? null : $('span', { class: 'url', translate: 'no' }, r.url),
+  r.notes.includes('saprouter') ? $('span', { class: 'chip' }, t('importRouter')) : null,
+  r.needsUrl && !r.url.trim() ? $('span', { class: 'chip warn' }, t('importNoUrl')) : null,
+  r.added ? $('span', { class: 'chip' }, t('importAdded')) : null);
+const impErrEl = (id, err) => $('p', { class: 'err', id }, icon('fail'), $('span', {}, tf(err.key, err.vars), err.ex ? [' ', $('span', { class: 'mono', translate: 'no' }, err.ex)] : null));
+
+function impField(r, key, label, attrs, hint) {
+  const id = r.id + key, err = r.err[key];
+  const input = $('input', Object.assign({ class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'imp-' + key + '-' + r.id,
+    'aria-invalid': err ? 'true' : null, 'aria-describedby': [hint ? id + 'h' : null, err ? id + 'e' : null].filter(Boolean).join(' ') || null,
+    oninput: (ev) => impEdited(r, key, ev.target) }, attrs));
+  input.value = r[key];
+  return $('div', { class: 'field' }, $('label', { for: id }, label), input, hint ? $('p', { class: 'hint', id: id + 'h' }, hint) : null, err ? impErrEl(id + 'e', err) : null);
+}
+// Typing writes into the model and clears that field's error; the list is never rebuilt.
+function impEdited(r, key, input) {
+  r[key] = input.value;
+  if (r.err[key]) {
+    delete r.err[key];
+    input.removeAttribute('aria-invalid');
+    const e = document.getElementById(r.id + key + 'e');
+    if (e) e.remove();
+    if (key === 'url' && r.notes.includes('saprouter')) input.setAttribute('aria-describedby', r.id + key + 'h'); else input.removeAttribute('aria-describedby');
+  }
+  if (key === 'url') { const m = impMeta(r); r.metaEl.replaceWith(m); r.metaEl = m; }
+  imp.fix = false;
+  paintImp();
+}
+function impRow(r) {
+  const id = r.id, edit = r.sel && !r.added;
+  r.metaEl = impMeta(r);
+  r.li = $('li', { class: 'irow' + (r.added ? ' added' : '') },
+    $('input', { class: 'pick', type: 'checkbox', id, 'data-k': 'imp-pick-' + id, checked: r.sel, disabled: impLocked(r), onchange: (ev) => impToggle(r, ev.target.checked) }),
+    $('div', { class: 'body' }, $('label', { class: 'desc', for: id }, r.description || r.systemId), r.metaEl),
+    edit ? $('div', { class: 'edit' },
+      impField(r, 'name', t('name'), { spellcheck: 'false' }),
+      impField(r, 'url', t('f_url'), { placeholder: 'https://my-sap-host:44300', inputmode: 'url' }, r.notes.includes('saprouter') ? t('importRouterHint') : null),
+      impField(r, 'client', t('f_client'), { inputmode: 'numeric', maxlength: '3' })) : null);
+  return r.li;
+}
+// A checkbox re-renders its own row, then the counts follow.
+function impToggle(r, on) {
+  r.sel = on; imp.fix = false;
+  const old = r.li, had = old.contains(document.activeElement);
+  old.replaceWith(impRow(r));
+  if (had) r.li.querySelector('.pick').focus();
+  paintImp();
+}
+function impSelectShown(on) {
+  for (const r of impShown()) if (!impLocked(r)) r.sel = on;
+  imp.fix = false;
+  paintImpList();
+}
+function impSetClient() {
+  if (iu.setBtn.disabled) return;
+  for (const r of imp.rows) if (r.sel && !impLocked(r)) { r.client = imp.bulk; delete r.err.client; }
+  paintImpList();
+}
+
+// Pressing Import checks every selected row; nothing is sent while a field is wrong.
+function impValidate() {
+  const taken = new Set(state.systems.map((s) => s.name.toLowerCase())), seen = new Set(), bad = [];
+  for (const r of imp.rows) {
+    if (!r.sel || impLocked(r)) continue;
+    const err = {}, name = r.name.trim(), url = r.url.trim(), client = r.client.trim();
+    if (!name) err.name = { key: 'errRequired' };
+    else if (!NAME_RE.test(name)) err.name = { key: 'errName' };
+    else if (taken.has(name.toLowerCase()) || seen.has(name.toLowerCase())) err.name = { key: 'errNameTaken' };
+    seen.add(name.toLowerCase());
+    let u = null;
+    if (url) { try { u = new URL(url); } catch (e) { /* not an address */ } }
+    if (!url && r.needsUrl) err.url = { key: 'importNoUrlHint' };
+    else if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) err.url = { key: 'errUrl', ex: EXAMPLE_URL };
+    if (client && !CLIENT_RE.test(client)) err.client = { key: 'errClient' };
+    r.err = err;
+    if (Object.keys(err).length) bad.push(r);
+  }
+  if (!bad.length) return true;
+  imp.fix = true; imp.filter = 'sel';
+  if (imp.q && bad.some((r) => !impShown().includes(r))) { imp.q = ''; iu.search.value = ''; } // a search must not hide the field to fix
+  paintImpList();
+  const first = iu.list.querySelector('[aria-invalid="true"]');
+  if (first) first.focus();
+  return false;
+}
+function impGo() {
+  if (iu.go.getAttribute('aria-disabled') === 'true') return; // aria-disabled keeps focus on the button, so the click is ignored here
+  if (!impValidate()) return;
+}
+
+// Opens the add form in the Systems screen the user is sent to.
+function addByHandFromImport(ev) {
+  ev.preventDefault();
+  location.hash = '#/systems';
+  openForm(-1);
+}
+function impEmpty(page, titleKey, textKey, withPath) {
+  const ua = navigator.userAgent;
+  const path = ua.includes('Windows') ? t('logonPathWin') : ua.includes('Mac') ? t('logonPathMac') : t('logonPathLinux');
+  page.append(head(t('importTitle')), $('div', { class: 'card dashed' }, $('div', { class: 'empty' },
+    $('h2', {}, t(titleKey)), $('p', {}, t(textKey)), withPath ? $('p', { class: 'path', translate: 'no' }, path) : null,
+    $('div', { class: 'acts' },
+      $('a', { class: 'btn primary', href: '#/systems', onclick: addByHandFromImport }, t('addByHand')),
+      button('', 'look', t('importLookAgain'), null, reread, icon('refresh'))))));
+  return 'importIdle';
+}
+function importScreen(page) {
+  if (!state) { page.append(head(t('importTitle'))); return 'importIdle'; }
+  if (state.source === 'env') { page.append(bannerEl('', t('envSource')), head(t('importTitle'))); return 'importIdle'; }
+  if (!imp) { imp = { loading: true }; fetchImport(); }
+  if (imp.loading) {
+    page.append(head(t('importTitle')), $('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('importLoading'))));
+    return 'importIdle';
+  }
+  if (imp.error) { page.append(bannerEl('fail', imp.error, null, $('button', { class: 'btn small', type: 'button', onclick: reread }, t('retry'))), head(t('importTitle'))); return 'importIdle'; }
+  if (!imp.files.length) return impEmpty(page, 'importNoFileTitle', 'importNoFile', true);
+  if (!imp.rows.length) return impEmpty(page, 'importNoSystemsTitle', 'importNoSystems', false);
+  impSync();
+
+  const search = $('input', { class: 'input', type: 'search', placeholder: t('importSearchPh'), autocomplete: 'off', spellcheck: 'false', 'data-k': 'imp-q', oninput: (ev) => { imp.q = ev.target.value; paintImpList(); } });
+  search.value = imp.q;
+  const counts = {}, seg = $('div', { class: 'seg', role: 'group', 'aria-label': t('importShow') });
+  for (const [k, label] of [['new', 'importNew'], ['sel', 'importSelected'], ['all', 'importAll']]) {
+    counts[k] = $('span', { class: 'n' });
+    seg.append($('button', { type: 'button', 'aria-pressed': 'false', 'data-k': 'imp-f-' + k, onclick: () => { imp.filter = k; paintImpList(); } }, t(label), counts[k]));
+  }
+  const all = $('input', { type: 'checkbox', id: 'imp-all', 'data-k': 'imp-all', onchange: (ev) => impSelectShown(ev.target.checked) }), allText = $('span');
+  const bulk = $('input', { class: 'input mono num', id: 'imp-client', type: 'text', inputmode: 'numeric', maxlength: '3', autocomplete: 'off', placeholder: '100', 'data-k': 'imp-client', oninput: (ev) => { imp.bulk = ev.target.value; paintImp(); } });
+  bulk.value = imp.bulk;
+  const setBtn = $('button', { class: 'btn small', type: 'button', 'data-k': 'imp-set', onclick: impSetClient });
+  const list = $('ul'), none = $('div', { class: 'empty' });
+  iu = { search, counts, seg, all, allText, setBtn, list, none };
+  page.append(head(t('importTitle')), $('p', { class: 'sub' }, t('importSub')),
+    $('p', { class: 'fileline' }, $('span', {}, t('importReadFrom')), $('span', { class: 'path', translate: 'no' }, imp.files[0]), imp.files.length > 1 ? $('span', {}, tf('importMoreFiles', { n: imp.files.length - 1 })) : null),
+    $('div', { class: 'card' },
+      $('div', { class: 'tools' },
+        $('div', { class: 'toolrow' }, $('label', { class: 'search' }, $('span', { class: 'sr' }, t('importSearch')), icon('search'), search), seg),
+        $('div', { class: 'bulk' }, $('label', { class: 'check' }, all, allText), $('label', { for: 'imp-client' }, t('importBulkClient')), bulk, setBtn)),
+      list, none));
+  iu.go = $('button', { class: 'btn primary', type: 'button', 'data-k': 'imp-go', onclick: impGo });
+  footExtra = [$('a', { class: 'btn', href: '#/systems', 'data-k': 'imp-cancel', onclick: () => { imp = null; } }, t('cancel')), iu.go];
+  paintImpList();
+  return impStatus();
+}
+
 // Screens: each fills the page and returns the key of its standing status note.
 const screens = {
   systems(page) {
@@ -1157,7 +1375,7 @@ const screens = {
     }
     return 'applies';
   },
-  import(page) { page.append(head(t('importTitle'))); return 'importIdle'; },
+  import: importScreen,
   logs(page) { page.append(head(t('logsTitle'))); return 'logsFooter'; },
 };
 
@@ -1178,12 +1396,16 @@ function render() {
   const active = document.activeElement, focusK = active && active.dataset ? active.dataset.k : null;
   main.replaceChildren();
   const page = $('div', { class: 'wrap page' });
+  iu = null; footExtra = null;
   if (unauth) {
     page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h1', { tabindex: '-1' }, t('tokenMissingTitle')), $('p', {}, t('tokenMissing')))));
   } else {
     paintStatus(screens[r.name](page, r));
   }
   main.append(page);
+  const bar = foot.firstChild;
+  while (bar.children.length > 1) bar.lastChild.remove();
+  if (footExtra) bar.append(...footExtra);
   saved = null;
   shown = key;
   const h1 = main.querySelector('h1');
