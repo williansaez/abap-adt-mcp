@@ -144,6 +144,12 @@ h2{font-size:17px;line-height:24px;font-weight:600}
 
 /* forms */
 .form{display:grid;gap:16px;padding:20px 16px;border-top:1px solid var(--rule);animation:rise .14s var(--ease)}
+dialog.modal{width:min(880px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 48px);margin:auto;padding:0;overflow:auto;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);box-shadow:0 12px 40px rgba(0,0,0,.28)}
+dialog.modal::backdrop{background:rgba(0,0,0,.45)}
+dialog.modal .form{border-top:0;padding:20px 24px 0}
+dialog.modal .form>.acts{position:sticky;bottom:0;margin:0 -24px;padding:12px 24px;border-top:1px solid var(--rule);background:var(--surface)}
+html:has(dialog.modal[open]){overflow:hidden}
+@media (max-width:600px){dialog.modal{width:100vw;max-height:100vh;height:100vh;border-radius:0;border:0}dialog.modal .form{padding:16px 16px 0}dialog.modal .form>.acts{margin:0 -16px;padding:12px 16px}}
 .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
 .field{display:grid;gap:6px;align-content:start;min-width:0}
 .field.s2{grid-column:span 2}.field.s3{grid-column:span 3}.field.s4{grid-column:span 4}.field.s6{grid-column:span 6}
@@ -1019,7 +1025,7 @@ function buildForm() {
   const form = $('form', { class: 'form', id: 'form', novalidate: true,
     onsubmit: (ev) => { ev.preventDefault(); saveForm(); },
     onkeydown: (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented) { ev.preventDefault(); cancelForm(); } } },
-    $('h2', { tabindex: '-1', 'data-k': 'title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
+    $('h2', { tabindex: '-1', 'data-k': 'title', id: 'form-title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
     fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git'),
     slot, $('div', { class: 'acts' }, save, $('button', { class: 'btn', type: 'button', onclick: cancelForm }, t('cancel'))));
   paintSummaries();
@@ -1763,17 +1769,16 @@ const screens = {
     ];
     page.append(head(t('systems'), ...actions), $('p', { class: 'fileline' }, $('span', {}, t('file')), $('span', { class: 'path', translate: 'no' }, state.file)));
     if (bad) return 'applies';
-    if (empty && !editing) {
+    if (empty) {
       page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, env ? $('p', {}, t('emptyLocked')) : [
         $('h2', {}, t('emptyTitle')), $('p', {}, t('emptyText')),
         $('ol', {}, $('li', {}, t('emptyStep1')), $('li', {}, t('emptyStep2')), $('li', {}, t('emptyStep3'))),
         $('div', { class: 'acts' }, $('a', { class: 'btn primary', href: '#/import' }, icon('import'), t('importFromLogon')), button('', 'add', t('addByHand'), null, () => openForm(-1)))])));
     } else {
-      // An open form replaces the row it edits, or comes last when it adds a system.
-      const items = state.systems.map((s, i) => (editing && !editing.create && editing.name === s.name ? $('li', {}, buildForm()) : systemRow(s, i)));
-      if (editing && editing.create) items.push($('li', {}, buildForm()));
-      page.append($('ul', { class: 'card' }, items));
+      page.append($('ul', { class: 'card' }, state.systems.map((s, i) => systemRow(s, i))));
     }
+    // Add and Edit open in a dialog above the list; the page behind stays as it is.
+    if (editing) page.append($('dialog', { class: 'modal', id: 'formdlg', 'aria-labelledby': 'form-title', oncancel: (ev) => { ev.preventDefault(); cancelForm(); } }, buildForm()));
     return 'applies';
   },
   import: importScreen,
@@ -1804,6 +1809,8 @@ function render() {
     paintStatus(screens[r.name](page, r));
   }
   main.append(page);
+  const dlg = document.getElementById('formdlg');
+  if (dlg && !dlg.open) dlg.showModal();
   const bar = foot.firstChild;
   while (bar.children.length > 1) bar.lastChild.remove();
   if (footExtra) bar.append(...footExtra);
