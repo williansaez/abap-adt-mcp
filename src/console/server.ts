@@ -14,6 +14,7 @@ import { probe } from '../lib/selfCheck.js';
 import { PAGE_HTML } from './page.js';
 import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
 import os from 'os';
+import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
 
 export interface ConsoleOptions {
   systemsFile: string;
@@ -22,6 +23,8 @@ export interface ConsoleOptions {
   probeFn?: typeof probe;
   /** SAP Logon landscapes to read; defaults to this platform's SAP GUI file. */
   sapLogonFiles?: string[];
+  /** Audit and trace files; defaults to MCP_AUDIT_FILE / MCP_ADT_TRACE_FILE, else ~/.abap-adt-mcp. */
+  logFiles?: Record<LogKind, string>;
 }
 
 export interface ConsoleHandle {
@@ -173,6 +176,31 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
     if (m && m[2] && req.method === 'POST') return test(name);
+    if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {
+      const kind = url.searchParams.get('kind');
+      if (kind !== 'audit' && kind !== 'trace') throw new HttpError(400, 'kind must be "audit" or "trace"');
+      const files = opts.logFiles ?? logFiles(env, os.homedir());
+      const q = url.searchParams;
+      const filter: LogFilter = {
+        destination: q.get('destination') || undefined,
+        tool: q.get('tool') || undefined,
+        problems: q.get('problems') === '1',
+        since: q.get('since') || undefined,
+        limit: q.get('limit') ? Number(q.get('limit')) : undefined,
+      };
+      if (url.pathname === '/api/logs/export' && req.method === 'GET') {
+        const page = readLog(files[kind], { ...filter, limit: 5000 });
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+        return { filename: `abap-adt-mcp-${kind}-${stamp}.jsonl`, content: exportLog(kind, page.entries) };
+      }
+      if (req.method === 'GET') return { kind, ...readLog(files[kind], filter) };
+      if (req.method === 'DELETE') {
+        // The audit trail records what the agent did: an agent-opened console cannot erase it.
+        if (!opts.policyEditable) throw new HttpError(403, 'Logs can only be cleared from a console you open yourself (npx abap-adt-mcp ui).');
+        clearLog(files[kind]);
+        return { kind, ...readLog(files[kind], {}) };
+      }
+    }
     if (url.pathname === '/api/saplogon' && req.method === 'GET') {
       // Read-only proposals; saving goes through PUT /api/systems like any entry.
       const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, os.homedir()));

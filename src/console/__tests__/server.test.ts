@@ -218,6 +218,47 @@ describe('console server', () => {
     expect(res.body.proposals[0]).toMatchObject({ name: 'S4D', entry: { url: 'https://s4d.example.com:44301' } });
   });
 
+  describe('logs', () => {
+    const logs = () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsolelogs-'));
+      const audit = path.join(dir, 'audit.jsonl');
+      const trace = path.join(dir, 'trace.jsonl');
+      fs.writeFileSync(audit, [
+        { ts: '2026-12-01T10:00:00Z', tool: 'getObjectSource', destination: 'DEV', outcome: 'ok', durationMs: 5, args: { a: 1 } },
+        { ts: '2026-12-01T11:00:00Z', tool: 'setObjectSource', destination: 'DEV', outcome: 'error', durationMs: 9, message: 'User JDOE has no authorization' },
+      ].map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
+      return { audit, trace };
+    };
+
+    it('reads a log with filters, newest first', async () => {
+      const h = await start({ systemsFile: tmpFile(), logFiles: logs() });
+      const res = await call(h, 'GET', '/api/logs?kind=audit&problems=1');
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ kind: 'audit', exists: true });
+      expect(res.body.entries.map((e: any) => e.tool)).toEqual(['setObjectSource']);
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body).toMatchObject({ kind: 'trace', exists: false, entries: [] });
+      expect((await call(h, 'GET', '/api/logs?kind=other')).status).toBe(400);
+    });
+
+    it('exports metadata only, anonymized', async () => {
+      const h = await start({ systemsFile: tmpFile(), logFiles: logs() });
+      const res = await call(h, 'GET', '/api/logs/export?kind=audit');
+      expect(res.body.filename).toMatch(/^abap-adt-mcp-audit-\d{8}-\d{6}\.jsonl$/);
+      expect(res.body.content).not.toMatch(/JDOE|"args"/);
+      expect(res.body.content.trim().split('\n')).toHaveLength(2);
+    });
+
+    it('clears a log only in a console the user opened', async () => {
+      const files = logs();
+      const agent = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: false });
+      expect((await call(agent, 'DELETE', '/api/logs?kind=audit')).status).toBe(403);
+      expect(fs.statSync(files.audit).size).toBeGreaterThan(0);
+      const user = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: true });
+      expect((await call(user, 'DELETE', '/api/logs?kind=audit')).status).toBe(200);
+      expect(fs.statSync(files.audit).size).toBe(0);
+    });
+  });
+
   it('423 when the configuration comes from the environment', async () => {
     const file = tmpFile();
     const h = await start({ systemsFile: file, env: { SAP_SYSTEMS: '{}' } });
