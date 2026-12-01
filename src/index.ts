@@ -72,6 +72,8 @@ import { SearchHandlers } from './handlers/SearchHandlers.js';
 import { CloudHandlers } from './handlers/CloudHandlers.js';
 import { SnippetHandlers } from './handlers/SnippetHandlers.js';
 import { IamHandlers } from './handlers/IamHandlers.js';
+import { LogpointHandlers } from './handlers/LogpointHandlers.js';
+import { createTwoFilesPatch } from 'diff';
 import { sdkStatus, sdkMissingAdvice } from './lib/rfc/nwrfc.js';
 import { requestTimeoutMs, watchForResume } from './lib/connectionHealth.js';
 
@@ -144,6 +146,7 @@ interface HandlerSet {
   cloud: CloudHandlers;
   snippet: SnippetHandlers;
   iam: IamHandlers;
+  logpoint: LogpointHandlers;
 }
 
 /** A live, per-destination connection: its client, handlers and login state. */
@@ -362,6 +365,7 @@ export class AbapAdtServer extends Server {
       cloud: new CloudHandlers(adtClient),
       snippet: new SnippetHandlers(adtClient),
       iam: new IamHandlers(adtClient),
+      logpoint: new LogpointHandlers(adtClient),
     };
   }
 
@@ -589,7 +593,7 @@ export class AbapAdtServer extends Server {
       h.auth, h.transport, h.object, h.class, h.codeAnalysis, h.objectLock, h.objectSource,
       h.objectDeletion, h.objectManagement, h.objectRegistration, h.node, h.discovery, h.unitTest,
       h.prettyPrinter, h.git, h.ddic, h.serviceBinding, h.query, h.feed, h.debug, h.rename, h.atc,
-      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet, h.iam,
+      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet, h.iam, h.logpoint,
     ];
     return sets.flatMap((s) => s.getTools());
   }
@@ -614,6 +618,20 @@ export class AbapAdtServer extends Server {
       annotations: { title: 'Healthcheck', ...toolAnnotations('healthcheck') },
     });
     if (this.setupNeeded) return tools.filter((t) => t.name === 'listSystems' || t.name === 'healthcheck');
+    tools.push(this.withDestination({
+      name: 'compareSystems',
+      description: 'Compare the source of one object between two destinations (like Eclipse "Compare With > Other system"), for example DEV against TEST before or after a transport. Returns identical=true, or a unified diff from destination to otherDestination with line counts; missingOn names a system where the object does not exist. Works for any text source getObjectSource reads (classes, includes, CDS, behavior definitions, JSON-format objects).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          objectSourceUrl: { type: 'string', description: 'Source URL, the same on both systems (e.g. /sap/bc/adt/oo/classes/zcl_x/source/main)' },
+          otherDestination: { type: 'string', description: 'Second system to compare with (one of the configured destinations)' },
+          contextLines: { type: 'number', description: 'Unchanged lines around each change (default 3)', optional: true },
+        },
+        required: ['objectSourceUrl', 'otherDestination'],
+      },
+      annotations: toolAnnotations('compareSystems'),
+    }));
     tools.push(this.withDestination({
       name: 'systemProfile',
       description: 'Capability profile of a destination: platform (S/4HANA Cloud vs on-prem), system information, which ADT features the backend exposes (debugger, traces, abapGit, ATC, RAP generator, text search, API releases…) and therefore which toolsets/tools will not work there. Cached per destination; pass refresh=true to rebuild. Call it once before using debugger/traces/abapGit/RAP tools on an unfamiliar system.',
@@ -749,6 +767,48 @@ export class AbapAdtServer extends Server {
     });
   }
 
+  /**
+   * Diff one object source between two destinations (Eclipse "Compare With > Other system").
+   * Each read runs through getObjectSource on its own destination, so login, policy and
+   * platform gates apply as for a direct call; the full text comes from the source cache.
+   */
+  private async compareSystems(rawArgs: any, onRetry: () => void): Promise<any> {
+    const url = String(rawArgs.objectSourceUrl || '');
+    const a = rawArgs.destination || this.defaultDest;
+    const b = rawArgs.otherDestination;
+    if (!url || !a || !b) throw new McpError(ErrorCode.InvalidParams, 'compareSystems needs objectSourceUrl, destination and otherDestination');
+    for (const d of [a, b]) {
+      if (!this.systems.has(d)) throw new McpError(ErrorCode.InvalidParams, `Unknown destination "${d}". Configured: ${[...this.systems.keys()].join(', ')}`);
+    }
+    const read = async (d: string): Promise<string | null> => {
+      try {
+        await this.dispatch('getObjectSource', { destination: d, objectSourceUrl: url, maxLines: 1 }, onRetry);
+      } catch (e: any) {
+        if (classifyAdtError(e, { destination: d }).kind === 'notFound') return null;
+        throw e;
+      }
+      const text = sourceCache.get(this.getDestination(d).adtClient, url);
+      if (text === undefined) throw new McpError(ErrorCode.InternalError, `Read ${url} on ${d}, but its text was not kept; retry`);
+      return text;
+    };
+    // One after the other: two SSO logins at once would open two browser windows.
+    const left = await read(a);
+    const right = await read(b);
+    const name = url.split('/').filter((p) => p && !/^(source|main)$/.test(p)).pop() || 'object';
+    if (left === null || right === null) {
+      return this.serializeResult({ status: 'success', object: url, identical: false, missingOn: [left === null ? a : null, right === null ? b : null].filter(Boolean) });
+    }
+    const context = Math.max(0, Number(rawArgs.contextLines ?? 3));
+    const diff = createTwoFilesPatch(`${name} (${a})`, `${name} (${b})`, left, right, undefined, undefined, { context });
+    let added = 0, removed = 0;
+    for (const line of diff.split('\n')) {
+      if (line.startsWith('+') && !line.startsWith('+++')) added++;
+      else if (line.startsWith('-') && !line.startsWith('---')) removed++;
+    }
+    const identical = added + removed === 0;
+    return this.serializeResult({ status: 'success', object: url, destination: a, otherDestination: b, identical, linesAdded: added, linesRemoved: removed, ...(identical ? {} : { diff }) });
+  }
+
   /** Run one tool call end to end (destination, policy, login, toolset and platform gates, handler, re-auth retry). */
   private async dispatch(name: string, rawArgs: any, onRetry: () => void): Promise<any> {
 
@@ -790,6 +850,7 @@ export class AbapAdtServer extends Server {
     }
 
     if (this.setupNeeded) throw new McpError(ErrorCode.InvalidRequest, this.setupNeeded);
+    if (name === 'compareSystems') return this.compareSystems(rawArgs, onRetry);
 
     // Resolve destination.
     const destination = rawArgs.destination || this.defaultDest;
