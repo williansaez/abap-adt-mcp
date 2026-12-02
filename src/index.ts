@@ -1237,6 +1237,7 @@ async function runConsole(): Promise<void> {
   };
   const h = await startConsole({
     systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
+    about: { version: PACKAGE_VERSION, build: build.split(':')[1] ?? '', program: isSea() ? process.execPath : '' },
     // Windows, the installed program: Settings offers to uninstall it. The page says so for a moment, then its window closes and the process ends.
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()
       ? { uninstall: async () => { await uninstallApp(); setTimeout(() => { closeConsoleWindow().finally(() => process.exit(0)); }, 3000); } } : {}),

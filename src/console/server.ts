@@ -6,6 +6,7 @@
  * read-only when the console was opened by the agent (openConsole).
  */
 import { APP_ICON_SVG } from '../lib/appIcon.js';
+import { AUTHOR_PHOTO_JPEG_BASE64 } from '../lib/authorPhoto.js';
 import { defaultIcon } from '../lib/shortcuts.js';
 import { autostartState, setAutostart, AutostartState } from '../lib/autostart.js';
 import { hostStates, setHost, HostState, HostId } from '../lib/hosts.js';
@@ -18,6 +19,7 @@ import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
 import { loginProfileDir } from '../lib/browserLogin.js';
 import { openFolder } from '../lib/openBrowser.js';
+import { readLiveLock } from '../lib/consoleLock.js';
 import { PAGE_HTML } from './page.js';
 import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychainRef, isSecretRef } from './schema.js';
 import { MAX_SECRET_BYTES, newSecretName, secretNameFits, secretStore, SecretStore } from '../lib/secretStore.js';
@@ -28,6 +30,8 @@ import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../l
 import { setTraceSwitch, traceState } from '../lib/adtTrace.js';
 import { readSettings, settableToolsets, settingsState, SettingsValidationError, writeSettings } from '../lib/settings.js';
 import { TOOLSETS } from '../toolManifest.js';
+
+const REPO = 'williansaez/abap-adt-mcp';
 
 export interface ConsoleOptions {
   systemsFile: string;
@@ -46,6 +50,10 @@ export interface ConsoleOptions {
   autostart?: { state: () => Promise<AutostartState>; set: (on: boolean) => Promise<AutostartState> };
   /** The tools connected to the application's MCP server; the default reads and changes their real configuration under `home`. */
   hosts?: { states: () => Promise<HostState[]>; set: (id: HostId, on: boolean) => Promise<HostState> };
+  /** What the About screen says about the program: its version, the build of the standalone executable, and where that file is. */
+  about?: { version: string; build?: string; program?: string };
+  /** The version of the latest release, asked only when the user presses "Check for updates"; tests replace it. */
+  latestVersion?: () => Promise<string>;
   /** Shows a folder in the file manager; tests replace it. */
   openFolder?: (dir: string) => void;
   /** Takes the installed application off this computer (Windows); absent where there is nothing to uninstall. The caller ends the process. */
@@ -356,6 +364,32 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     };
   };
 
+  // The About screen. Counts only: no system name, address or user leaves this computer in the text the user copies.
+  const dataDir = path.join(home, '.abap-adt-mcp');
+  const osName = () => (process.platform === 'win32' ? os.version() : process.platform === 'darwin' ? `macOS (Darwin ${os.release()})` : `${os.type()} ${os.release()}`) + ' ' + os.arch();
+  const aboutView = async () => {
+    const mcp = readLiveLock(path.join(dataDir, 'server.lock'));
+    return {
+      version: opts.about?.version ?? '', build: opts.about?.build ?? '', program: opts.about?.program ?? '',
+      os: osName(),
+      mcp: mcp ? { running: true, port: mcp.port } : { running: false },
+      tools: (await hosts.states().catch(() => [])).filter((h) => h.connected).map((h) => h.name),
+      systems: Object.keys(readStore(file).raw).filter((n) => !n.startsWith('_')).length,
+      dataDir,
+    };
+  };
+  const newer = (a: string, b: string) => { // true when version a is later than b; numbers only, "v" and suffixes ignored
+    const n = (v: string) => v.replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
+    const [x, y] = [n(a), n(b)];
+    for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+    return false;
+  };
+  const latestVersion = opts.latestVersion ?? (async () => {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'abap-adt-mcp' }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    return String(((await res.json()) as any).tag_name || '');
+  });
+
   async function route(req: http.IncomingMessage): Promise<unknown> {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test|\/login|\/login\/open)?$/);
@@ -404,6 +438,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
       if (typeof body.id !== 'string' || typeof body.on !== 'boolean') throw new HttpError(400, 'id and on are required');
       try { return await hosts.set(body.id as HostId, body.on); } catch (e: any) { throw new HttpError(409, String(e?.message || e)); }
+    }
+    if (url.pathname === '/api/about' && req.method === 'GET') return aboutView();
+    if (url.pathname === '/api/about/folder' && req.method === 'POST') { (opts.openFolder ?? openFolder)(dataDir); return { opened: true }; }
+    if (url.pathname === '/api/about/update' && req.method === 'POST') {
+      let latest: string;
+      try { latest = await latestVersion(); } catch (e: any) { throw new HttpError(502, `Could not ask for the latest version: ${e?.message || e}`); }
+      const current = opts.about?.version ?? '';
+      return { current, latest: latest.replace(/^v/, ''), newer: newer(latest, current), url: `https://github.com/${REPO}/releases/latest` };
     }
     if (url.pathname === '/api/uninstall' && req.method === 'POST') {
       if (!opts.policyEditable) throw new HttpError(403, 'The application can only be uninstalled from a console you open yourself.');
@@ -491,6 +533,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (!req.url?.startsWith('/api/')) {
       if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) return send(200, PAGE_HTML, 'text/html; charset=utf-8');
       if (req.method === 'GET' && req.url === '/favicon.svg') return send(200, APP_ICON_SVG, 'image/svg+xml');
+      if (req.method === 'GET' && req.url === '/author.jpg') return send(200, Buffer.from(AUTHOR_PHOTO_JPEG_BASE64, 'base64'), 'image/jpeg');
       // Windows draws the taskbar button of the console window from this one.
       if (req.method === 'GET' && req.url === '/favicon.ico') {
         try { return send(200, defaultIcon('icon.ico'), 'image/x-icon'); } catch { return send(404, { error: 'Not found' }); }

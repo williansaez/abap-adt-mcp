@@ -368,6 +368,22 @@ dialog.setup::backdrop{background:rgba(20,24,32,.28);-webkit-backdrop-filter:blu
 .frrow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 8px;padding:10px 12px}
 .frrow+.frrow{border-top:1px solid var(--border)}
 .frrow.logincache{border:1px solid var(--border);border-radius:var(--r-ctl)}
+.abid{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding:20px 24px}
+.abid img{border-radius:13px;flex:none}
+.abwho{flex:1 1 260px;min-width:0}
+.abwho h2{font-size:18px;line-height:24px;font-weight:600}
+.abupd{display:grid;gap:8px;justify-items:end}
+.abnote{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:18px}
+.mono{font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:12px}
+.ablist{display:grid}
+.abface{border-radius:50%}
+.abline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:10px 0;border-top:1px solid var(--border)}
+.abline:first-child{border-top:0;padding-top:0}
+.abline .k{color:var(--muted)}
+.abline .v{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px;min-width:0;overflow-wrap:anywhere;text-align:right}
+.ablinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 24px}
+.abreport{margin:0;padding:12px 14px;border-radius:var(--r-ctl);background:var(--raised);color:var(--muted);font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:12px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
+.abact{display:flex;justify-content:flex-end;margin-top:-8px}
 .frrow.logincache .sd.bad{color:var(--fail)}
 .frrow .st{font-weight:600}
 .frrow .sd{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
@@ -448,11 +464,12 @@ async function api(method, path, body) {
 // Heartbeat: the launcher exits a while after the last one (--exit-when-closed).
 if (token) { const beat = () => api('POST', '/api/alive').catch(() => {}); beat(); setInterval(beat, 5000); }
 
-// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/settings.
+// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/about, #/settings.
 function route() {
   const parts = location.hash.replace(/^#[/]?/, '').split('/');
   if (parts[0] === 'import') return { name: 'import' };
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'about') return { name: 'about' };
   if (parts[0] === 'logs') return { name: 'logs', kind: parts[1] === 'trace' ? 'trace' : 'audit' };
   return { name: 'systems' };
 }
@@ -1995,7 +2012,8 @@ function stText(key, example) {
   return $('div', { class: 'field setfield' }, $('label', { for: id }, t('st_' + key)), input,
     err ? $('p', { class: 'err', id: id + '-d' }, icon('fail'), $('span', {}, err)) : $('p', { class: 'hint', id: id + '-d' }, t('sh_' + key)), stNote(key));
 }
-const stSection = (title, text, ...body) => $('section', { class: 'card setsec' }, $('div', { class: 'sethead' }, $('h2', {}, t(title)), $('p', { class: 'sub' }, t(text))), $('div', { class: 'setbody' }, ...body));
+// text: a key, or null when the title says it all.
+const stSection = (title, text, ...body) => $('section', { class: 'card setsec' }, $('div', { class: 'sethead' }, $('h2', {}, t(title)), text ? $('p', { class: 'sub' }, t(text)) : null), $('div', { class: 'setbody' }, ...body));
 
 // "Start with the computer": acts at once, like the trace switch. Shown only for the installed application.
 function autoSwitch(d) {
@@ -2073,6 +2091,69 @@ function settingsScreen(page) {
 }
 
 // Screens: each fills the page and returns the key of its standing status note.
+// About: which version this is, what runs on this computer, where to get help, and a text for a problem report.
+const AB = { data: null, err: null, upd: null, updBusy: false, updErr: null, copied: false };
+const REPO_URL = 'https:' + '//github.com/williansaez/abap-adt-mcp';
+const abDraw = () => { if (route().name === 'about') render(); };
+async function abFetch() {
+  try { AB.data = await api('GET', '/api/about'); AB.err = null; } catch (e) { if (e.status === 401) return; AB.err = e.message; }
+  abDraw();
+}
+const abLine = (key, ...value) => $('div', { class: 'abline' }, $('span', { class: 'k' }, t(key)), $('span', { class: 'v' }, ...value));
+// The text for a problem report: versions and counts, never a system name, an address or a user.
+const abReport = (d) => ['ABAP ADT MCP ' + d.version + (d.build ? ' (' + d.build + ')' : ''), d.os,
+  tf('abReportCounts', { systems: d.systems, tools: d.tools.length }), t(d.mcp.running ? 'abReportMcpOn' : 'abReportMcpOff')].join(String.fromCharCode(10));
+function aboutScreen(page) {
+  if (shown !== 'about') { Object.assign(AB, { data: null, err: null, upd: null, updBusy: false, updErr: null, copied: false }); abFetch(); }
+  const d = AB.data;
+  page.append(head(t('aboutTitle')));
+  if (!d) {
+    if (AB.err) page.append(bannerEl('fail', AB.err, null, $('button', { class: 'btn small', type: 'button', onclick: () => { AB.err = null; abFetch(); render(); } }, t('retry'))));
+    else page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('aboutLoading'))));
+    return { text: '' };
+  }
+  const check = $('button', { class: 'btn small', type: 'button', 'data-k': 'ab-update', disabled: AB.updBusy, onclick: async () => {
+    AB.updBusy = true; AB.updErr = null; render();
+    try { AB.upd = await api('POST', '/api/about/update'); } catch (e) { if (e.status !== 401) { AB.upd = null; AB.updErr = e.message; } }
+    AB.updBusy = false; abDraw();
+  } }, AB.updBusy ? icon('spin', 'lamp busy') : icon('refresh'), t('abCheck'));
+  const result = AB.updErr ? $('span', { class: 'abnote t-fail', role: 'alert' }, AB.updErr)
+    : !AB.upd ? null
+    : AB.upd.newer ? $('span', { class: 'abnote', role: 'status' }, tf('abNewer', { v: AB.upd.latest }), ' ', $('a', { class: 'learn', href: AB.upd.url, target: '_blank', rel: 'noopener noreferrer' }, t('abGet')))
+    : $('span', { class: 'abnote t-ok', role: 'status' }, icon('ok'), t('abUpToDate'));
+  page.append($('section', { class: 'card abid' },
+    $('img', { src: '/favicon.svg', alt: '', width: 56, height: 56 }),
+    $('div', { class: 'abwho' }, $('h2', { translate: 'no' }, 'ABAP ADT MCP'),
+      $('p', { class: 'sub' }, tf('abVersion', { v: d.version }), d.build ? $('span', { class: 'mono' }, ' · ' + tf('abBuild', { b: d.build })) : null),
+      $('p', { class: 'sub' }, t('abTagline'))),
+    $('div', { class: 'abupd' }, check, result)));
+
+  const link = (key, href) => $('a', { class: 'learn', href, target: '_blank', rel: 'noopener noreferrer' }, t(key));
+  const folder = $('button', { class: 'btn small', type: 'button', 'data-k': 'ab-folder', onclick: async () => { try { await api('POST', '/api/about/folder'); } catch (e) { if (e.status !== 401) { AB.err = e.message; abDraw(); } } } }, t('lcOpen'));
+  const copy = $('button', { class: 'btn small', type: 'button', 'data-k': 'ab-copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(abReport(d)); AB.copied = true; } catch (e) { AB.copied = false; }
+    abDraw();
+  } }, t(AB.copied ? 'abCopied' : 'abCopy'));
+  page.append(
+    stSection('abHere', null,
+      $('div', { class: 'ablist' },
+        abLine('abMcp', d.mcp.running ? $('span', { class: 't-ok' }, t('abRunning')) : $('span', { class: 't-warn' }, t('abStopped')), d.mcp.running ? ' · ' + tf('abPort', { p: d.mcp.port }) : ''),
+        abLine('abTools', d.tools.length ? d.tools.join(', ') : t('abNone')),
+        abLine('abSystems', String(d.systems)),
+        abLine('abData', $('span', { class: 'mono' }, home(d.dataDir)), folder),
+        d.program ? abLine('abProgram', $('span', { class: 'mono' }, home(d.program))) : null)),
+    stSection('abHelp', null,
+      $('div', { class: 'ablinks' }, link('abDocs', REPO_URL + '#readme'), link('abNews', REPO_URL + '/blob/main/CHANGELOG.md'), link('abIssue', REPO_URL + '/issues/new/choose'), link('abCode', REPO_URL))),
+    stSection('abDiag', null,
+      $('pre', { class: 'abreport', 'data-f': 'ab-report' }, abReport(d)), $('div', { class: 'abact' }, copy)),
+    stSection('abCredits', null,
+      $('div', { class: 'ablist' },
+        abLine('abAuthor', $('img', { class: 'abface', src: '/author.jpg', alt: '', width: 40, height: 40 }), 'Willian Saez'),
+        abLine('abLicense', $('a', { class: 'learn', href: REPO_URL + '/blob/main/LICENSE', target: '_blank', rel: 'noopener noreferrer' }, 'MIT')),
+        $('p', { class: 'sub' }, t('abIndependent')))));
+  return { text: '' };
+}
+
 const screens = {
   systems(page) {
     rowRefs.clear();
@@ -2106,6 +2187,7 @@ const screens = {
   import: importScreen,
   logs: logsScreen,
   settings: settingsScreen,
+  about: aboutScreen,
 };
 
 let shown = null;
@@ -2173,7 +2255,7 @@ ${SPRITE}
 <a class="skip" href="#m" id="skip">Skip to content</a>
 <header class="bar"><div class="wrap">
   <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20"><span translate="no">ABAP ADT MCP</span></span>
-  <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a></nav>
+  <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a><a href="#/about" data-nav="about">About</a></nav>
   <a class="gear" id="settings" href="#/settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
   <span class="select"><select id="lang" aria-label="Display language"><option value="en">English</option><option value="pt-BR">Português</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
 </div></header>

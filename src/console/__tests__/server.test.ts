@@ -723,6 +723,40 @@ describe('console server: connected tools', () => {
     } finally { await h.close(); await agent.close(); await own.close(); }
   });
 
+  it('about: version, what runs here, the data folder, and the latest release only when asked', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-ab-'));
+    const file = tmpFile({ DEV: { url: 'https://dev.example:44300' }, QAS: { url: 'https://qas.example' }, _note: 'x' });
+    const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: true, other: false, target: '/x' }, { id: 'claude-code' as const, name: 'Claude Code', installed: true, connected: false, other: false, target: '/y' }];
+    const opened: string[] = [];
+    let asked = 0, latest = 'v3.1.0';
+    const h = await startConsole({
+      systemsFile: file, secrets: null, env: { SAP_SYSTEMS_FILE: file }, home, policyEditable: true,
+      hosts: { states: async () => tools, set: async () => tools[0] },
+      about: { version: '3.0.0', build: 'abc123', program: '/p/abap-adt-mcp' },
+      latestVersion: async () => { asked++; if (!latest) throw new Error('offline'); return latest; },
+      openFolder: (d: string) => { opened.push(d); },
+    });
+    try {
+      const about = (await call(h, 'GET', '/api/about')).body;
+      expect(about).toMatchObject({ version: '3.0.0', build: 'abc123', program: '/p/abap-adt-mcp', mcp: { running: false }, tools: ['Codex'], systems: 2, dataDir: path.join(home, '.abap-adt-mcp') });
+      expect(JSON.stringify(about)).not.toContain('dev.example'); // counts only, never an address
+      expect(asked).toBe(0); // reading the screen asks the network nothing
+      expect((await call(h, 'POST', '/api/about/update')).body).toEqual({ current: '3.0.0', latest: '3.1.0', newer: true, url: 'https://github.com/williansaez/abap-adt-mcp/releases/latest' });
+      latest = 'v3.0.0';
+      expect((await call(h, 'POST', '/api/about/update')).body.newer).toBe(false);
+      latest = 'v2.9.9';
+      expect((await call(h, 'POST', '/api/about/update')).body.newer).toBe(false);
+      latest = '';
+      expect((await call(h, 'POST', '/api/about/update')).status).toBe(502);
+      // The photo of the author is inside the program, the same bytes as the file in assets: the screen asks no other site for it.
+      const photo = await fetch(h.url.split('#')[0].replace(/\/$/, '') + '/author.jpg');
+      expect(photo.headers.get('content-type')).toBe('image/jpeg');
+      expect(Buffer.from(await photo.arrayBuffer()).equals(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'assets', 'author.jpg')))).toBe(true);
+      expect((await call(h, 'POST', '/api/about/folder')).body).toEqual({ opened: true });
+      expect(opened).toEqual([path.join(home, '.abap-adt-mcp')]);
+    } finally { await h.close(); }
+  });
+
   it('lists the tools, connects one, and refuses a console opened by the agent', async () => {
     const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: false, other: false, target: '/x/config.toml' }];
     const hosts = { states: async () => tools, set: async (id: string, on: boolean) => { tools[0].connected = on; return tools[0]; } };

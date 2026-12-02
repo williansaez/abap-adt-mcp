@@ -35,6 +35,9 @@ fs.mkdirSync(path.join(dir, 'home', '.abap-adt-mcp', 'sso', 's4d.example:44300')
 
 startConsole({
   systemsFile: file,
+  // The About screen: a version, a build, and a newer release to offer, without asking the network.
+  about: { version: '3.0.0', build: '5d1c9a02f7e3', program: path.join(dir, 'home', '.abap-adt-mcp', 'bin', 'abap-adt-mcp') },
+  latestVersion: async () => 'v3.0.1',
   // The demo opens no window of the file manager.
   openFolder: () => {},
   policyEditable: true,
