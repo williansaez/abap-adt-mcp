@@ -18,7 +18,12 @@ import { Runner, defaultRun } from './shortcuts.js';
 
 export const HOST_ENTRY = 'abap-adt-mcp';
 export type HostId = 'claude-desktop' | 'claude-code' | 'codex';
-export interface HostState { id: HostId; name: string; installed: boolean; connected: boolean; /** registered another way (an older setup) */ other: boolean }
+export interface HostState {
+  id: HostId; name: string; installed: boolean; connected: boolean;
+  /** registered another way (an older setup) */ other: boolean;
+  /** the file the connection changes */ target: string;
+  /** the folder of the skill that comes with the connection, when there is one */ skill?: string;
+}
 export interface HostCommand { command: string; args: string[] }
 export interface HostOpts { home?: string; platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; run?: Runner; self?: HostCommand; find?: (candidates: string[]) => string | undefined; skill?: () => string }
 
@@ -137,17 +142,17 @@ async function stateOf(id: HostId, c: Ctx): Promise<HostState> {
   if (id === 'claude-desktop') {
     const file = desktopFile(c);
     const e = (readJson(file)?.mcpServers || {})[HOST_ENTRY];
-    return { ...base, installed: fs.existsSync(path.dirname(file)), connected: isOurs(e, c), other: !!e && !isOurs(e, c) };
+    return { ...base, installed: fs.existsSync(path.dirname(file)), connected: isOurs(e, c), other: !!e && !isOurs(e, c), target: file };
   }
   if (id === 'claude-code') {
     const e = (readJson(claudeCodeFile(c))?.mcpServers || {})[HOST_ENTRY];
-    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c) };
+    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c), target: claudeCodeFile(c), skill: claudeSkillDir(c.home) };
   }
   let text = '';
   try { text = fs.readFileSync(codexFile(c), 'utf8'); } catch { /* no file yet */ }
   const mine = codexWithout(text).removed;
   const ours = mine.includes(`command = ${tomlString(c.self.command)}`) && mine.includes(tomlString('connect'));
-  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours };
+  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours, target: codexFile(c) };
 }
 
 export async function hostStates(opts: HostOpts = {}): Promise<HostState[]> {

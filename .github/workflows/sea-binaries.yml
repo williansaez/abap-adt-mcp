@@ -112,6 +112,13 @@ jobs:
           [ "$("$APP/Contents/Resources/abap-adt-mcp" --version)" = "$WANT" ] || { echo "the application's server reports another version" >&2; exit 1; }
           # The zip holds the application folder itself: unzip, drag to Applications.
           ditto -c -k --keepParent "$APP" "release/$ZIP"
+          # The disk image people download: the application next to a shortcut to Applications, to drag it there.
+          DMG="abap-adt-mcp-$TARGET.dmg"
+          STAGE="$RUNNER_TEMP/dmg"
+          mkdir -p "$STAGE"
+          ditto "$APP" "$STAGE/ABAP ADT MCP.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "ABAP ADT MCP" -srcfolder "$STAGE" -ov -format UDZO "release/$DMG"
 
           if [ "$NOTARIZE" = 1 ]; then
             echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
@@ -121,6 +128,14 @@ jobs:
             # notarytool exits 0 for a rejected submission, so read the status.
             STATUS="$(echo "$RES" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).status')"
             [ "$STATUS" = Accepted ] || { echo "notarization status: $STATUS" >&2; exit 1; }
+            # The disk image is signed, notarized and carries its own ticket, so it opens without a network check.
+            codesign --force --timestamp --sign "$IDENTITY" "release/$DMG"
+            RES="$(xcrun notarytool submit "release/$DMG" --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --output-format json)"
+            echo "$RES"
+            STATUS="$(echo "$RES" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).status')"
+            [ "$STATUS" = Accepted ] || { echo "notarization status of the disk image: $STATUS" >&2; exit 1; }
+            xcrun stapler staple "release/$DMG"
           fi
 
       - name: Remove signing material

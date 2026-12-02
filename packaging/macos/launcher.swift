@@ -16,6 +16,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
   func applicationDidFinishLaunching(_ note: Notification) {
     menu()
+    offerMoveToApplications()
     web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -183,6 +184,47 @@ let lockFd = open(lockFolder.appendingPathComponent("app.lock").path, O_CREAT | 
 let alone = lockFd >= 0 && flock(lockFd, LOCK_EX | LOCK_NB) == 0
 if earlier || !alone {
   if !background { DistributedNotificationCenter.default().postNotificationName(showConsoleNote, object: nil, userInfo: nil, deliverImmediately: true) }
+  exit(0)
+}
+
+// Opened from Downloads or a disk image, the application offers to move itself to Applications and to open
+// again from there, so shortcuts, start with the computer and the tools point at a place that stays.
+func offerMoveToApplications() {
+  let here = Bundle.main.bundleURL
+  let home = FileManager.default.homeDirectoryForCurrentUser.path
+  let inPlace = here.path.hasPrefix("/Applications/") || here.path.hasPrefix(home + "/Applications/")
+  if background || inPlace || here.pathExtension != "app" || UserDefaults.standard.bool(forKey: "moveDeclined") { return }
+  let alert = NSAlert()
+  alert.messageText = tr("Move to the Applications folder?", "Mover para a pasta Aplicativos?")
+  alert.informativeText = tr("ABAP ADT MCP works best from the Applications folder. It moves there and opens again.",
+                             "O ABAP ADT MCP funciona melhor na pasta Aplicativos. Ele é movido para lá e abre de novo.")
+  alert.addButton(withTitle: tr("Move", "Mover"))
+  alert.addButton(withTitle: tr("Not now", "Agora não"))
+  NSApp.activate(ignoringOtherApps: true)
+  if alert.runModal() != .alertFirstButtonReturn { UserDefaults.standard.set(true, forKey: "moveDeclined"); return }
+  let fm = FileManager.default
+  let name = here.lastPathComponent
+  // /Applications when this user may write there, else the user's own Applications folder.
+  let folder = fm.isWritableFile(atPath: "/Applications") ? URL(fileURLWithPath: "/Applications") : URL(fileURLWithPath: home + "/Applications")
+  let target = folder.appendingPathComponent(name)
+  do {
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+    try fm.copyItem(at: here, to: target)
+  } catch {
+    let failed = NSAlert()
+    failed.messageText = tr("The application could not be moved.", "Não foi possível mover o aplicativo.")
+    failed.informativeText = error.localizedDescription
+    failed.runModal()
+    return
+  }
+  // A copy opened from Downloads runs from a private, read-only place: only a copy that is where it says it is goes to the Trash.
+  if !here.path.contains("/AppTranslocation/") { try? fm.trashItem(at: here, resultingItemURL: nil) }
+  // This instance has to be gone before the other one starts, or the other one would yield to it.
+  let reopen = Process()
+  reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+  reopen.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", target.path]
+  try? reopen.run()
   exit(0)
 }
 

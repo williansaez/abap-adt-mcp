@@ -356,9 +356,22 @@ legend{margin-bottom:6px}
 .setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
 .setbody .trsw+.hint{margin-top:-8px}
 .confirm.top{margin-top:16px}
-.setup{max-width:720px;margin-top:16px;padding:8px 20px}
-.setup .switches{grid-template-columns:1fr}
-.setup+.acts{margin-top:16px}
+.setup{width:min(560px,92vw)}
+dialog.setup::backdrop{background:rgba(20,24,32,.28);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+.setup .fbody{padding:4px 20px 16px}
+.setup .ffoot{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:12px}
+.setup .ffoot .btn{flex:none;width:auto;min-width:120px}
+.frlist{margin-top:12px;border:1px solid var(--border);border-radius:var(--r-ctl)}
+.frrow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 8px;padding:10px 12px}
+.frrow+.frrow{border-top:1px solid var(--border)}
+.frrow .st{font-weight:600}
+.frrow .sd{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
+.ibtn:hover{background:var(--raised);color:var(--text)}
+.btn.go{min-width:96px;border-color:var(--ok);color:var(--ok);background:var(--surface)}
+.btn.go:hover{background:var(--ok-bg)}
+.btn.on{min-width:96px;border-color:var(--ok);background:var(--ok);color:#fff}
+.btn.on:hover{background:var(--ok);filter:brightness(.94)}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 .btn .lamp{width:16px;height:16px}
 `;
@@ -374,6 +387,7 @@ const SPRITE = `<svg class="sprite" aria-hidden="true">
   <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.75 9.5v2.25a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V9.5"/></symbol>
   <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="2"/><path d="M8 3V1.25M8 13v1.75M3 8H1.25M13 8h1.75M4.46 4.46L3.23 3.23M11.54 4.46l1.23-1.23M4.46 11.54l-1.23 1.23M11.54 11.54l1.23 1.23"/></symbol>
   <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v3.75"/><circle cx="8" cy="4.9" r=".6" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5"/></symbol>
   <symbol id="i-idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/></symbol>
   <symbol id="i-spin" viewBox="0 0 16 16"><path d="M8 1.75A6.25 6.25 0 1 0 14.25 8"/></symbol>
@@ -480,38 +494,47 @@ async function load() {
 }
 // First run: the basic setup. Which tools use this application is asked before anything else is shown, and
 // nothing is changed before the user continues. The MCP server starts once this is answered.
-let FR = null, frBusy = false, frPick = null;
+let FR = null, frBusy = false;
 const setupPending = () => !!FR && FR.editable && !FR.hostsAsked;
-async function frFinish(connect) {
+// One tool at a time: the button connects it at once (that click is the user's consent) and turns into its state.
+let frInfo = null, frAt = null;
+async function frToggle(h) {
   if (frBusy) return;
-  frBusy = true; render();
+  frBusy = true; frAt = h.id; render();
   try {
-    for (const h of connect) await api('PUT', '/api/hosts', { id: h.id, on: true });
-    await api('PUT', '/api/hosts/asked');
-    FR = await api('GET', '/api/settings');
-    frBusy = false;
-    if (connect.length) notice = { kind: 'ok', text: tf('frDone', { names: connect.map((h) => h.name).join(', ') }) };
-    render();
-  } catch (e) { frBusy = false; fail(e); }
+    const next = await api('PUT', '/api/hosts', { id: h.id, on: !h.connected });
+    FR.hosts = FR.hosts.map((x) => (x.id === next.id ? next : x));
+    frBusy = false; render();
+  } catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }
 }
-function setupScreen(page) {
+function setupDialog() {
   const tools = (FR.hosts || []).filter((h) => h.installed);
-  if (notice) page.append(noticeEl());
-  if (!tools.length) { // nothing to choose: the setup is done by itself
-    if (!frBusy && !notice) frFinish([]);
-    page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('settingsLoading'))));
-    return;
-  }
-  frPick = frPick || Object.fromEntries(tools.map((h) => [h.id, true]));
-  page.append(head(t('frTitle')), $('p', { class: 'sub' }, t('frText')),
-    $('div', { class: 'card setup', 'data-f': 'first-run' },
-      $('div', { class: 'switches' }, tools.map((h) => {
-        const id = 'fr-' + h.id;
-        return $('label', { class: 'sw', for: id }, $('span', { class: 'st', translate: 'no' }, h.name),
-          $('input', { id, type: 'checkbox', role: 'switch', 'data-k': id, checked: frPick[h.id] || h.connected, disabled: frBusy || h.connected, onchange: (ev) => { frPick[h.id] = ev.target.checked; } }),
-          $('span', { class: 'sd' }, h.other ? t('frKept') : ''));
-      }))),
-    $('div', { class: 'acts' }, $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-continue', disabled: frBusy, onclick: () => frFinish(tools.filter((h) => frPick[h.id] && !h.connected)) }, frBusy ? [icon('spin', 'lamp busy'), t('frContinue')] : t('frContinue'))));
+  // Paths under the user's folder read better as ~/...
+  const home = (p) => { const parts = String(p || '').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
+  const rows = tools.map((h) => {
+    const id = 'fr-' + h.id, open = frInfo === h.id;
+    const info = h.skill ? tf('frInfoSkill', { file: home(h.target), skill: home(h.skill) }) : tf('frInfoFile', { file: home(h.target) });
+    return $('div', { class: 'frrow', 'data-f': id },
+      $('span', { class: 'st', translate: 'no' }, h.name),
+      $('button', { class: 'ibtn', type: 'button', 'data-k': id + '-i', 'aria-expanded': String(open), 'aria-controls': id + '-d', 'aria-label': tf('frInfoLabel', { name: h.name }), onclick: () => { frInfo = open ? null : h.id; render(); } }, icon('info')),
+      $('button', { class: 'btn ' + (h.connected ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(h.connected), disabled: frBusy, onclick: () => frToggle(h) },
+        frBusy && frAt === h.id ? icon('spin', 'lamp busy') : h.connected ? icon('check') : null, t(h.connected ? 'frOn' : 'frTurnOn')),
+      $('p', { class: 'sd', id: id + '-d', hidden: !open }, info));
+  });
+  const some = tools.some((h) => h.connected);
+  return $('dialog', { class: 'modal setup', id: 'frdlg', 'aria-labelledby': 'fr-title', oncancel: (ev) => ev.preventDefault() },
+    $('div', { class: 'fhead' }, $('h2', { id: 'fr-title', tabindex: '-1' }, t('frTitle'))),
+    $('div', { class: 'fbody' },
+      $('p', { class: 'sub' }, t('frText')),
+      FR.err ? bannerEl('fail', FR.err) : null,
+      tools.length ? $('div', { class: 'frlist' }, rows) : $('p', { class: 'hint' }, t('frNone'))),
+    $('div', { class: 'ffoot' },
+      some ? $('span', { class: 'hint legend' }, t('frRestart')) : null,
+      $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-done', disabled: frBusy, onclick: async () => {
+        frBusy = true; render();
+        try { await api('PUT', '/api/hosts/asked'); FR = await api('GET', '/api/settings'); frBusy = false; render(); }
+        catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }
+      } }, t('frFinish'))));
 }
 function fail(e) {
   if (e.status === 401) return;
@@ -2042,7 +2065,7 @@ function render() {
   document.getElementById('skip').textContent = t('skip');
   nav.setAttribute('aria-label', t('navLabel'));
   const setup = !unauth && setupPending();
-  nav.hidden = unauth || setup; foot.hidden = unauth || setup; gear.hidden = unauth || setup;
+  nav.hidden = unauth; foot.hidden = unauth; gear.hidden = unauth;
   gear.lastChild.textContent = t('navSettings');
   if (r.name === 'settings') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   for (const a of nav.children) {
@@ -2055,13 +2078,13 @@ function render() {
   iu = null; lu = null; trw = null; footExtra = null;
   if (unauth) {
     page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h1', { tabindex: '-1' }, t('tokenMissingTitle')), $('p', {}, t('tokenMissing')))));
-  } else if (setup) {
-    setupScreen(page);
   } else {
     paintStatus(screens[r.name](page, r));
+    // First run: the setup sits above the page, which shows blurred behind it.
+    if (setup) page.append(setupDialog());
   }
   main.append(page);
-  const dlg = document.getElementById('formdlg');
+  const dlg = document.getElementById('frdlg') || document.getElementById('formdlg');
   if (dlg && !dlg.open) dlg.showModal();
   const bar = foot.firstChild;
   while (bar.children.length > 1) bar.lastChild.remove();
