@@ -4,11 +4,12 @@
 // bar (Open console, Quit); Quit ends the app and the console.
 import Cocoa
 import WebKit
+import UserNotifications
 
 let pt = (Locale.preferredLanguages.first ?? "").hasPrefix("pt")
 func tr(_ en: String, _ ptText: String) -> String { pt ? ptText : en }
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UNUserNotificationCenterDelegate {
   var window: NSWindow!
   var status: NSStatusItem!
   var web: WKWebView!
@@ -17,6 +18,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
   func applicationDidFinishLaunching(_ note: Notification) {
     menu()
     offerMoveToApplications()
+    // macOS asks once whether this application may show notifications.
+    UNUserNotificationCenter.current().delegate = self
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -96,14 +100,34 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { if self?.web.url == nil { self?.fail("The console could not start.") } } }
     do { try p.run() } catch { return fail("The console program is missing: \(exe.path)") }
     server = p
-    var seen = ""
+    // The server prints the address of the console once, and later a line for each thing to tell the user.
+    var seen = "", loaded = false
     out.fileHandleForReading.readabilityHandler = { [weak self] h in
-      seen += String(data: h.availableData, encoding: .utf8) ?? ""
-      guard let line = seen.split(separator: "\n").first(where: { $0.hasPrefix("http://127.0.0.1:") }), let url = URL(string: String(line)) else { return }
-      h.readabilityHandler = nil
-      DispatchQueue.main.async { self?.web.load(URLRequest(url: url)) }
+      let data = h.availableData
+      if data.isEmpty { h.readabilityHandler = nil; return } // the server ended
+      seen += String(data: data, encoding: .utf8) ?? ""
+      while let end = seen.firstIndex(of: "\n") {
+        let line = String(seen[..<end])
+        seen = String(seen[seen.index(after: end)...])
+        if !loaded, line.hasPrefix("http://127.0.0.1:"), let url = URL(string: line) {
+          loaded = true
+          DispatchQueue.main.async { self?.web.load(URLRequest(url: url)) }
+        } else if line == "notify:trace-idle" {
+          self?.notify(tr("Recording of requests to SAP was turned off after 10 minutes without use.",
+                          "A gravação das requisições ao SAP foi desligada após 10 minutos sem uso."))
+        }
+      }
     }
   }
+
+  func notify(_ text: String) {
+    let content = UNMutableNotificationContent()
+    content.title = "ABAP ADT MCP"
+    content.body = text
+    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+  }
+  // Shown with the application in front too: the Trace tab may not be the one on screen.
+  func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) { done([.banner]) }
 
   func fail(_ text: String) {
     let a = NSAlert()

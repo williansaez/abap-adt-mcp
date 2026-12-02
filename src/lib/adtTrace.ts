@@ -63,6 +63,8 @@ const PAYLOAD = 'payload';
 const BODY_MAX = 100_000;
 /** The console's switch turns itself off after this long without a recorded request (or since it was turned on). */
 export const TRACE_IDLE_MS = 10 * 60 * 1000;
+/** Set by the application: called each time the switch turns itself off, so the user can be told. */
+export const traceIdle: { onOff?: () => void } = {};
 const dataDir = (home: string) => path.join(home, '.abap-adt-mcp');
 
 /** Whether the trace is on and why: the environment variable wins over the console's flag file in `dir`. */
@@ -78,6 +80,7 @@ export function traceState(env: NodeJS.ProcessEnv, home: string, dir: string = d
   const offAt = Math.max(since, mtime(file)) + TRACE_IDLE_MS;
   if (Date.now() > offAt) {
     fs.rmSync(flag, { force: true });
+    try { traceIdle.onOff?.(); } catch { /* telling the user never breaks a request */ }
     return { on: false, source: 'off', file };
   }
   let payload = false;

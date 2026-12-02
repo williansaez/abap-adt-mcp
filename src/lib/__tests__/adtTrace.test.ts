@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { adtTraceCallback, redactHeaders, setTraceSwitch, traceState } from '../adtTrace';
+import { adtTraceCallback, redactHeaders, setTraceSwitch, traceIdle, traceState } from '../adtTrace';
 
 describe('adtTrace', () => {
   it('keeps header names and lengths but never secret values', () => {
@@ -129,6 +129,11 @@ describe('adtTrace', () => {
   it('the switch turns itself off after 10 minutes without a recorded request', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adttrace-idle-'));
     const dir = path.join(home, '.abap-adt-mcp');
+    let told = 0;
+    traceIdle.onOff = () => { told++; };
+    setTraceSwitch(true, dir);
+    setTraceSwitch(false, dir); // turned off by hand: nobody is told
+    expect(traceState({}, home).on).toBe(false);
     setTraceSwitch(true, dir);
     const on = traceState({}, home);
     expect(on.on).toBe(true);
@@ -138,7 +143,11 @@ describe('adtTrace', () => {
     fs.writeFileSync(path.join(dir, 'trace.jsonl'), '{}\n'); // a request recorded just now keeps it on
     expect(traceState({}, home).on).toBe(true);
     fs.utimesSync(path.join(dir, 'trace.jsonl'), old, old);
+    expect(told).toBe(0);
     expect(traceState({}, home)).toMatchObject({ on: false, source: 'off' });
     expect(fs.existsSync(path.join(dir, 'trace.on'))).toBe(false);
+    expect(traceState({}, home).on).toBe(false);
+    expect(told).toBe(1); // once, when it ended itself
+    traceIdle.onOff = undefined;
   });
 });

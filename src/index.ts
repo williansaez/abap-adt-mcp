@@ -45,7 +45,7 @@ import { normalizeArgs } from './lib/argAliases.js';
 import { TOOLSET_FEATURE } from './lib/systemProfile.js';
 import { AuditLog, auditFilePath, summarizeArgs } from './lib/audit.js';
 import { buildHttpsAgent, describeTls, enforceTlsVerification } from './lib/tls.js';
-import { adtTraceCallback } from './lib/adtTrace.js';
+import { adtTraceCallback, traceState, traceIdle } from './lib/adtTrace.js';
 import { listPrompts, getPrompt } from './prompts.js';
 import { runSelfCheck } from './lib/selfCheck.js';
 import { createReporter, withProgress, withHeartbeat, reportProgress, ProgressReporter } from './lib/progress.js';
@@ -1258,6 +1258,10 @@ async function runConsole(): Promise<void> {
   await show(h.launchUrl());
   if (native) {
     process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+    // The macOS application shows a notification when the trace switch turns itself off. The switch ends
+    // only when something looks at it, so this looks: the notification comes with the window closed too.
+    traceIdle.onOff = () => { process.stdout.write('notify:trace-idle\n'); };
+    setInterval(() => { try { traceState(process.env, os.homedir()); } catch { /* looked at again in 30 s */ } }, 30_000).unref();
   }
   if (exitWhenClosed) {
     setInterval(() => {
