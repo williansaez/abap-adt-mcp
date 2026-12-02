@@ -39,7 +39,7 @@ startConsole({
   // Tools kept in memory: the demo shows the first-run offer and the switches without touching a real configuration.
   hosts: (() => {
     const tools = [
-      { id: 'claude-desktop', name: 'Claude Desktop', installed: true, connected: false, other: true, target: '/Users/me/Library/Application Support/Claude/claude_desktop_config.json' },
+      { id: 'claude-desktop', name: 'Claude Desktop', installed: true, connected: false, other: true, moved: true, target: '/Users/me/Library/Application Support/Claude/claude_desktop_config.json' },
       { id: 'claude-code', name: 'Claude Code', installed: true, connected: false, other: false, target: '/Users/me/.claude.json', skill: '/Users/me/.claude/skills/abap-adt-mcp' },
       { id: 'codex', name: 'Codex', installed: true, connected: false, other: false, target: '/Users/me/.codex/config.toml', skill: '/Users/me/.agents/skills/abap-adt-mcp' },
     ];

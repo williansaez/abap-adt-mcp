@@ -351,6 +351,7 @@ legend{margin-bottom:6px}
 .sethead .sub{margin-top:4px}
 .setbody{display:grid;gap:20px;align-content:start;min-width:0}
 .setbody .switches{gap:20px 32px}
+.setbody .frlist{margin-top:0}
 .setitem .locked{margin-top:6px}
 .setfield{max-width:640px}
 .setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
@@ -508,20 +509,24 @@ async function frFinish() {
     await api('PUT', '/api/hosts/asked'); FR = await api('GET', '/api/settings'); frPick = {}; frBusy = false; render();
   } catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }
 }
-function setupDialog() {
-  const tools = (FR.hosts || []).filter((h) => h.installed);
+// One row per tool, the same in the setup and in Settings: its name, what the connection changes, and the button.
+function hostRow(h, pre, o) {
   // Paths under the user's folder read better as ~/...
   const home = (p) => { const parts = String(p || '').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
-  const rows = tools.map((h) => {
-    const id = 'fr-' + h.id, open = frInfo === h.id;
-    const info = h.skill ? tf('frInfoSkill', { file: home(h.target), skill: home(h.skill) }) : tf('frInfoFile', { file: home(h.target) });
-    return $('div', { class: 'frrow', 'data-f': id },
-      $('span', { class: 'st', translate: 'no' }, h.name),
-      $('button', { class: 'ibtn', type: 'button', 'data-k': id + '-i', 'aria-expanded': String(open), 'aria-controls': id + '-d', 'aria-label': tf('frInfoLabel', { name: h.name }), onclick: () => { frInfo = open ? null : h.id; render(); } }, icon('info')),
-      $('button', { class: 'btn ' + (frWant(h) ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(frWant(h)), disabled: frBusy, onclick: () => { frPick[h.id] = !frWant(h); render(); } },
-        frWant(h) ? icon('check') : null, t(frWant(h) ? 'frOn' : 'frTurnOn')),
-      $('p', { class: 'sd', id: id + '-d', hidden: !open }, info));
-  });
+  const id = pre + h.id, open = frInfo === id;
+  const info = h.skill ? tf('frInfoSkill', { file: home(h.target), skill: home(h.skill) }) : tf('frInfoFile', { file: home(h.target) });
+  return $('div', { class: 'frrow', 'data-f': id },
+    $('span', { class: 'st', translate: 'no' }, h.name),
+    $('button', { class: 'ibtn', type: 'button', 'data-k': id + '-i', 'aria-expanded': String(open), 'aria-controls': id + '-d', 'aria-label': tf('frInfoLabel', { name: h.name }), onclick: () => { frInfo = open ? null : id; render(); } }, icon('info')),
+    $('button', { class: 'btn ' + (o.on ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(o.on), disabled: o.disabled, onclick: o.click },
+      o.busy ? icon('spin', 'lamp busy') : o.on ? icon('check') : null, t(o.on ? 'frOn' : 'frTurnOn')),
+    o.note ? $('p', { class: 'sd note' }, o.note) : null,
+    $('p', { class: 'sd', id: id + '-d', hidden: !open }, info));
+}
+const hostNote = (h, on) => (on ? '' : h.moved ? t('hostMoved') : h.other ? t('hostOther') : '');
+function setupDialog() {
+  const tools = (FR.hosts || []).filter((h) => h.installed);
+  const rows = tools.map((h) => hostRow(h, 'fr-', { on: frWant(h), disabled: frBusy, note: hostNote(h, frWant(h)), click: () => { frPick[h.id] = !frWant(h); render(); } }));
   const some = tools.some(frWant);
   return $('dialog', { class: 'modal setup', id: 'frdlg', 'aria-labelledby': 'fr-title', oncancel: (ev) => ev.preventDefault() },
     $('div', { class: 'fhead' }, $('h2', { id: 'fr-title', tabindex: '-1' }, t('frTitle'))),
@@ -1965,22 +1970,20 @@ function autoSwitch(d) {
   return $('label', { class: 'sw', for: 'au-sw', 'data-f': 'autostart' }, $('span', { class: 'st' }, t('st_autostart')), sw);
 }
 
-// One switch per tool found on this computer: on, the tool uses the MCP server of this application.
+// One row per tool found on this computer: on, the tool uses the MCP server of this application. Acts at once.
 function hostSwitch(d, h) {
-  const id = 'ho-' + h.id;
-  const sw = $('input', { id, type: 'checkbox', role: 'switch', 'data-k': id, 'aria-describedby': id + '-d', checked: h.connected, disabled: !d.editable, onchange: async (ev) => {
-    const want = ev.target.checked;
-    ev.target.disabled = true;
-    try {
-      const next = await api('PUT', '/api/hosts', { id: h.id, on: want });
-      ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
-      ST.hostChanged = h.id;
-      ST.err = null;
-      render();
-    } catch (e) { stFailed(e); }
-  } });
-  const note = ST.hostChanged === h.id ? tf('hostRestart', { name: h.name }) : h.other && !h.connected ? t('hostOther') : '';
-  return $('label', { class: 'sw', for: id, 'data-f': 'host-' + h.id }, $('span', { class: 'st', translate: 'no' }, h.name), sw, $('span', { class: 'sd', id: id + '-d' }, note));
+  const busy = ST.hostBusy === h.id;
+  return hostRow(h, 'ho-', { on: h.connected, busy, disabled: !d.editable || !!ST.hostBusy,
+    note: ST.hostChanged === h.id ? tf('hostRestart', { name: h.name }) : hostNote(h, h.connected),
+    click: async () => {
+      ST.hostBusy = h.id; render();
+      try {
+        const next = await api('PUT', '/api/hosts', { id: h.id, on: !h.connected });
+        ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
+        Object.assign(ST, { hostChanged: h.id, hostBusy: null, err: null });
+        render();
+      } catch (e) { ST.hostBusy = null; stFailed(e); }
+    } });
 }
 
 function settingsScreen(page) {
@@ -2004,7 +2007,7 @@ function settingsScreen(page) {
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
     ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
-    ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'switches' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
+    ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
     stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),

@@ -9,6 +9,18 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'adthosts-'));
 const state = async (o: any, id: string) => (await hostStates(o)).find((h) => h.id === id)!;
 
 describe('connected tools', () => {
+  it('Claude Desktop: an entry of this application at another place is replaced, not kept', async () => {
+    const home = tmp();
+    const file = path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ mcpServers: { [HOST_ENTRY]: { command: '/Volumes/Old/abap-adt-mcp', args: ['connect'] } } }));
+    const o = { home, platform: 'darwin' as const, self, find: () => undefined };
+    expect(await state(o, 'claude-desktop')).toMatchObject({ connected: false, other: true, moved: true });
+    expect(await setHost('claude-desktop', true, o)).toMatchObject({ connected: true, other: false, moved: false });
+    expect(await setHost('claude-desktop', false, o)).toMatchObject({ connected: false, other: false });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers[HOST_ENTRY]).toBeUndefined();
+  });
+
   it('Claude Desktop: connects, keeps the earlier entry and the other servers, and puts the earlier entry back', async () => {
     const home = tmp();
     const file = path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');

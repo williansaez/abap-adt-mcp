@@ -22,6 +22,7 @@ export type HostId = 'claude-desktop' | 'claude-code' | 'codex';
 export interface HostState {
   id: HostId; name: string; installed: boolean; connected: boolean;
   /** registered another way (an older setup) */ other: boolean;
+  /** `other`, and it is this application at a place it no longer runs from (a disk image, another folder) */ moved?: boolean;
   /** the file the connection changes */ target: string;
   /** the folder of the skill that comes with the connection, when there is one */ skill?: string;
 }
@@ -87,6 +88,8 @@ function removeSkill(dir: string): void {
 }
 
 const isOurs = (e: any, c: Ctx) => !!e && e.command === c.self.command && JSON.stringify(e.args || []) === JSON.stringify(c.self.args);
+// Our own entry written by a copy of this application that ran from another place: nothing worth keeping.
+const isMoved = (e: any, c: Ctx) => !!e && !isOurs(e, c) && JSON.stringify(e.args || []) === JSON.stringify(c.self.args);
 const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return undefined; } };
 
 function writeWithBackup(file: string, text: string): void {
@@ -142,17 +145,17 @@ async function stateOf(id: HostId, c: Ctx): Promise<HostState> {
   if (id === 'claude-desktop') {
     const file = desktopFile(c);
     const e = (readJson(file)?.mcpServers || {})[HOST_ENTRY];
-    return { ...base, installed: fs.existsSync(path.dirname(file)), connected: isOurs(e, c), other: !!e && !isOurs(e, c), target: file };
+    return { ...base, installed: fs.existsSync(path.dirname(file)), connected: isOurs(e, c), other: !!e && !isOurs(e, c), moved: isMoved(e, c), target: file };
   }
   if (id === 'claude-code') {
     const e = (readJson(claudeCodeFile(c))?.mcpServers || {})[HOST_ENTRY];
-    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c), target: claudeCodeFile(c), skill: claudeSkillDir(c.home) };
+    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c), moved: isMoved(e, c), target: claudeCodeFile(c), skill: claudeSkillDir(c.home) };
   }
   let text = '';
   try { text = fs.readFileSync(codexFile(c), 'utf8'); } catch { /* no file yet */ }
   const mine = codexWithout(text).removed;
   const ours = mine.includes(`command = ${tomlString(c.self.command)}`) && mine.includes(tomlString('connect'));
-  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours, target: codexFile(c), skill: codexSkillDir(c.home) };
+  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours, moved: !!mine && !ours && mine.includes(`args = [${c.self.args.map(tomlString).join(', ')}]`), target: codexFile(c), skill: codexSkillDir(c.home) };
 }
 
 export async function hostStates(opts: HostOpts = {}): Promise<HostState[]> {
@@ -173,7 +176,7 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     json.mcpServers = json.mcpServers && typeof json.mcpServers === 'object' ? json.mcpServers : {};
     const current = json.mcpServers[HOST_ENTRY];
     if (on) {
-      if (current && !isOurs(current, c)) keep(c, id, current);
+      if (current && !isOurs(current, c) && !isMoved(current, c)) keep(c, id, current);
       json.mcpServers[HOST_ENTRY] = { command: c.self.command, args: c.self.args };
     } else if (isOurs(current, c)) {
       const before = keep(c, id, undefined);
@@ -199,7 +202,7 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     try { text = fs.readFileSync(file, 'utf8'); } catch { /* created below */ }
     const { text: without, removed } = codexWithout(text);
     if (on) {
-      if (now.other) keep(c, id, removed);
+      if (now.other && !now.moved) keep(c, id, removed);
       writeWithBackup(file, codexWith(text, c.self));
       writeSkill(codexSkillDir(c.home), c);
     } else if (now.connected) {
