@@ -83,6 +83,11 @@ function macApp() {
 
   const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
   if (r.status !== 0) fail('node --build-sea failed (needs Node 26 or newer, official build)');
+  // Apple silicon runs no unsigned program: an ad hoc signature makes the build usable as it is.
+  // The release workflow signs it again with the Developer ID.
+  if (process.platform === 'darwin') {
+    spawnSync('codesign', ['--sign', '-', '--force', '--entitlements', path.join(__dirname, '..', 'packaging', 'macos', 'entitlements.plist'), path.join(out, name)], { stdio: 'inherit' });
+  }
   console.log('built', path.join(out, name));
   macApp();
 })().catch((e) => fail(e.message));

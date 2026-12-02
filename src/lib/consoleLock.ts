@@ -6,6 +6,8 @@ import path from 'path';
 export interface ConsoleLock { pid: number; port: number; token: string; build?: string }
 
 export const defaultLockPath = () => path.join(os.homedir(), '.abap-adt-mcp', 'console.lock');
+/** The MCP server the application runs (lib/bridge.ts connects the hosts to it): same shape, its own port and token. */
+export const serverLockPath = () => path.join(os.homedir(), '.abap-adt-mcp', 'server.lock');
 
 /** Written 0600 (the token opens the console API): temp file, then rename. */
 export function writeLock(lock: ConsoleLock, file = defaultLockPath()): void {

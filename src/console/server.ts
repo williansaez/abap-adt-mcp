@@ -8,6 +8,7 @@
 import { APP_ICON_SVG } from '../lib/appIcon.js';
 import { defaultIcon } from '../lib/shortcuts.js';
 import { autostartState, setAutostart, AutostartState } from '../lib/autostart.js';
+import { hostStates, setHost, HostState, HostId } from '../lib/hosts.js';
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
@@ -40,6 +41,8 @@ export interface ConsoleOptions {
   home?: string;
   /** "Start with the computer"; the default reads and changes the real startup entry of `home`. */
   autostart?: { state: () => Promise<AutostartState>; set: (on: boolean) => Promise<AutostartState> };
+  /** The tools connected to the application's MCP server; the default reads and changes their real configuration under `home`. */
+  hosts?: { states: () => Promise<HostState[]>; set: (id: HostId, on: boolean) => Promise<HostState> };
   /** Fixed port (development preview); default: any free port. */
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
@@ -310,6 +313,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
 
   // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
   const autostart = opts.autostart ?? { state: () => autostartState({ home }), set: (on: boolean) => setAutostart(on, { home }) };
+  const hosts = opts.hosts ?? { states: () => hostStates({ home }), set: (id: HostId, on: boolean) => setHost(id, on, { home }) };
   const settingsView = async () => {
     const { warning } = readSettings(home);
     const { on, source, offAt } = traceNow();
@@ -319,6 +323,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       toolsetInfo: Object.fromEntries(settableToolsets().map((n) => [n, { title: TOOLSETS[n].title, description: TOOLSETS[n].description }])),
       trace: { on, source, offAt },
       autostart: await autostart.state().catch(() => ({ supported: false, on: false })),
+      hosts: await hosts.states().catch(() => []),
       editable: opts.policyEditable,
       ...(warning ? { warning } : {}),
     };
@@ -344,6 +349,13 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
       const { on, source, offAt } = traceNow();
       return { on, source, offAt };
+    }
+    if (url.pathname === '/api/hosts' && req.method === 'PUT') {
+      const body = await readBody(req);
+      // A console opened by the agent must not wire the agent's own host to another server.
+      if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
+      if (typeof body.id !== 'string' || typeof body.on !== 'boolean') throw new HttpError(400, 'id and on are required');
+      try { return await hosts.set(body.id as HostId, body.on); } catch (e: any) { throw new HttpError(409, String(e?.message || e)); }
     }
     if (url.pathname === '/api/autostart' && req.method === 'PUT') {
       const body = await readBody(req);

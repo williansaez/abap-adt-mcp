@@ -1905,6 +1905,24 @@ function autoSwitch(d) {
   return $('label', { class: 'sw', for: 'au-sw', 'data-f': 'autostart' }, $('span', { class: 'st' }, t('st_autostart')), sw);
 }
 
+// One switch per tool found on this computer: on, the tool uses the MCP server of this application.
+function hostSwitch(d, h) {
+  const id = 'ho-' + h.id;
+  const sw = $('input', { id, type: 'checkbox', role: 'switch', 'data-k': id, 'aria-describedby': id + '-d', checked: h.connected, disabled: !d.editable, onchange: async (ev) => {
+    const want = ev.target.checked;
+    ev.target.disabled = true;
+    try {
+      const next = await api('PUT', '/api/hosts', { id: h.id, on: want });
+      ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
+      ST.hostChanged = h.id;
+      ST.err = null;
+      render();
+    } catch (e) { stFailed(e); }
+  } });
+  const note = ST.hostChanged === h.id ? tf('hostRestart', { name: h.name }) : h.other && !h.connected ? t('hostOther') : '';
+  return $('label', { class: 'sw', for: id, 'data-f': 'host-' + h.id }, $('span', { class: 'st', translate: 'no' }, h.name), sw, $('span', { class: 'sd', id: id + '-d' }, note));
+}
+
 function settingsScreen(page) {
   if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
   ST.save = null;
@@ -1926,6 +1944,7 @@ function settingsScreen(page) {
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
     ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
+    ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'switches' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
     stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),

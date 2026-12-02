@@ -668,3 +668,23 @@ describe('console server: start with the computer', () => {
     }
   });
 });
+
+describe('console server: connected tools', () => {
+  it('lists the tools, connects one, and refuses a console opened by the agent', async () => {
+    const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: false, other: false }];
+    const hosts = { states: async () => tools, set: async (id: string, on: boolean) => { tools[0].connected = on; return tools[0]; } };
+    const base = { secrets: null, env: { SAP_SYSTEMS_FILE: '/nonexistent/s.json' }, home: fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-hosts-')), hosts };
+    const h = await startConsole({ ...base, policyEditable: true, systemsFile: tmpFile() });
+    const agent = await startConsole({ ...base, policyEditable: false, systemsFile: tmpFile() });
+    try {
+      expect((await call(h, 'GET', '/api/settings')).body.hosts).toEqual([{ id: 'codex', name: 'Codex', installed: true, connected: false, other: false }]);
+      expect((await call(h, 'PUT', '/api/hosts', { id: 'codex', on: true })).body.connected).toBe(true);
+      expect((await call(h, 'PUT', '/api/hosts', { id: 'codex' })).status).toBe(400);
+      expect((await call(agent, 'PUT', '/api/hosts', { id: 'codex', on: false })).status).toBe(403);
+      expect(tools[0].connected).toBe(true);
+    } finally {
+      await h.close();
+      await agent.close();
+    }
+  });
+});

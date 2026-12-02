@@ -30,7 +30,8 @@ import { applySettings, settingsFile } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
-import { readLiveLock, writeLock, removeLock, stopProcess } from './lib/consoleLock.js';
+import { readLiveLock, writeLock, removeLock, stopProcess, serverLockPath } from './lib/consoleLock.js';
+import { runBridge, appPathFile } from './lib/bridge.js';
 import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
@@ -1219,7 +1220,15 @@ async function runConsole(): Promise<void> {
   const started = Date.now();
   const h = await startConsole({ systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); } });
   writeLock({ pid: process.pid, port: h.port, token: h.token, build });
-  const cleanup = () => removeLock(process.pid);
+  // The MCP server of the application. Hosts reach it through `abap-adt-mcp connect` (lib/bridge.ts), so it
+  // lives and restarts with the application, not with each host. Loopback only, a new token at every start,
+  // and its own SAP sessions and locks per connected host.
+  const mcpToken = crypto.randomBytes(32).toString('hex');
+  const mcp = await startHttpServer(() => new AbapAdtServer(), { ...readHttpOptions({ MCP_HTTP_PORT: '0' }, PACKAGE_VERSION), host: '127.0.0.1', token: mcpToken, maxSessions: 32, sessionTtlMs: 12 * 60 * 60_000 });
+  writeLock({ pid: process.pid, port: mcp.port, token: mcpToken, build }, serverLockPath());
+  const appAt = process.argv.indexOf('--app');
+  if (appAt >= 0 && process.argv[appAt + 1]) { try { fs.writeFileSync(appPathFile(), process.argv[appAt + 1]); } catch { /* only a hint for the bridge */ } }
+  const cleanup = () => { removeLock(process.pid); removeLock(process.pid, serverLockPath()); };
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
   console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
@@ -1246,6 +1255,12 @@ if (require.main === module || (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === 
     case 'check':
       // Terminal self-check (lib/selfCheck.ts): not an MCP session, stdout is free.
       runSelfCheck(PACKAGE_VERSION).then((code) => process.exit(code));
+      break;
+    case 'connect':
+      runBridge().catch((error) => {
+        console.error(`[abap-adt-mcp] Fatal: ${error?.message || error}`);
+        process.exit(1);
+      });
       break;
     case 'console':
       runConsole().catch((error) => {

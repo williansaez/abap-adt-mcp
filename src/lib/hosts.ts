@@ -1,0 +1,177 @@
+/**
+ * Connecting the tools (hosts) to the application's MCP server from the Settings screen, so nobody
+ * edits a configuration file by hand. A connected host starts `abap-adt-mcp connect` (lib/bridge.ts).
+ *
+ * - Claude Desktop: the `mcpServers` object of claude_desktop_config.json.
+ * - Claude Code: its own command, `claude mcp add --scope user` (its file is rewritten by Claude Code
+ *   itself, so it is only read here).
+ * - Codex: a `[mcp_servers.<name>]` table in ~/.codex/config.toml.
+ *
+ * An entry that was there before (the npx registration of 2.x) is kept aside and put back when the
+ * host is disconnected, and the host's file gets a .bak copy before its first change.
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { Runner, defaultRun } from './shortcuts.js';
+
+export const HOST_ENTRY = 'abap-adt-mcp';
+export type HostId = 'claude-desktop' | 'claude-code' | 'codex';
+export interface HostState { id: HostId; name: string; installed: boolean; connected: boolean; /** registered another way (an older setup) */ other: boolean }
+export interface HostCommand { command: string; args: string[] }
+export interface HostOpts { home?: string; platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; run?: Runner; self?: HostCommand; find?: (candidates: string[]) => string | undefined }
+
+const NAMES: Record<HostId, string> = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', codex: 'Codex' };
+export const HOST_IDS = Object.keys(NAMES) as HostId[];
+
+/** What a host has to start: this program in bridge mode. */
+export function selfCommand(): HostCommand {
+  return (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true
+    ? { command: process.execPath, args: ['connect'] }
+    : { command: process.execPath, args: [process.argv[1], 'connect'] };
+}
+
+const ctx = (o: HostOpts) => ({
+  home: o.home ?? os.homedir(), platform: o.platform ?? process.platform, env: o.env ?? process.env,
+  run: o.run ?? defaultRun, self: o.self ?? selfCommand(), find: o.find ?? ((c: string[]) => c.find((p) => fs.existsSync(p))),
+});
+type Ctx = ReturnType<typeof ctx>;
+
+const desktopFile = (c: Ctx) => c.platform === 'win32'
+  ? path.join(c.env.APPDATA || path.join(c.home, 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json')
+  : c.platform === 'darwin' ? path.join(c.home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
+    : path.join(c.home, '.config', 'Claude', 'claude_desktop_config.json');
+const codexFile = (c: Ctx) => path.join(c.home, '.codex', 'config.toml');
+const claudeCodeFile = (c: Ctx) => path.join(c.home, '.claude.json');
+const keptFile = (c: Ctx) => path.join(c.home, '.abap-adt-mcp', 'hosts-previous.json');
+
+/** The `claude` command: a GUI application does not inherit the PATH of the user's shell. */
+function claudeCli(c: Ctx): string | undefined {
+  const names = c.platform === 'win32' ? ['claude.cmd', 'claude.exe'] : ['claude'];
+  const dirs = [
+    ...(c.env.PATH || '').split(path.delimiter).filter(Boolean),
+    path.join(c.home, '.local', 'bin'), path.join(c.home, '.claude', 'local'), '/opt/homebrew/bin', '/usr/local/bin',
+    path.join(c.env.APPDATA || '', 'npm'),
+  ];
+  return c.find(dirs.flatMap((d) => names.map((n) => path.join(d, n))));
+}
+
+const isOurs = (e: any, c: Ctx) => !!e && e.command === c.self.command && JSON.stringify(e.args || []) === JSON.stringify(c.self.args);
+const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return undefined; } };
+
+function writeWithBackup(file: string, text: string): void {
+  if (fs.existsSync(file) && !fs.existsSync(file + '.bak')) fs.copyFileSync(file, file + '.bak');
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function keep(c: Ctx, id: HostId, entry: unknown | undefined): unknown {
+  const all = readJson(keptFile(c)) || {};
+  const before = all[id];
+  if (entry === undefined) delete all[id]; else all[id] = entry;
+  fs.mkdirSync(path.dirname(keptFile(c)), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(keptFile(c), JSON.stringify(all, null, 2), { mode: 0o600 });
+  return before;
+}
+
+// ---- Codex: one table of a TOML file, edited as text so the rest of the file stays as the user wrote it ----
+
+const tomlString = (s: string) => (s.includes("'") ? JSON.stringify(s) : `'${s}'`);
+const codexHeader = /^\s*\[mcp_servers\.(?:"abap-adt-mcp"|abap-adt-mcp)(?:\.[^\]]+)?\]\s*$/;
+
+/** The lines of our table (and its sub-tables), as [start, end) ranges. */
+function codexRanges(lines: string[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!codexHeader.test(lines[i])) continue;
+    let end = i + 1;
+    while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+    out.push([i, end]);
+    i = end - 1;
+  }
+  return out;
+}
+export function codexWithout(text: string): { text: string; removed: string } {
+  const lines = text.split('\n');
+  const ranges = codexRanges(lines);
+  const removed = ranges.map(([a, b]) => lines.slice(a, b).join('\n')).join('\n');
+  for (const [a, b] of ranges.reverse()) lines.splice(a, b - a);
+  return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n'), removed };
+}
+export function codexWith(text: string, self: HostCommand): string {
+  const base = codexWithout(text).text.replace(/\s*$/, '');
+  const block = `[mcp_servers.${HOST_ENTRY}]\ncommand = ${tomlString(self.command)}\nargs = [${self.args.map(tomlString).join(', ')}]\n`;
+  return (base ? base + '\n\n' : '') + block;
+}
+
+// ---- state and change ----
+
+async function stateOf(id: HostId, c: Ctx): Promise<HostState> {
+  const base = { id, name: NAMES[id] };
+  if (id === 'claude-desktop') {
+    const file = desktopFile(c);
+    const e = (readJson(file)?.mcpServers || {})[HOST_ENTRY];
+    return { ...base, installed: fs.existsSync(path.dirname(file)), connected: isOurs(e, c), other: !!e && !isOurs(e, c) };
+  }
+  if (id === 'claude-code') {
+    const e = (readJson(claudeCodeFile(c))?.mcpServers || {})[HOST_ENTRY];
+    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c) };
+  }
+  let text = '';
+  try { text = fs.readFileSync(codexFile(c), 'utf8'); } catch { /* no file yet */ }
+  const mine = codexWithout(text).removed;
+  const ours = mine.includes(`command = ${tomlString(c.self.command)}`) && mine.includes(tomlString('connect'));
+  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours };
+}
+
+export async function hostStates(opts: HostOpts = {}): Promise<HostState[]> {
+  const c = ctx(opts);
+  return Promise.all(HOST_IDS.map((id) => stateOf(id, c)));
+}
+
+export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Promise<HostState> {
+  const c = ctx(opts);
+  if (!HOST_IDS.includes(id)) throw new Error(`Unknown tool: ${id}`);
+  const now = await stateOf(id, c);
+  if (!now.installed) throw new Error(`${NAMES[id]} was not found on this computer.`);
+
+  if (id === 'claude-desktop') {
+    const file = desktopFile(c);
+    const json = readJson(file) ?? (fs.existsSync(file) ? undefined : {});
+    if (json === undefined || typeof json !== 'object') throw new Error(`${file} is not valid JSON; it was left as it is.`);
+    json.mcpServers = json.mcpServers && typeof json.mcpServers === 'object' ? json.mcpServers : {};
+    const current = json.mcpServers[HOST_ENTRY];
+    if (on) {
+      if (current && !isOurs(current, c)) keep(c, id, current);
+      json.mcpServers[HOST_ENTRY] = { command: c.self.command, args: c.self.args };
+    } else if (isOurs(current, c)) {
+      const before = keep(c, id, undefined);
+      if (before) json.mcpServers[HOST_ENTRY] = before; else delete json.mcpServers[HOST_ENTRY];
+    }
+    writeWithBackup(file, JSON.stringify(json, null, 2) + '\n');
+  } else if (id === 'claude-code') {
+    const cli = claudeCli(c)!;
+    if (now.connected || now.other) {
+      const r = await c.run(cli, ['mcp', 'remove', '--scope', 'user', HOST_ENTRY]);
+      if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
+    }
+    if (on) {
+      const r = await c.run(cli, ['mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', c.self.command, ...c.self.args]);
+      if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
+    }
+  } else {
+    const file = codexFile(c);
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { /* created below */ }
+    const { text: without, removed } = codexWithout(text);
+    if (on) {
+      if (now.other) keep(c, id, removed);
+      writeWithBackup(file, codexWith(text, c.self));
+    } else if (now.connected) {
+      const before = keep(c, id, undefined);
+      writeWithBackup(file, typeof before === 'string' && before ? without.replace(/\s*$/, '') + '\n\n' + before + '\n' : without);
+    }
+  }
+  return stateOf(id, c);
+}

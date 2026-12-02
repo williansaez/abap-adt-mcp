@@ -56,6 +56,10 @@ Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom
 - `abap-adt-mcp install` kopiert die Datei nach `~/.abap-adt-mcp/bin/` und legt die Verknüpfungen "ABAP ADT MCP" an, die die Konsole öffnen.
 - `abap-adt-mcp uninstall` entfernt diese Verknüpfungen.
 
+## Werkzeuge verbinden
+
+Öffnen Sie in der Konsole **Settings**. Unter **Connected tools** steht je ein Schalter für Claude Desktop, Claude Code und Codex, sofern das Werkzeug auf diesem Computer vorhanden ist. Schalten Sie einen ein und starten Sie das Werkzeug neu. Es nutzt dann den MCP-Server, den die Anwendung laufen lässt; der Server startet und aktualisiert sich mit der Anwendung. Beim Ausschalten wird der frühere Eintrag des Werkzeugs wiederhergestellt.
+
 ## Als Nächstes
 
 Geheimnisse liegen im Geheimnisspeicher des Systems oder in Umgebungsvariablen, nie als Text in der Datei. Siehe [CONFIGURATION.md](../CONFIGURATION.md#keychainname-references-the-system-secret-store).

@@ -56,6 +56,10 @@ Se você não tem o Node instalado, baixe o executável do seu sistema na [últi
 - `abap-adt-mcp install` copia o executável para `~/.abap-adt-mcp/bin/` e cria os atalhos "ABAP ADT MCP", que abrem o console.
 - `abap-adt-mcp uninstall` remove esses atalhos.
 
+## Conectar suas ferramentas
+
+Abra **Configurações** no console. Em **Ferramentas conectadas** há um interruptor para Claude Desktop, Claude Code e Codex, cada um exibido quando está neste computador. Ligue um e depois feche e abra essa ferramenta. Ela passa a usar o servidor MCP que o aplicativo mantém em execução, então o servidor inicia e se atualiza junto com o aplicativo. Desligar o interruptor devolve o que a ferramenta tinha antes.
+
 ## Próximos passos
 
 Os segredos ficam no cofre do sistema ou em variáveis de ambiente, nunca como texto no arquivo. Veja [CONFIGURATION.md](../CONFIGURATION.md#keychainname-references-the-system-secret-store).
