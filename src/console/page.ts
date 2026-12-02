@@ -1895,6 +1895,16 @@ function stText(key, example) {
 }
 const stSection = (title, text, ...body) => $('section', { class: 'card setsec' }, $('div', { class: 'sethead' }, $('h2', {}, t(title)), $('p', { class: 'sub' }, t(text))), $('div', { class: 'setbody' }, ...body));
 
+// "Start with the computer": acts at once, like the trace switch. Shown only for the installed application.
+function autoSwitch(d) {
+  const sw = $('input', { id: 'au-sw', type: 'checkbox', role: 'switch', 'data-k': 'au-in', checked: !!d.autostart.on, disabled: !d.editable, onchange: async (ev) => {
+    const want = ev.target.checked;
+    ev.target.disabled = true;
+    try { ST.data.autostart = await api('PUT', '/api/autostart', { on: want }); ST.err = null; render(); } catch (e) { stFailed(e); }
+  } });
+  return $('label', { class: 'sw', for: 'au-sw', 'data-f': 'autostart' }, $('span', { class: 'st' }, t('st_autostart')), sw);
+}
+
 function settingsScreen(page) {
   if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
   ST.save = null;
@@ -1915,6 +1925,7 @@ function settingsScreen(page) {
   const exportEg = win ? 'C:' + bs + 'Users' + bs + 'me' + bs + 'sap-exports' : '/Users/me/sap-exports';
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
+    ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
     stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),

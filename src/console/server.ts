@@ -7,6 +7,7 @@
  */
 import { APP_ICON_SVG } from '../lib/appIcon.js';
 import { defaultIcon } from '../lib/shortcuts.js';
+import { autostartState, setAutostart, AutostartState } from '../lib/autostart.js';
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
@@ -37,6 +38,8 @@ export interface ConsoleOptions {
   secrets?: SecretStore | null;
   /** Home directory for settings.json, the logs and the SAP Logon file; default: the user's. Tests and the demo pass a scratch folder. */
   home?: string;
+  /** "Start with the computer"; the default reads and changes the real startup entry of `home`. */
+  autostart?: { state: () => Promise<AutostartState>; set: (on: boolean) => Promise<AutostartState> };
   /** Fixed port (development preview); default: any free port. */
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
@@ -306,7 +309,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   };
 
   // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
-  const settingsView = () => {
+  const autostart = opts.autostart ?? { state: () => autostartState({ home }), set: (on: boolean) => setAutostart(on, { home }) };
+  const settingsView = async () => {
     const { warning } = readSettings(home);
     const { on, source, offAt } = traceNow();
     return {
@@ -314,6 +318,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       toolsets: settableToolsets(),
       toolsetInfo: Object.fromEntries(settableToolsets().map((n) => [n, { title: TOOLSETS[n].title, description: TOOLSETS[n].description }])),
       trace: { on, source, offAt },
+      autostart: await autostart.state().catch(() => ({ supported: false, on: false })),
       editable: opts.policyEditable,
       ...(warning ? { warning } : {}),
     };
@@ -338,7 +343,13 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (now.source === 'env' && !body.on) throw new HttpError(409, 'The trace is fixed on by the server configuration (MCP_ADT_TRACE_FILE).');
       if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
       const { on, source, offAt } = traceNow();
-      return { on, source };
+      return { on, source, offAt };
+    }
+    if (url.pathname === '/api/autostart' && req.method === 'PUT') {
+      const body = await readBody(req);
+      if (!opts.policyEditable) throw new HttpError(403, 'Starting with the computer can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
+      if (typeof body.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
+      try { return await autostart.set(body.on); } catch (e: any) { throw new HttpError(409, String(e?.message || e)); }
     }
     if (url.pathname === '/api/settings' && req.method === 'GET') return settingsView();
     if (url.pathname === '/api/settings' && req.method === 'PUT') {

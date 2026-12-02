@@ -25,7 +25,7 @@ function writeIcon(read: IconReader, name: IconName, target: string): boolean {
   } catch { return false; }
 }
 
-const defaultRun: Runner = (cmd, args) =>
+export const defaultRun: Runner = (cmd, args) =>
   new Promise((resolve) => {
     execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? ((err as unknown as { code: number }).code) : 1) : 0;
@@ -46,9 +46,9 @@ const psq = (s: string) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => 
 // ---- Windows (pure script builders) ----
 
 /** What the shortcut runs, with no console window: the tray script when there is one, else the console itself. */
-export function windowsVbs(exe: string, tray?: string): string {
+export function windowsVbs(exe: string, tray?: string, background = false): string {
   const cmd = tray
-    ? `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${tray}""`
+    ? `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${tray}""${background ? ' -Background' : ''}`
     : `""${exe}"" ui --exit-when-closed`;
   return `CreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`;
 }
@@ -60,6 +60,7 @@ export function windowsVbs(exe: string, tray?: string): string {
  */
 export function windowsTrayScript(exe: string, ico: string, lock: string): string {
   return [
+    `param([switch]$Background) # at sign-in: the icon without the console window`,
     `$ErrorActionPreference = 'Stop'`,
     `Add-Type -AssemblyName System.Windows.Forms, System.Drawing`,
     `$exe = ${psq(exe)}`,
@@ -68,8 +69,9 @@ export function windowsTrayScript(exe: string, ico: string, lock: string): strin
     `$pt = (Get-Culture).Name -like 'pt*'`,
     `$created = $false`,
     `$mutex = New-Object System.Threading.Mutex($true, 'Local\\abap-adt-mcp-tray', [ref]$created)`,
-    `if (-not $created) { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden; exit }`,
-    `$script:server = Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden -PassThru`,
+    `if (-not $created) { if (-not $Background) { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden }; exit }`,
+    `$startArgs = if ($Background) { @('ui', '--no-window') } else { @('ui') }`,
+    `$script:server = Start-Process -FilePath $exe -ArgumentList $startArgs -WindowStyle Hidden -PassThru`,
     `$n = New-Object System.Windows.Forms.NotifyIcon`,
     `$n.Icon = if (Test-Path -LiteralPath $ico) { New-Object System.Drawing.Icon($ico) } else { [System.Drawing.Icon]::ExtractAssociatedIcon($exe) }`,
     `$n.Text = 'ABAP ADT MCP'`,
@@ -139,6 +141,7 @@ export function windowsUninstallScript(): string {
     `}`,
     `$k = ${psq(UNINSTALL_KEY)}`,
     `if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force; Write-Output $k }`,
+    `Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name ${psq(SHORTCUT_NAME)} -ErrorAction SilentlyContinue`,
   ].join('\n');
 }
 
@@ -221,6 +224,10 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
     const vbs = path.join(bin, 'launch.vbs');
     fs.writeFileSync(vbs, windowsVbs(exe, tray));
     created.push(vbs);
+    // What "start with the computer" runs (lib/autostart.ts): the same tray, without the window.
+    const startup = path.join(bin, 'startup.vbs');
+    fs.writeFileSync(startup, windowsVbs(exe, tray, true));
+    created.push(startup);
     const r = await run('powershell.exe', psArgs(windowsInstallScript(exe, vbs, undefined, hasIco ? ico : exe)));
     if (r.code !== 0) throw new Error(`PowerShell failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`);
     created.push(...lines(r.stdout));
@@ -267,9 +274,11 @@ export async function uninstallShortcuts(opts: ShortcutOpts = {}): Promise<strin
     rmIf(path.join(binDir(home), 'launch.vbs'), removed);
     rmIf(path.join(binDir(home), 'icon.ico'), removed);
     rmIf(path.join(binDir(home), 'tray.ps1'), removed);
+    rmIf(path.join(binDir(home), 'startup.vbs'), removed);
   } else {
     rmIf(macAlias(home), removed);
     rmIf(macApp(home), removed);
+    rmIf(path.join(home, 'Library', 'LaunchAgents', 'io.github.williansaez.abap-adt-mcp.plist'), removed);
   }
   return removed;
 }

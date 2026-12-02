@@ -1182,7 +1182,10 @@ async function runConsole(): Promise<void> {
   // --native: the macOS application shows the console in its own window. It reads the address from
   // stdout, and this process leaves when the application does (its end of stdin closes).
   const native = process.argv.includes('--native');
+  // --no-window: started with the computer; the console waits in the background until it is opened.
+  const noWindow = process.argv.includes('--no-window');
   const show = (url: string): Promise<void> => new Promise((done) => {
+    if (noWindow) return done();
     if (!native) { openAppWindow(url); return done(); }
     process.stdout.write(url + '\n', () => done());
   });

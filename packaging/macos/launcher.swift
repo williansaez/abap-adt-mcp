@@ -29,7 +29,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     window.delegate = self
     window.isReleasedWhenClosed = false
     tray()
-    showConsole()
+    // --background: started with the computer. Only the menu bar item shows until the console is opened.
+    if CommandLine.arguments.contains("--background") { NSApp.setActivationPolicy(.accessory) } else { showConsole() }
     start()
   }
 

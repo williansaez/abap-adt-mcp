@@ -46,7 +46,9 @@ describe('windows tray', () => {
     expect(s).toContain("$exe = 'C:\\O''Brien\\abap-adt-mcp.exe'");
     expect(s).toContain("$lock = 'C:\\x\\console.lock'");
     expect(s).toContain("'Local\\abap-adt-mcp-tray'");
-    expect(s).toContain("-ArgumentList 'ui' -WindowStyle Hidden -PassThru"); // no --exit-when-closed: closing the window keeps it running
+    expect(s).toContain("-ArgumentList $startArgs -WindowStyle Hidden -PassThru"); // no --exit-when-closed: closing the window keeps it running
+    expect(s).toContain("@('ui', '--no-window')"); // started with the computer: no window
+    expect(windowsVbs('C:\\e.exe', 'C:\\tray.ps1', true)).toContain('tray.ps1"" -Background"');
     expect(s).not.toContain('--exit-when-closed');
     expect(s.endsWith('[System.Windows.Forms.Application]::Run()\r\n')).toBe(true);
   });

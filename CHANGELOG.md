@@ -331,6 +331,8 @@ Most installations need no change. These behave differently from 2.8.4:
 - **An update replaces an open console.** Opening the console while one from another build still runs (an update was installed with the window open) ends the old one and starts the new one.
 - **macOS application with its own window.** The shortcut is now a small native application: the console opens in a window of its own, the Dock shows the product icon, and closing the window keeps the app in the menu bar (Open console, Quit).
 - **Windows notification area icon.** The console window can be closed and the icon stays in the notification area, with Open console and Quit. The console window is an Edge or Chrome app window whose taskbar button shows the product icon.
+- **Windows setup program.** `abap-adt-mcp-setup-win-x64.exe` installs for the current user, without administrator rights, in English, Portuguese and German.
+- **Start with the computer.** A switch in Settings starts the installed application in the background when you sign in: the menu bar item on macOS, the notification area icon on Windows, without opening the console window.
 - **The trace switch turns itself off.** Ten minutes without a recorded request end the recording; the console shows the time left next to the switch. A trace set by `MCP_ADT_TRACE_FILE` is not affected.
 - New tools, described below: `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete`, `compareSystems`, `rapGenRun`, `rapGenList`, `fioriPreviewUrl`, `transportRemoveObjects`, `transportAddObjects`, `transportSortAndCompress`, `deletionCheck`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, `setIamObjectContent`, `publishIamObject`, `openConsole`; `editObjectSource` gains `jsonSet` and `jsonRemove`.
 

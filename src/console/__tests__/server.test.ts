@@ -466,7 +466,7 @@ describe('console server', () => {
       const h = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: true, env: {} });
       expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toEqual({ on: false, source: 'off' });
       expect((await call(h, 'GET', '/api/logs?kind=audit')).body.trace).toBeUndefined();
-      expect((await call(h, 'PUT', '/api/trace', { on: true })).body).toEqual({ on: true, source: 'switch' });
+      expect((await call(h, 'PUT', '/api/trace', { on: true })).body).toMatchObject({ on: true, source: 'switch' });
       expect(fs.existsSync(flag)).toBe(true);
       expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toMatchObject({ on: true, source: 'switch' });
       expect((await call(h, 'PUT', '/api/trace', { on: false })).body).toEqual({ on: false, source: 'off' });
@@ -646,5 +646,25 @@ describe('console server: settings', () => {
     await call(h, 'PUT', '/api/trace', { on: true });
     expect((await call(h, 'GET', '/api/settings')).body.trace).toMatchObject({ on: true, source: 'switch' });
     await call(h, 'PUT', '/api/trace', { on: false });
+  });
+});
+
+describe('console server: start with the computer', () => {
+  it('reports the state, changes it, and refuses a console opened by the agent', async () => {
+    let on = false;
+    const autostart = { state: async () => ({ supported: true, on }), set: async (v: boolean) => { on = v; return { supported: true, on }; } };
+    const base = { secrets: null, env: { SAP_SYSTEMS_FILE: '/nonexistent/s.json' }, home: fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-auto-')), autostart };
+    const h = await startConsole({ ...base, policyEditable: true, systemsFile: tmpFile() });
+    const agent = await startConsole({ ...base, policyEditable: false, systemsFile: tmpFile() });
+    try {
+      expect((await call(h, 'GET', '/api/settings')).body.autostart).toEqual({ supported: true, on: false });
+      expect((await call(h, 'PUT', '/api/autostart', { on: true })).body).toEqual({ supported: true, on: true });
+      expect((await call(h, 'PUT', '/api/autostart', { on: 'yes' })).status).toBe(400);
+      expect((await call(agent, 'PUT', '/api/autostart', { on: false })).status).toBe(403);
+      expect(on).toBe(true);
+    } finally {
+      await h.close();
+      await agent.close();
+    }
   });
 });
