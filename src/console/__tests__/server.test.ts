@@ -68,6 +68,16 @@ describe('console server', () => {
     expect(String(res.body)).toMatch(/<html/i);
   });
 
+  it('serves the application icon without a token, and the page links it', async () => {
+    const h = await start({ systemsFile: tmpFile() });
+    const icon = await call(h, 'GET', '/favicon.svg', undefined, { 'X-Console-Token': '' });
+    expect(icon.status).toBe(200);
+    expect(String(icon.body)).toMatch(/^<svg /);
+    const page = await call(h, 'GET', '/', undefined, { 'X-Console-Token': '' });
+    expect(String(page.body)).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
+    expect((await call(h, 'GET', '/api/state', undefined, { 'X-Console-Token': '' })).status).toBe(401);
+  });
+
   it('initial state without file', async () => {
     const h = await start({ systemsFile: tmpFile() });
     const res = await call(h, 'GET', '/api/state');

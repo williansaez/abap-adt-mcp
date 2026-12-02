@@ -66,7 +66,7 @@ h1:focus{outline:none}
 .bar{border-bottom:1px solid var(--border)}
 .bar .wrap{display:flex;align-items:center;gap:0 24px;min-height:48px}
 .brand{display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
-.brand .ic{width:18px;height:18px}
+.brand img{width:20px;height:20px;display:block}
 .nav{display:flex;gap:4px;flex:1}
 .nav a{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border-radius:var(--r-ctl);color:var(--muted);font-weight:500;text-decoration:none;transition:background-color .12s ease-out,color .12s ease-out}
 .nav a:hover{color:var(--text);background:var(--raised)}
@@ -365,8 +365,7 @@ legend{margin-bottom:6px}
 `;
 
 const SPRITE = `<svg class="sprite" aria-hidden="true">
-  <symbol id="i-mark" viewBox="0 0 16 16"><rect x="1.75" y="3.75" width="6" height="8.5" rx="1.5"/><path d="M7.75 8h2.5"/><circle cx="12.25" cy="8" r="2"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
   <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.25" y="7" width="9.5" height="6.5" rx="1.5"/><path d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7"/></symbol>
   <symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
   <symbol id="i-chev-r" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></symbol>
@@ -2015,13 +2014,13 @@ export const PAGE_HTML = `<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
-<title>ABAP ADT MCP</title><style>${CSS}</style></head>
+<title>ABAP ADT MCP</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body>
 ${SPRITE}
 <svg class="ic" id="icp" aria-hidden="true" hidden><use href="#i-plus"/></svg>
 <a class="skip" href="#m" id="skip">Skip to content</a>
 <header class="bar"><div class="wrap">
-  <span class="brand"><svg class="ic" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">ABAP ADT MCP</span></span>
+  <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20"><span translate="no">ABAP ADT MCP</span></span>
   <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a></nav>
   <a class="gear" id="settings" href="#/settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
   <span class="select"><select id="lang" aria-label="Display language"><option value="en">English</option><option value="pt-BR">Português</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>

@@ -5,6 +5,7 @@
  * rebinding). Only SSO entries are created or edited here; policy fields are
  * read-only when the console was opened by the agent (openConsole).
  */
+import { APP_ICON_SVG } from '../lib/appIcon.js';
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
@@ -406,6 +407,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     }
     if (!req.url?.startsWith('/api/')) {
       if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) return send(200, PAGE_HTML, 'text/html; charset=utf-8');
+      if (req.method === 'GET' && req.url === '/favicon.svg') return send(200, APP_ICON_SVG, 'image/svg+xml');
       return send(404, { error: 'Not found' });
     }
     const given = Buffer.from(String(req.headers['x-console-token'] || ''));

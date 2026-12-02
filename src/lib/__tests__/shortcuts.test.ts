@@ -42,7 +42,8 @@ describe('mac builders', () => {
     const p = macInfoPlist();
     expect(p).toContain('<key>LSUIElement</key><true/>');
     expect(p).toContain('io.github.williansaez.abap-adt-mcp.launcher');
-    expect(p).not.toContain('CFBundleIconFile');
+    expect(p).toContain('<key>CFBundleIconFile</key><string>icon</string>');
+    expect(macInfoPlist(false)).not.toContain('CFBundleIconFile');
     expect(macLauncherScript('/a b/abap-adt-mcp')).toBe('#!/bin/sh\nexec "/a b/abap-adt-mcp" ui --exit-when-closed >/dev/null 2>&1\n');
   });
 });
@@ -120,4 +121,55 @@ describe('installShortcuts on windows (fake runner)', () => {
 
 it('throws on linux', async () => {
   await expect(installShortcuts('/x', { platform: 'linux' })).rejects.toThrow(/not supported/);
+});
+
+describe('application icon', () => {
+  const icon = (name: string) => Buffer.from('ICON:' + name);
+  const assets = path.join(__dirname, '..', '..', '..', 'assets');
+
+  it('ships icon files with the right headers and an embedded SVG equal to the file', () => {
+    expect(fs.readFileSync(path.join(assets, 'icon.ico')).subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
+    expect(fs.readFileSync(path.join(assets, 'icon.icns')).subarray(0, 4).toString('ascii')).toBe('icns');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect(require('../appIcon').APP_ICON_SVG).toBe(fs.readFileSync(path.join(assets, 'icon.svg'), 'utf8'));
+  });
+
+  it('macOS: puts the icns in the app and names it in Info.plist', async () => {
+    const home = tmpHome();
+    const exe = path.join(home, 'src-exe');
+    fs.writeFileSync(exe, 'x');
+    await installShortcuts(exe, { home, platform: 'darwin', run: fakeRun().run, icon });
+    const app = path.join(home, 'Applications', 'ABAP ADT MCP.app', 'Contents');
+    expect(fs.readFileSync(path.join(app, 'Resources', 'icon.icns'), 'utf8')).toBe('ICON:icon.icns');
+    expect(fs.readFileSync(path.join(app, 'Info.plist'), 'utf8')).toContain('<key>CFBundleIconFile</key><string>icon</string>');
+  });
+
+  it('Windows: the shortcut and the uninstall entry point at the ico, and uninstall removes it', async () => {
+    const home = tmpHome();
+    const exe = path.join(home, 'src-exe');
+    fs.writeFileSync(exe, 'x');
+    const { run, calls } = fakeRun();
+    await installShortcuts(exe, { home, platform: 'win32', run, icon });
+    const ico = path.join(binDir(home), 'icon.ico');
+    expect(fs.readFileSync(ico, 'utf8')).toBe('ICON:icon.ico');
+    const script = calls[0][calls[0].length - 1];
+    expect(script).toContain(`$icon = '${ico}'`);
+    expect(script).toContain("$s.IconLocation = $icon + ',0'");
+    expect(script).toContain('-Name DisplayIcon -Value $icon');
+    await uninstallShortcuts({ home, platform: 'win32', run });
+    expect(fs.existsSync(ico)).toBe(false);
+  });
+
+  it('still installs when the icon cannot be read', async () => {
+    const boom = () => { throw new Error('no icon'); };
+    const mac = tmpHome();
+    fs.writeFileSync(path.join(mac, 'e'), 'x');
+    await installShortcuts(path.join(mac, 'e'), { home: mac, platform: 'darwin', run: fakeRun().run, icon: boom });
+    expect(fs.readFileSync(path.join(mac, 'Applications', 'ABAP ADT MCP.app', 'Contents', 'Info.plist'), 'utf8')).not.toContain('CFBundleIconFile');
+    const win = tmpHome();
+    fs.writeFileSync(path.join(win, 'e'), 'x');
+    const { run, calls } = fakeRun();
+    await installShortcuts(path.join(win, 'e'), { home: win, platform: 'win32', run, icon: boom });
+    expect(calls[0][calls[0].length - 1]).toContain(`$icon = '${path.join(binDir(win), 'abap-adt-mcp.exe')}'`);
+  });
 });

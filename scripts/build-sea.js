@@ -26,6 +26,8 @@ const config = path.join(out, 'sea-config.json');
 fs.writeFileSync(config, JSON.stringify({
   main: path.join(out, 'main.js'), output: path.join(out, name),
   disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false,
+  // shortcuts.ts reads these with node:sea getAsset
+  assets: Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])),
 }, null, 2));
 
 const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });

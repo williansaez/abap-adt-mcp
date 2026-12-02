@@ -6,7 +6,24 @@ import { execFile } from 'child_process';
 export const SHORTCUT_NAME = 'ABAP ADT MCP';
 
 export type Runner = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
-export interface ShortcutOpts { home?: string; platform?: NodeJS.Platform; run?: Runner }
+export type IconName = 'icon.icns' | 'icon.ico';
+export type IconReader = (name: IconName) => Buffer;
+export interface ShortcutOpts { home?: string; platform?: NodeJS.Platform; run?: Runner; icon?: IconReader }
+
+// The single executable carries the icons as SEA assets; the npm package has them in assets/ next to dist/.
+const defaultIcon: IconReader = (name) =>
+  (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true
+    ? Buffer.from(require('node:sea').getAsset(name))
+    : fs.readFileSync(path.join(__dirname, '..', '..', 'assets', name));
+
+/** Write the icon next to the shortcut; a missing icon never stops the install. */
+function writeIcon(read: IconReader, name: IconName, target: string): boolean {
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, read(name));
+    return true;
+  } catch { return false; }
+}
 
 const defaultRun: Runner = (cmd, args) =>
   new Promise((resolve) => {
@@ -34,18 +51,19 @@ export function windowsVbs(exe: string): string {
 
 const PS_FOLDERS = `@([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))`;
 
-export function windowsInstallScript(exe: string, vbs: string, wscript = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe')): string {
+export function windowsInstallScript(exe: string, vbs: string, wscript = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe'), ico = exe): string {
   return [
     `$ErrorActionPreference = 'Stop'`,
     `$exe = ${psq(exe)}`,
     `$vbs = ${psq(vbs)}`,
+    `$icon = ${psq(ico)}`,
     `$wsh = New-Object -ComObject WScript.Shell`,
     `foreach ($dir in ${PS_FOLDERS}) {`,
     `  $lnk = Join-Path $dir ${psq(SHORTCUT_NAME + '.lnk')}`,
     `  $s = $wsh.CreateShortcut($lnk)`,
     `  $s.TargetPath = ${psq(wscript)}`,
     `  $s.Arguments = '"' + $vbs + '"'`,
-    `  $s.IconLocation = $exe + ',0'`,
+    `  $s.IconLocation = $icon + ',0'`,
     `  $s.Description = ${psq(SHORTCUT_NAME)}`,
     `  $s.Save()`,
     `  Write-Output $lnk`,
@@ -53,7 +71,7 @@ export function windowsInstallScript(exe: string, vbs: string, wscript = path.wi
     `$k = ${psq(UNINSTALL_KEY)}`,
     `New-Item -Path $k -Force | Out-Null`,
     `Set-ItemProperty -Path $k -Name DisplayName -Value ${psq(SHORTCUT_NAME)}`,
-    `Set-ItemProperty -Path $k -Name DisplayIcon -Value $exe`,
+    `Set-ItemProperty -Path $k -Name DisplayIcon -Value $icon`,
     `Set-ItemProperty -Path $k -Name Publisher -Value 'Willian Saez'`,
     `Set-ItemProperty -Path $k -Name UninstallString -Value ('"' + $exe + '" uninstall')`,
     `Set-ItemProperty -Path $k -Name NoModify -Value 1 -Type DWord`,
@@ -79,7 +97,7 @@ const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolea
 
 // ---- macOS (pure builders) ----
 
-export function macInfoPlist(): string {
+export function macInfoPlist(icon = true): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -88,7 +106,7 @@ export function macInfoPlist(): string {
   <key>CFBundleDisplayName</key><string>${SHORTCUT_NAME}</string>
   <key>CFBundleIdentifier</key><string>io.github.williansaez.abap-adt-mcp.launcher</string>
   <key>CFBundleExecutable</key><string>launcher</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
+${icon ? '  <key>CFBundleIconFile</key><string>icon</string>\n' : ''}  <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>
@@ -132,7 +150,7 @@ const macAlias = (home: string) => path.join(home, 'Desktop', SHORTCUT_NAME);
 // ---- public API ----
 
 export async function installShortcuts(exePath: string, opts: ShortcutOpts = {}): Promise<string[]> {
-  const { home = os.homedir(), platform = process.platform, run = defaultRun } = opts;
+  const { home = os.homedir(), platform = process.platform, run = defaultRun, icon = defaultIcon } = opts;
   if (platform !== 'win32' && platform !== 'darwin') unsupported(platform);
   const bin = binDir(home);
   const exe = path.join(bin, exeName(platform));
@@ -143,7 +161,10 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
     const vbs = path.join(bin, 'launch.vbs');
     fs.writeFileSync(vbs, windowsVbs(exe));
     created.push(vbs);
-    const r = await run('powershell.exe', psArgs(windowsInstallScript(exe, vbs)));
+    const ico = path.join(bin, 'icon.ico');
+    const hasIco = writeIcon(icon, 'icon.ico', ico);
+    if (hasIco) created.push(ico);
+    const r = await run('powershell.exe', psArgs(windowsInstallScript(exe, vbs, undefined, hasIco ? ico : exe)));
     if (r.code !== 0) throw new Error(`PowerShell failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`);
     created.push(...lines(r.stdout));
     return created;
@@ -152,7 +173,8 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
   const app = macApp(home);
   const launcher = path.join(app, 'Contents', 'MacOS', 'launcher');
   fs.mkdirSync(path.dirname(launcher), { recursive: true });
-  fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), macInfoPlist());
+  const hasIcns = writeIcon(icon, 'icon.icns', path.join(app, 'Contents', 'Resources', 'icon.icns'));
+  fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), macInfoPlist(hasIcns));
   fs.writeFileSync(launcher, macLauncherScript(exe));
   fs.chmodSync(launcher, 0o755);
   created.push(app);
@@ -184,6 +206,7 @@ export async function uninstallShortcuts(opts: ShortcutOpts = {}): Promise<strin
     if (r.code !== 0) throw new Error(`PowerShell failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`);
     removed.push(...lines(r.stdout));
     rmIf(path.join(binDir(home), 'launch.vbs'), removed);
+    rmIf(path.join(binDir(home), 'icon.ico'), removed);
   } else {
     rmIf(macAlias(home), removed);
     rmIf(macApp(home), removed);
