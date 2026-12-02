@@ -84,7 +84,7 @@ Most installations need no change. These behave differently from 2.8.4:
 - The `publishStatus` of an IAM App already reads `p` right after creation, so `iamPublishStatus` reports `published` only for catalogs.
 
 #### Dynamic logpoints and cross-system compare
-- New tools `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete` (toolset `runtime`): dynamic logpoints as in Eclipse ADT. Log a variable, a stack trace, an SQL or table buffer trace at a source line without a code change, then read the recorded values. `logpointCreate` builds the location from the source URL and line; that format is not yet verified against an Eclipse capture.
+- New tools `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete` (toolset `runtime`): dynamic logpoints as in Eclipse ADT. Log a variable, a stack trace, an SQL or table buffer trace at a source line without a code change, then read the recorded values.
 - New server tool `compareSystems`: diff one object source between two destinations (Eclipse "Compare With > Other system"). Each side is read through `getObjectSource`, so login, policy and platform gates apply as usual.
 
 #### Objects kept as JSON: create, validate, actions, file formats export

@@ -23,7 +23,7 @@ export class LogpointHandlers extends BaseHandler {
             },
             {
                 name: 'logpointCreate',
-                description: 'Create a dynamic logpoint at a source line, so a running program logs values there without a code change (like Eclipse "Add Dynamic Logpoint"). Types: SimpleVariable (log the expression in subKey, e.g. "LV_BUKRS"), StackTrace, SqlTrace, TableBufferTrace, UserDefined (subKey = grouping key expression, fields = logged fields expression). It expires after activeHours (default 24); read the result with logpoints then logpointLogs. The location format is built from objectSourceUrl and line and is not yet verified against an Eclipse capture.',
+                description: 'Create a dynamic logpoint at a source line, so a running program logs values there without a code change (like Eclipse "Add Dynamic Logpoint"). Types: SimpleVariable (log the expression in subKey, e.g. "LV_BUKRS"), StackTrace, SqlTrace, TableBufferTrace, UserDefined (subKey = grouping key expression, fields = logged fields expression). It expires after activeHours (default 24); read the result with logpoints then logpointLogs.',
                 inputSchema: {
                     type: 'object',
                     properties: {

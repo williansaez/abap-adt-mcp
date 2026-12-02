@@ -2831,7 +2831,7 @@ List the dynamic logpoints of a user (default: the logged-on user), with locatio
 
 ✏️ Logpoint Create · toolset `runtime` · writes
 
-Create a dynamic logpoint at a source line, so a running program logs values there without a code change (like Eclipse "Add Dynamic Logpoint"). Types: SimpleVariable (log the expression in subKey, e.g. "LV_BUKRS"), StackTrace, SqlTrace, TableBufferTrace, UserDefined (subKey = grouping key expression, fields = logged fields expression). It expires after activeHours (default 24); read the result with logpoints then logpointLogs. The location format is built from objectSourceUrl and line and is not yet verified against an Eclipse capture.
+Create a dynamic logpoint at a source line, so a running program logs values there without a code change (like Eclipse "Add Dynamic Logpoint"). Types: SimpleVariable (log the expression in subKey, e.g. "LV_BUKRS"), StackTrace, SqlTrace, TableBufferTrace, UserDefined (subKey = grouping key expression, fields = logged fields expression). It expires after activeHours (default 24); read the result with logpoints then logpointLogs.
 
 | Parameter | Type | Required | Description | Example |
 |---|---|---|---|---|
