@@ -35,10 +35,37 @@ if (!browser) { console.error('gen-icons: no Chrome or Edge found'); process.exi
   }
   execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(assets, 'icon.icns')]);
 
-  // .ico: ICONDIR, one ICONDIRENTRY per image, then the PNG files as they are.
+  // .ico: ICONDIR, one ICONDIRENTRY per image, then the images. 256 px is a PNG; the small sizes are
+  // 32-bit bitmaps, the form every Windows shell reads (shortcuts and the icon inside the .exe).
+  const rgba = (size) => page.evaluate(async (text, n) => {
+    const img = new Image();
+    img.src = 'data:image/svg+xml;base64,' + btoa(text);
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, n, n);
+    return Array.from(g.getImageData(0, 0, n, n).data);
+  }, svg, size);
+  const bitmap = async (n) => {
+    const px = await rgba(n);
+    const maskRow = Math.ceil(n / 32) * 4;
+    const out = Buffer.alloc(40 + n * n * 4 + maskRow * n); // the AND mask stays zero: alpha does the work
+    out.writeUInt32LE(40, 0);
+    out.writeInt32LE(n, 4);
+    out.writeInt32LE(n * 2, 8); // colour rows plus mask rows
+    out.writeUInt16LE(1, 12);
+    out.writeUInt16LE(32, 14);
+    out.writeUInt32LE(n * n * 4 + maskRow * n, 20);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4, o = 40 + ((n - 1 - y) * n + x) * 4; // bottom-up, BGRA
+      out[o] = px[i + 2]; out[o + 1] = px[i + 1]; out[o + 2] = px[i]; out[o + 3] = px[i + 3];
+    }
+    return out;
+  };
   const sizes = [16, 32, 48, 256];
   const images = [];
-  for (const s of sizes) images.push(Buffer.from(await png(s)));
+  for (const s of sizes) images.push(s === 256 ? Buffer.from(await png(s)) : await bitmap(s));
   const head = Buffer.alloc(6 + 16 * sizes.length);
   head.writeUInt16LE(1, 2);
   head.writeUInt16LE(sizes.length, 4);

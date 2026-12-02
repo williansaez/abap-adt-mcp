@@ -22,16 +22,34 @@ require('esbuild').buildSync({
   outfile: path.join(out, 'main.js'), logLevel: 'warning',
 });
 
-const config = path.join(out, 'sea-config.json');
-fs.writeFileSync(config, JSON.stringify({
-  main: path.join(out, 'main.js'), output: path.join(out, name),
-  disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false,
-  // shortcuts.ts reads these with node:sea getAsset
-  assets: Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])),
-}, null, 2));
+// Windows shows the icon stored inside the .exe, which is node's own unless the base binary gets ours
+// before the blob is injected. Returns the path of that base binary.
+async function nodeWithIcon() {
+  const R = await import('resedit');
+  const exe = R.NtExecutable.from(fs.readFileSync(process.execPath), { ignoreCert: true });
+  const res = R.NtExecutableResource.from(exe);
+  const group = R.Resource.IconGroupEntry.fromEntries(res.entries)[0];
+  const icons = R.Data.IconFile.from(fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.ico'))).icons.map((i) => i.data);
+  R.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group ? group.id : 1, group ? group.lang : 1033, icons);
+  res.outputResource(exe);
+  const base = path.join(out, 'node-with-icon.exe');
+  fs.writeFileSync(base, Buffer.from(exe.generate()));
+  return base;
+}
 
-const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
-if (r.status !== 0) fail('node --build-sea failed (needs Node 26 or newer, official build)');
-console.log('built', path.join(out, name));
+(async () => {
+  const config = path.join(out, 'sea-config.json');
+  fs.writeFileSync(config, JSON.stringify({
+    main: path.join(out, 'main.js'), output: path.join(out, name),
+    ...(process.platform === 'win32' ? { executable: await nodeWithIcon() } : {}),
+    disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false,
+    // shortcuts.ts reads these with node:sea getAsset
+    assets: Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])),
+  }, null, 2));
+
+  const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
+  if (r.status !== 0) fail('node --build-sea failed (needs Node 26 or newer, official build)');
+  console.log('built', path.join(out, name));
+})().catch((e) => fail(e.message));
 
 function fail(msg) { console.error('build-sea: ' + msg); process.exit(1); }
