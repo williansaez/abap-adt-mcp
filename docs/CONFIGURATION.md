@@ -687,7 +687,7 @@ For people who do not work with environment variables, the console has a **Setti
 The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
 
 - **A variable set from outside wins.** At startup the server copies a value from the file into its environment only when that variable is not already set (by the host configuration, the shell or a `.env` file). The console shows such a setting as "Fixed by the server configuration" and refuses to change it.
-- **It applies at the next start.** There is no live reload: close and reopen the assistant (or restart the server) after saving.
+- **It applies without a restart.** A running server reads the file again a few seconds after it is saved: read-only, the audit log, the toolsets (the client is told the tool list changed; a call to a toolset that was turned off is refused at once either way), the request time limit (each destination reconnects after its calls in flight end) and the two paths.
 - **Only from a console you open yourself.** A console opened by the agent (`openConsole`) shows the settings and cannot change them.
 - **A broken file never stops the server.** A file that is not valid JSON, or a value that is not allowed, is ignored and reported once on stderr and as a warning on the Settings screen. Unknown keys are ignored and dropped at the next save.
 

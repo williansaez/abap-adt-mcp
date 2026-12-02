@@ -1651,8 +1651,8 @@ function paintLog(kind) {
 // The trace switch, on the Trace tab and on the Settings screen: one switch, one state { on, source } (GET /api/logs?kind=trace or GET /api/settings).
 let trSt = null, trw = null; // the state, and the switch and note on screen
 function traceSwitch() {
-  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', 'aria-describedby': 'tr-sw-d', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')) };
-  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch')), trw.sw, $('span', { class: 'sd', id: 'tr-sw-d' }, t('traceHelp'))), trw.note);
+  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')) };
+  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch')), trw.sw), trw.note);
 }
 function paintTrace() {
   if (!trw) return;
@@ -1795,7 +1795,7 @@ function logsScreen(page, r) {
   const tab = (k, key) => $('button', { type: 'button', 'aria-pressed': String(kind === k), 'data-k': 'lg-tab-' + k, onclick: () => { location.hash = k === 'trace' ? '#/logs/trace' : '#/logs'; } }, t(key));
   page.append(lu.banner, head(t('logsTitle'), lu.refresh, lu.exp), lu.exportSlot,
     $('div', { class: 'tabs', role: 'group', 'aria-label': t('logsKind') }, tab('audit', 'logsAudit'), tab('trace', 'logsTrace')),
-    $('p', { class: 'sub' }, t(kind === 'audit' ? 'logsAuditSub' : 'logsTraceSub')), ...(lu.swBox ? [lu.swBox] : []), lu.fileline, lu.clearSlot, lu.locked, lu.filters, lu.body);
+    ...(lu.swBox ? [lu.swBox] : []), lu.fileline, lu.clearSlot, lu.locked, lu.filters, lu.body);
   footExtra = [lu.updated];
   if (lgExport) lu.exportSlot.replaceChildren(exportPanel());
   if (lgClearAsk && lg.page) lu.clearSlot.replaceChildren(clearPanel());
@@ -1912,7 +1912,7 @@ function settingsScreen(page) {
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
-    stSection('sDiag', 'sDiagText', traceSwitch(), $('p', { class: 'hint' }, t('settingsNow'))),
+    stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
     stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg)));
   ST.save = $('button', { class: 'btn primary', type: 'button', 'data-k': 'st-save', onclick: stSave }, ST.busy ? [icon('spin', 'lamp busy'), t('settingsSave')] : t('settingsSave'));

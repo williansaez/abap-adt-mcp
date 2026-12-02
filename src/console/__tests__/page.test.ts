@@ -87,7 +87,7 @@ describe('console page', () => {
 
   it('has the trace switch in both languages, never asks for an environment variable, and uses the switch markup', () => {
     for (const [name, lang] of Object.entries(MESSAGES) as [string, Record<string, string>][]) {
-      for (const k of ['traceSwitch', 'traceHelp', 'traceFixed', 'traceLocked', 'logsOffTraceTitle', 'logsOffTrace']) {
+      for (const k of ['traceSwitch', 'traceFixed', 'traceLocked', 'logsOffTraceTitle', 'logsOffTrace']) {
         expect({ name, k, ok: !!lang[k] }).toEqual({ name, k, ok: true });
         expect(lang[k]).not.toMatch(/MCP_|variable|variável|ambiente|environment/i);
       }
@@ -96,8 +96,6 @@ describe('console page', () => {
     expect(MESSAGES['pt-BR'].traceSwitch).toBe('Gravar requisições ao SAP');
     expect(MESSAGES.en.traceFixed).toBe('Turned on by the server configuration');
     expect(MESSAGES['pt-BR'].traceFixed).toBe('Ligado pela configuração do servidor');
-    expect(MESSAGES.en.traceHelp).toContain('10 MB');
-    expect(MESSAGES['pt-BR'].traceHelp).toContain('10 MB');
     expect(PAGE_HTML).toContain("class: 'sw', for: 'tr-sw'");
     expect(PAGE_HTML).toContain("role: 'switch'");
     expect(PAGE_HTML).toContain("'/api/trace'");
@@ -105,7 +103,7 @@ describe('console page', () => {
 
   describe('settings screen', () => {
     const langs = Object.entries(MESSAGES) as [string, Record<string, string>][];
-    const KEYS = ['navSettings', 'settingsTitle', 'settingsSub', 'settingsSave', 'settingsSaved', 'settingsLocked', 'settingsFixed', 'settingsNow', 'settingsDiscardNote', 'sSafety', 'sDiag', 'sTools', 'sAdv',
+    const KEYS = ['navSettings', 'settingsTitle', 'settingsSub', 'settingsSave', 'settingsSaved', 'settingsLocked', 'settingsFixed', 'settingsDiscardNote', 'sSafety', 'sDiag', 'sTools', 'sAdv',
       ...['readOnly', 'audit', 'requestTimeoutSeconds', 'exportRoot', 'browserPath'].flatMap((k) => [`st_${k}`, `sh_${k}`]),
       ...settableToolsets().flatMap((n) => [`ts_${n}`, `tsd_${n}`])];
 
@@ -128,7 +126,7 @@ describe('console page', () => {
       }
       expect(MESSAGES.en.navSettings).toBe('Settings');
       expect(MESSAGES['pt-BR'].navSettings).toBe('Configurações');
-      expect(MESSAGES['pt-BR'].settingsSaved).toBe('Salvo. Vale na próxima vez que o servidor iniciar: feche e abra de novo o seu assistente.');
+      expect(MESSAGES['pt-BR'].settingsSaved).toBe('Salvo. Vale em alguns segundos.');
       expect(MESSAGES.en.settingsFixed).toBe('Fixed by the server configuration');
       expect(MESSAGES['pt-BR'].settingsFixed).toBe('Fixado pela configuração do servidor');
       expect(MESSAGES['pt-BR'].st_readOnly).toBe('Somente leitura em todos os sistemas');

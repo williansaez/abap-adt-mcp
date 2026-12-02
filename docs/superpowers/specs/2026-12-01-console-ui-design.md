@@ -620,7 +620,6 @@ The question this screen answers: what failed, and why. So it opens on the audit
 
 - Title row: `h1` = `logsTitle`. Right: `refresh` (default button, `i-refresh`), `exportOpen` (default button, `i-download`, `aria-expanded`). Export is hidden when the log does not exist.
 - Tabs (`aria-label` = `logsKind`): `logsAudit`, `logsTrace`. They are links in behaviour: clicking sets the hash to `#/logs` or `#/logs/trace`.
-- One description line (`.sub`): `logsAuditSub` or `logsTraceSub`.
 - File line: `file`, the response's `file` in `.path`, its size (section 7.6), and at the right the Clear control (section 7.5). Size and Clear are hidden when the log does not exist.
 
 ### 7.2 Filters (`.filters`, one wrapping row)
@@ -716,7 +715,7 @@ Message: `logsFooter` (idle), or `exportDone` / `clearDone` (done state). Right:
 
 ## 7b. Settings screen (`#/settings`)
 
-A **Settings** (pt-BR: Configurações) button sits in the top bar immediately left of the language select, with the gear icon `i-gear` and its text, and is marked `aria-current="page"` on this route like the navigation links. The screen holds the server-wide options that used to exist only as environment variables, in four cards, each with a title and one plain line on the left and its controls on the right: **Safety** (read-only on all systems, audit), **Diagnostics** (the HTTP trace switch, the same component as on the Trace tab, acting at once), **Tools** (one switch per toolset, on meaning enabled) and **Advanced** (request time limit, export folder, browser program, text boxes with "e.g." placeholders). No visible text names an environment variable. The data comes from `GET /api/settings` and goes back in one `PUT /api/settings`; the single **Save settings** button sits in the status bar, disabled until something changed, and a successful save shows the notice that the values apply the next time the server starts. A setting fixed by the server configuration is shown disabled with "Fixed by the server configuration". In a console opened by the agent every control is disabled under the usual "open the console yourself" banner. Leaving the screen with unsaved changes shows the same question strip as the system dialog (Discard changes? Keep editing, Discard). A refused field is explained under that field.
+A **Settings** (pt-BR: Configurações) button sits in the top bar immediately left of the language select, with the gear icon `i-gear` and its text, and is marked `aria-current="page"` on this route like the navigation links. The screen holds the server-wide options that used to exist only as environment variables, in four cards, each with a title and one plain line on the left and its controls on the right: **Safety** (read-only on all systems, audit), **Diagnostics** (the HTTP trace switch, the same component as on the Trace tab, acting at once), **Tools** (one switch per toolset, on meaning enabled) and **Advanced** (request time limit, export folder, browser program, text boxes with "e.g." placeholders). No visible text names an environment variable. The data comes from `GET /api/settings` and goes back in one `PUT /api/settings`; the single **Save settings** button sits in the status bar, disabled until something changed, and a successful save shows the notice that the values apply in a few seconds (the running server watches the file). A setting fixed by the server configuration is shown disabled with "Fixed by the server configuration". In a console opened by the agent every control is disabled under the usual "open the console yourself" banner. Leaving the screen with unsaved changes shows the same question strip as the system dialog (Discard changes? Keep editing, Discard). A refused field is explained under that field.
 
 ## 8. Motion and micro-interactions
 
@@ -1103,8 +1102,6 @@ In the TypeScript source the Windows path needs doubled backslashes: `'%APPDATA%
 | `logsKind` | Log | Registro | N |
 | `logsAudit` | Audit | Auditoria | N |
 | `logsTrace` | HTTP trace | Trace HTTP | N |
-| `logsAuditSub` | Every tool the agent called, and how it ended. | Cada ferramenta que o agente chamou, e como terminou. | N |
-| `logsTraceSub` | Every HTTP request the server sent to SAP, and the answer. | Cada requisição HTTP que o servidor enviou ao SAP, e a resposta. | N |
 | `logsProblems` | Problems | Problemas | N |
 | `logsAll` | All | Tudo | N |
 | `logsSystem` | System | Sistema | N |

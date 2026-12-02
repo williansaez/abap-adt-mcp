@@ -26,11 +26,11 @@ import { getSso2Cookies } from './lib/sso2TicketProvider.js';
 import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
 import { watchSystemsFile } from './lib/systemsWatch.js';
 import { startupMode } from './lib/startupMode.js';
-import { applySettings } from './lib/settings.js';
+import { applySettings, settingsFile } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
-import { readLiveLock, writeLock, removeLock } from './lib/consoleLock.js';
+import { readLiveLock, writeLock, removeLock, stopProcess } from './lib/consoleLock.js';
 import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
@@ -229,6 +229,8 @@ export class AbapAdtServer extends Server {
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
   private stopSystemsWatch?: () => void;
+  private stopSettingsWatch?: () => void;
+  private home = os.homedir();
   private reloading: Promise<unknown> = Promise.resolve();
   private console?: Promise<ConsoleHandle>;
 
@@ -301,6 +303,42 @@ export class AbapAdtServer extends Server {
     if (configSource() === 'file') {
       this.stopSystemsWatch = watchSystemsFile(systemsFilePath(), () => { void this.reloadSystems(); });
     }
+    // So does saving the console's Settings screen.
+    this.stopSettingsWatch = watchSystemsFile(settingsFile(this.home), () => { void this.reloadSettings(); });
+  }
+
+  /**
+   * Apply the settings file without a restart: read-only, audit, toolsets, the
+   * request time limit, and the folders (those are read at each use). Serialized
+   * with reloadSystems, since read-only changes the policy of every system.
+   */
+  reloadSettings(): Promise<void> {
+    const run = this.reloading.then(async () => {
+      applySettings(process.env, this.home, (m) => console.error(`[abap-adt-mcp] ${m}`));
+      this.audit = new AuditLog(auditFilePath(), redactSecrets);
+      const before = this.toolsets.active.join(',');
+      this.toolsets = resolveToolsets();
+      this.toolSchemas = undefined;
+      const timeout = requestTimeoutMs();
+      if (timeout !== this.requestTimeoutMs) {
+        this.requestTimeoutMs = timeout;
+        // A connection keeps the limit it was built with: each destination closes when its calls in
+        // flight end, and its next call connects with the new limit.
+        const open = [...this.pool.entries()];
+        this.pool.clear();
+        for (const [name, dest] of open) {
+          await dest.queue.catch(() => undefined);
+          await this.closeDestination(name, dest);
+        }
+      }
+      await this.applySystems();
+      console.error('[abap-adt-mcp] settings applied');
+      if (before !== this.toolsets.active.join(',')) {
+        try { await this.sendToolListChanged(); } catch { /* no client connected yet */ }
+      }
+    });
+    this.reloading = run.catch(() => undefined);
+    return run;
   }
 
   /**
@@ -519,6 +557,7 @@ export class AbapAdtServer extends Server {
   async close(): Promise<void> {
     this.stopResumeWatch?.();
     this.stopSystemsWatch?.();
+    this.stopSettingsWatch?.();
     if (this.console) { const c = this.console; this.console = undefined; await c.then((h) => h.close(), () => undefined); }
     for (const [name, dest] of [...this.pool.entries()]) await this.closeDestination(name, dest);
     this.pool.clear();
@@ -986,7 +1025,7 @@ export class AbapAdtServer extends Server {
     if (handlerKey && !this.toolsets.enabledTools.has(name)) {
       const ts = this.toolsets.toolsetOf.get(name);
       throw new McpError(ErrorCode.MethodNotFound,
-        `Tool ${name} belongs to toolset "${ts}", which is not enabled (active: ${this.toolsets.active.join(', ')}). Start the server with MCP_TOOLSETS including "${ts}" (or MCP_TOOLSETS=all).`);
+        `Tool ${name} belongs to toolset "${ts}", which is not enabled (active: ${this.toolsets.active.join(', ')}). The user can turn it on in the console's Settings screen (or set MCP_TOOLSETS to include "${ts}").`);
     }
 
     // Everything from here on may talk to SAP through the destination's single
@@ -1131,21 +1170,35 @@ function isSea(): boolean {
 }
 
 /** The console: reuse a running one (second click), else start one, open its window and, with --exit-when-closed, stop when the page goes away. */
+/** What runs the console: the version, plus the content of the executable when it is the standalone one (a rebuilt 3.0.0 is another build). */
+function consoleBuildId(): string {
+  if (!isSea()) return PACKAGE_VERSION;
+  try { return `${PACKAGE_VERSION}:${crypto.createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex').slice(0, 16)}`; }
+  catch { return PACKAGE_VERSION; }
+}
+
 async function runConsole(): Promise<void> {
   const exitWhenClosed = process.argv.includes('--exit-when-closed');
+  const build = consoleBuildId();
   const lock = readLiveLock();
   if (lock) {
+    let url: string | undefined;
     try {
       const res = await fetch(`http://127.0.0.1:${lock.port}/api/launch`, { method: 'POST', headers: { 'X-Console-Token': lock.token }, signal: AbortSignal.timeout(3000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const url = String(((await res.json()) as any).url);
+      const link = String(((await res.json()) as any).url);
       // Whatever listens on that port now is not trusted: only the local launch link is opened.
-      if (!url.startsWith(`http://127.0.0.1:${lock.port}/launch/`) || /[\s"&|<>^`]/.test(url)) throw new Error('unexpected launch address');
+      if (!link.startsWith(`http://127.0.0.1:${lock.port}/launch/`) || /[\s"&|<>^`]/.test(link)) throw new Error('unexpected launch address');
+      url = link;
+    } catch { /* not a console of ours any more */ }
+    if (url && lock.build === build) {
       openAppWindow(url);
       process.exit(0);
-    } catch {
-      removeLock(lock.pid);
     }
+    // The console that answered with our token is another build: an update was installed while it
+    // was open. It leaves and this one takes its place, so the user never sees the old version.
+    if (url) await stopProcess(lock.pid);
+    removeLock(lock.pid);
   }
   // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
   if (process.argv.length <= 2 && isSea() && path.dirname(process.execPath) !== binDir()) {
@@ -1155,7 +1208,7 @@ async function runConsole(): Promise<void> {
   let lastAlive = 0;
   const started = Date.now();
   const h = await startConsole({ systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); } });
-  writeLock({ pid: process.pid, port: h.port, token: h.token });
+  writeLock({ pid: process.pid, port: h.port, token: h.token, build });
   const cleanup = () => removeLock(process.pid);
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));

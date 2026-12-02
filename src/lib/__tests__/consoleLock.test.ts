@@ -1,7 +1,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { writeLock, readLiveLock, removeLock } from '../consoleLock';
+import { spawn } from 'child_process';
+import { writeLock, readLiveLock, removeLock, stopProcess } from '../consoleLock';
 
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lock-')), 'sub', 'console.lock');
 
@@ -23,5 +24,14 @@ describe('consoleLock', () => {
     expect(readLiveLock(file)).toBeUndefined();
     removeLock(undefined, file);
     expect(readLiveLock(file)).toBeUndefined();
+  });
+
+  it('keeps the build in the lock, and stopProcess ends a running process', async () => {
+    writeLock({ pid: process.pid, port: 1, token: 't', build: '3.0.0:abc' }, file);
+    expect(readLiveLock(file)?.build).toBe('3.0.0:abc');
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    await new Promise((r) => child.once('spawn', r));
+    expect(await stopProcess(child.pid!)).toBe(true);
+    expect(await stopProcess(2 ** 22 + 12345)).toBe(true); // already gone
   });
 });

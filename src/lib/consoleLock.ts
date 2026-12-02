@@ -2,7 +2,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-export interface ConsoleLock { pid: number; port: number; token: string }
+/** `build` names the program that runs the console; a lock written before 3.0.0 has none. */
+export interface ConsoleLock { pid: number; port: number; token: string; build?: string }
 
 export const defaultLockPath = () => path.join(os.homedir(), '.abap-adt-mcp', 'console.lock');
 
@@ -29,4 +30,14 @@ export function removeLock(onlyIfPid?: number, file = defaultLockPath()): void {
     if (onlyIfPid !== undefined && JSON.parse(fs.readFileSync(file, 'utf8')).pid !== onlyIfPid) return;
     fs.unlinkSync(file);
   } catch { /* already gone */ }
+}
+
+/** Ask a process to end (SIGTERM) and wait for it; true once it is gone. */
+export async function stopProcess(pid: number, waitMs = 5000): Promise<boolean> {
+  try { process.kill(pid, 'SIGTERM'); } catch { return true; }
+  for (const end = Date.now() + waitMs; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 100));
+    try { process.kill(pid, 0); } catch (e: any) { if (e?.code !== 'EPERM') return true; }
+  }
+  return false;
 }
