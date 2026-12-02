@@ -692,6 +692,35 @@ describe('console server: connected tools', () => {
     } finally { await plain.close(); await agent.close(); await h.close(); }
   });
 
+  it('sign-in cache: says where it is, opens the folder, clears it, and only from a console the user opened', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-lc-'));
+    const file = tmpFile({ DEV: { url: 'https://dev.example:44300', authType: 'sso' }, BAD: { url: 'not an address' } });
+    const dir = path.join(home, '.abap-adt-mcp', 'sso', process.platform === 'win32' ? 'dev.example_44300' : 'dev.example:44300');
+    const opened: string[] = [];
+    const base = { systemsFile: file, secrets: null, env: { SAP_SYSTEMS_FILE: file }, home, openFolder: (d: string) => { opened.push(d); } };
+    const h = await startConsole({ ...base, policyEditable: true });
+    const agent = await startConsole({ ...base, policyEditable: false });
+    const own = await startConsole({ ...base, policyEditable: true, env: { ...base.env, SAP_BROWSER_PROFILE_DIR: '/my/profile' } });
+    const sys = async (c: ConsoleHandle, n: string) => (await call(c, 'GET', '/api/state')).body.systems.find((s: any) => s.name === n);
+    try {
+      expect(await sys(h, 'DEV')).toMatchObject({ loginDir: dir, loginSaved: false });
+      expect((await sys(h, 'BAD')).loginDir).toBeUndefined();
+      expect((await sys(own, 'DEV')).loginDir).toBeUndefined(); // a folder the user chose is not ours to clear
+      expect((await call(h, 'POST', '/api/systems/DEV/login/open')).status).toBe(409); // nothing saved yet
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'Cookies'), 'x');
+      expect((await sys(h, 'DEV')).loginSaved).toBe(true);
+      expect((await call(h, 'POST', '/api/systems/DEV/login/open')).body).toEqual({ opened: true });
+      expect(opened).toEqual([dir]);
+      expect((await call(agent, 'DELETE', '/api/systems/DEV/login')).status).toBe(403);
+      expect(fs.existsSync(dir)).toBe(true);
+      expect((await call(h, 'DELETE', '/api/systems/DEV/login')).body).toEqual({ cleared: true });
+      expect(fs.existsSync(dir)).toBe(false);
+      expect((await call(h, 'DELETE', '/api/systems/NOPE/login')).status).toBe(404);
+      expect((await call(own, 'DELETE', '/api/systems/DEV/login')).status).toBe(409);
+    } finally { await h.close(); await agent.close(); await own.close(); }
+  });
+
   it('lists the tools, connects one, and refuses a console opened by the agent', async () => {
     const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: false, other: false, target: '/x/config.toml' }];
     const hosts = { states: async () => tools, set: async (id: string, on: boolean) => { tools[0].connected = on; return tools[0]; } };

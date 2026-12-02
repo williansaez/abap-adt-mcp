@@ -79,6 +79,11 @@ export function profileDirName(host: string, platform: NodeJS.Platform = process
   return platform === 'win32' ? host.replace(/[<>:"/\\|?*]/g, '_') : host;
 }
 
+/** The folder that keeps the browser sign-in of one system: its own browser profile, so "keep me signed in" survives restarts. */
+export function loginProfileDir(sapUrl: string, home = os.homedir(), platform: NodeJS.Platform = process.platform): string {
+  return path.join(home, '.abap-adt-mcp', 'sso', profileDirName(new URL(sapUrl).host, platform));
+}
+
 const SESSION_COOKIE_RE = /MYSAPSSO2|SAP_SESSIONID/i;
 
 /** True when a cookie set for `cookieDomain` is sent to `hostname` (no port). */
@@ -193,7 +198,7 @@ export async function browserLogin(
     }
     fs.mkdirSync(userDataDir, { recursive: true });
   } else {
-    userDataDir = path.join(os.homedir(), '.abap-adt-mcp', 'sso', profileDirName(host));
+    userDataDir = loginProfileDir(sapUrl);
     fs.mkdirSync(userDataDir, { recursive: true, mode: 0o700 });
     fs.chmodSync(path.dirname(userDataDir), 0o700);
     fs.chmodSync(userDataDir, 0o700);

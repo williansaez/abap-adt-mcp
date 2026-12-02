@@ -367,6 +367,8 @@ dialog.setup::backdrop{background:rgba(20,24,32,.28);-webkit-backdrop-filter:blu
 .frlist{margin-top:12px;border:1px solid var(--border);border-radius:var(--r-ctl)}
 .frrow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 8px;padding:10px 12px}
 .frrow+.frrow{border-top:1px solid var(--border)}
+.frrow.logincache{border:1px solid var(--border);border-radius:var(--r-ctl)}
+.frrow.logincache .sd.bad{color:var(--fail)}
 .frrow .st{font-weight:600}
 .frrow .sd{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
 .frrow .sd.todo{color:var(--fail)}
@@ -409,6 +411,8 @@ const t = (k) => (M[lang] && M[lang][k]) || M.en[k] || k;
 const eg = (v) => t('phEg') + ' ' + v;
 const EXAMPLE_URL = 'https:' + '//my-sap-host:44300';
 const tf = (k, vars) => { let s = t(k); for (const n of Object.keys(vars || {})) s = s.split('{' + n + '}').join(String(vars[n])); return s; };
+// A path under the user's folder, shown the short way.
+const home = (p) => { const parts = String(p || '').split(String.fromCharCode(92)).join('/').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
 // Kept for this tab only, so a reload works after the fragment is cleared.
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || sessionStorage.getItem('adtConsoleToken');
 if (token) sessionStorage.setItem('adtConsoleToken', token);
@@ -515,7 +519,6 @@ async function frFinish() {
 // One row per tool, the same in the setup and in Settings: its name, what the connection changes, and the button.
 function hostRow(h, pre, o) {
   // Paths under the user's folder read better as ~/...
-  const home = (p) => { const parts = String(p || '').split(String.fromCharCode(92)).join('/').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
   const id = pre + h.id, open = frInfo === id;
   const info = h.skill ? tf('frInfoSkill', { file: home(h.target), skill: home(h.skill) }) : tf('frInfoFile', { file: home(h.target) });
   return $('div', { class: 'frrow', 'data-f': id },
@@ -1028,9 +1031,32 @@ function fixedGroup(g, first) {
   return $('section', { class: 'fgroup' }, $('h3', {}, t('g_' + g)), bodyOf(main),
     more.length ? $('details', { class: 'more', open: d.more[g], ontoggle: (ev) => { d.more[g] = ev.target.open; } }, $('summary', {}, icon('chev-r', 'chev'), t('moreOptions')), bodyOf(more)) : null);
 }
+function signInGroup() {
+  const g = fixedGroup('signIn', []), row = loginCacheRow();
+  if (row) g.append(row);
+  return g;
+}
 function rfcGroup() {
   const fields = inGroup('rfc');
   return valueOf('transport') === 'rfc' && fields.length ? $('section', { class: 'fgroup' }, $('h3', {}, t('g_rfc')), $('p', { class: 'intro' }, t('i_rfc'), ' ', $('a', { class: 'learn', href: RFC_SDK, target: '_blank', rel: 'noopener noreferrer' }, t('rfcSdk'))), bodyOf(fields)) : null;
+}
+
+// The saved browser sign-in of a system that exists: its folder, and a way to start over (signed in as the wrong user).
+function loginCacheRow() {
+  const ed = editing, s = ed.create ? null : state.systems.find((x) => x.name === ed.name);
+  if (!s || !s.loginDir || valueOf('authType') !== 'sso') return null;
+  const lc = ed.lc || (ed.lc = {});
+  const act = (k, key, method, path, after) => $('button', { class: 'btn', type: 'button', 'data-k': k, disabled: !s.loginSaved || lc.busy, onclick: async () => {
+    lc.busy = true; lc.err = null; lc.done = false; reform();
+    try { await api(method, '/api/systems/' + encodeURIComponent(s.name) + path); after(); }
+    catch (e) { if (e.status !== 401) lc.err = e.message; }
+    lc.busy = false; reform();
+  } }, t(key));
+  const text = lc.err ? lc.err : lc.done ? t('lcCleared') : s.loginSaved ? tf('lcWhere', { dir: home(s.loginDir) }) : t('lcNone');
+  return $('div', { class: 'frrow logincache', 'data-f': 'login-cache' }, $('span', { class: 'st' }, t('lcTitle')),
+    act('lc-open', 'lcOpen', 'POST', '/login/open', () => {}),
+    act('lc-clear', 'lcClear', 'DELETE', '/login', () => { s.loginSaved = false; lc.done = true; }),
+    $('p', { class: 'sd' + (lc.err ? ' bad' : ''), role: lc.err ? 'alert' : 'status' }, text));
 }
 
 // Builds the form again from the draft (a choice changed what is shown) and keeps the focus.
@@ -1101,7 +1127,7 @@ function buildForm() {
     $('div', { class: 'fhead' },
       $('h2', { tabindex: '-1', 'data-k': 'title', id: 'form-title' }, ed.create ? t('formAdd') : tf('formEdit', { name: ed.name })),
       $('button', { class: 'btn ghost', type: 'button', 'data-k': 'close-form', 'aria-label': t('close'), onclick: () => closeForm(false) }, icon('x'))),
-    $('div', { class: 'fbody' }, fixedGroup('connection', [NAME]), fixedGroup('signIn', []), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git')),
+    $('div', { class: 'fbody' }, fixedGroup('connection', [NAME]), signInGroup(), foldGroup('tls'), rfcGroup(), foldGroup('policy'), foldGroup('git')),
     $('div', { class: 'ffoot' }, slot, ask, $('div', { class: 'acts' }, $('span', { class: 'hint legend' }, t('requiredLegend')), cancel, save)));
   paintSummaries();
   paintSave();

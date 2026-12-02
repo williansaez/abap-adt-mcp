@@ -8,6 +8,14 @@ export function browserCommand(url: string, platform: NodeJS.Platform): { cmd: s
   return { cmd: 'xdg-open', args: [url] };
 }
 
+/** Show a folder in the file manager of the system (Finder, Explorer). */
+export function openFolder(dir: string, platform: NodeJS.Platform = process.platform): void {
+  const cmd = platform === 'darwin' ? 'open' : platform === 'win32' ? 'explorer.exe' : 'xdg-open';
+  const child = spawn(cmd, [dir], { detached: true, stdio: 'ignore' });
+  child.on('error', (e) => console.error(`[abap-adt-mcp] could not open the folder: ${e.message}`));
+  child.unref();
+}
+
 /** Open the URL in the default browser; failures only go to stderr (the URL is printed elsewhere). */
 export function openBrowser(url: string): void {
   // Only web addresses: anything else (file:, javascript:, a path to a program) is never handed to the OS.

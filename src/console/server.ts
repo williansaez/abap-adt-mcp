@@ -16,6 +16,8 @@ import { isDeepStrictEqual } from 'util';
 import { readStore, writeStore, StoreConflictError, StoreValidationError, StoreSnapshot } from '../lib/systemsStore.js';
 import { configSource, toSystemConfig } from '../lib/systems.js';
 import { probe } from '../lib/selfCheck.js';
+import { loginProfileDir } from '../lib/browserLogin.js';
+import { openFolder } from '../lib/openBrowser.js';
 import { PAGE_HTML } from './page.js';
 import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychainRef, isSecretRef } from './schema.js';
 import { MAX_SECRET_BYTES, newSecretName, secretNameFits, secretStore, SecretStore } from '../lib/secretStore.js';
@@ -44,6 +46,8 @@ export interface ConsoleOptions {
   autostart?: { state: () => Promise<AutostartState>; set: (on: boolean) => Promise<AutostartState> };
   /** The tools connected to the application's MCP server; the default reads and changes their real configuration under `home`. */
   hosts?: { states: () => Promise<HostState[]>; set: (id: HostId, on: boolean) => Promise<HostState> };
+  /** Shows a folder in the file manager; tests replace it. */
+  openFolder?: (dir: string) => void;
   /** Takes the installed application off this computer (Windows); absent where there is nothing to uninstall. The caller ends the process. */
   uninstall?: () => Promise<void>;
   /** Fixed port (development preview); default: any free port. */
@@ -151,6 +155,20 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     return `http://127.0.0.1:${port}/launch/${code}`;
   };
 
+  // Where the browser sign-in of a system is kept, and whether there is one. Absent when the address is not a
+  // plain one, or when SAP_BROWSER_PROFILE_DIR names a folder of the user's own: that one is not ours to clear.
+  const loginOf = (entry: any): { loginDir?: string; loginSaved?: boolean } => {
+    if (env.SAP_BROWSER_PROFILE_DIR) return {};
+    try { const dir = loginProfileDir(String(entry?.url), home); return { loginDir: dir, loginSaved: fs.existsSync(dir) }; } catch { return {}; }
+  };
+  const loginDirOf = (name: string): string => {
+    const entry = own(readStore(file).raw, name);
+    if (entry === undefined) throw new HttpError(404, `No system named "${name}"`);
+    const { loginDir } = loginOf(entry);
+    if (!loginDir) throw new HttpError(409, 'This system has no sign-in folder of its own.');
+    return loginDir;
+  };
+
   const state = (snap: StoreSnapshot = readStore(file)) => ({
     file,
     source: configSource(env),
@@ -161,7 +179,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     keychain: secrets ? { available: true, label: secrets.label } : { available: false },
     systems: Object.entries(snap.raw)
       .filter(([name]) => !name.startsWith('_'))
-      .map(([name, entry]) => ({ name, editable: true, entry: mask(entry) })),
+      .map(([name, entry]) => ({ name, editable: true, entry: mask(entry), ...loginOf(entry) })),
   });
 
   const ensureWritable = () => {
@@ -340,7 +358,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
 
   async function route(req: http.IncomingMessage): Promise<unknown> {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
-    const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test)?$/);
+    const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test|\/login|\/login\/open)?$/);
     const name = m ? decodeURIComponent(m[1]) : '';
     if (url.pathname === '/api/state' && req.method === 'GET') return state();
     if (url.pathname === '/api/schema' && req.method === 'GET') return { fields: FIELDS };
@@ -348,7 +366,21 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (url.pathname === '/api/launch' && req.method === 'POST') return { url: launchUrl() };
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
-    if (m && m[2] && req.method === 'POST') return test(name);
+    if (m && m[2] === '/test' && req.method === 'POST') return test(name);
+    // The saved browser sign-in of one system: cleared, or its folder shown.
+    if (m && m[2] === '/login' && req.method === 'DELETE') {
+      if (!opts.policyEditable) throw new HttpError(403, 'A saved sign-in can only be cleared from a console you open yourself.');
+      const dir = loginDirOf(name);
+      try { fs.rmSync(dir, { recursive: true, force: true }); }
+      catch (e: any) { throw new HttpError(409, `The sign-in folder is in use; close the sign-in window and try again (${e?.code || e?.message || e}).`); }
+      return { cleared: true };
+    }
+    if (m && m[2] === '/login/open' && req.method === 'POST') {
+      const dir = loginDirOf(name);
+      if (!fs.existsSync(dir)) throw new HttpError(409, 'There is no saved sign-in for this system yet.');
+      (opts.openFolder ?? openFolder)(dir);
+      return { opened: true };
+    }
     if (url.pathname === '/api/trace' && req.method === 'PUT') {
       const body = await readBody(req);
       if (!opts.policyEditable) throw new HttpError(403, 'The HTTP trace can only be switched from a console you open yourself (npx abap-adt-mcp ui).');

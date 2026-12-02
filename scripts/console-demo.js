@@ -30,8 +30,13 @@ fs.writeFileSync(trace, jsonl([
   { ts: iso(5), destination: 'S4D', method: 'POST', uri: '/sap/bc/adt/oo/classes/zcl_order_api?_action=LOCK', status: 403, durationMs: 1210, error: 'Object ZCL_ORDER_API is locked', requestHeaders: {}, responseHeaders: {} },
 ]));
 
+// One system has a saved browser sign-in, so its editor shows the two buttons of the sign-in cache in use.
+fs.mkdirSync(path.join(dir, 'home', '.abap-adt-mcp', 'sso', 's4d.example:44300'), { recursive: true });
+
 startConsole({
   systemsFile: file,
+  // The demo opens no window of the file manager.
+  openFolder: () => {},
   policyEditable: true,
   // An in-memory store: the demo never touches the real Keychain.
   secrets: (() => { const m = new Map(); return { label: 'Keychain (demo)', set: (n, v) => { m.set(n, v); }, get: (n) => m.get(n), remove: (n) => { m.delete(n); } }; })(),
