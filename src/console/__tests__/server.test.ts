@@ -682,6 +682,11 @@ describe('console server: connected tools', () => {
       expect((await call(h, 'PUT', '/api/hosts', { id: 'codex' })).status).toBe(400);
       expect((await call(agent, 'PUT', '/api/hosts', { id: 'codex', on: false })).status).toBe(403);
       expect(tools[0].connected).toBe(true);
+      // The first-run offer: answered once, by the user only.
+      expect((await call(h, 'GET', '/api/settings')).body.hostsAsked).toBe(false);
+      expect((await call(agent, 'PUT', '/api/hosts/asked')).status).toBe(403);
+      expect((await call(h, 'PUT', '/api/hosts/asked')).body).toEqual({ hostsAsked: true });
+      expect((await call(h, 'GET', '/api/settings')).body.hostsAsked).toBe(true);
     } finally {
       await h.close();
       await agent.close();

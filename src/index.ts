@@ -1229,6 +1229,10 @@ async function runConsole(): Promise<void> {
   const appAt = process.argv.indexOf('--app');
   if (appAt >= 0 && process.argv[appAt + 1]) { try { fs.writeFileSync(appPathFile(), process.argv[appAt + 1]); } catch { /* only a hint for the bridge */ } }
   const cleanup = () => { removeLock(process.pid); removeLock(process.pid, serverLockPath()); };
+  // Two starts in the same instant both find no console and both get here. The lock on disk names one of
+  // them: the other leaves, so there is never a second console or a second MCP server.
+  await new Promise((r) => setTimeout(r, 200));
+  if (readLiveLock()?.pid !== process.pid) { await mcp.close().catch(() => undefined); process.exit(0); }
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
   console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);

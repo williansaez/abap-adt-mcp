@@ -30,7 +30,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     window.isReleasedWhenClosed = false
     tray()
     // --background: started with the computer. Only the menu bar item shows until the console is opened.
-    if CommandLine.arguments.contains("--background") { NSApp.setActivationPolicy(.accessory) } else { showConsole() }
+    if background { NSApp.setActivationPolicy(.accessory) } else { showConsole() }
+    // A second start of the application ends itself and asks this one for the window.
+    DistributedNotificationCenter.default().addObserver(forName: showConsoleNote, object: nil, queue: .main) { [weak self] _ in self?.showConsole() }
     start()
   }
 
@@ -161,6 +163,27 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     NSApp.mainMenu = bar
     NSApp.windowsMenu = win
   }
+}
+
+// One instance per user, however it was started (shortcut, the tools' bridge, start with the computer, a second
+// copy of the application). A later one asks the first to show its window and leaves; the earlier one stays.
+let showConsoleNote = Notification.Name("io.github.williansaez.abap-adt-mcp.show-console")
+let background = CommandLine.arguments.contains("--background")
+let mine = NSRunningApplication.current
+let earlier = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains { other in
+  guard other.processIdentifier != mine.processIdentifier, !other.isTerminated else { return false }
+  let a = other.launchDate ?? .distantPast, b = mine.launchDate ?? .distantFuture
+  return a < b || (a == b && other.processIdentifier < mine.processIdentifier)
+}
+// Two starts in the same instant can both miss each other in that list: a file lock held for the life of the
+// process settles it.
+let lockFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".abap-adt-mcp")
+try? FileManager.default.createDirectory(at: lockFolder, withIntermediateDirectories: true)
+let lockFd = open(lockFolder.appendingPathComponent("app.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+let alone = lockFd >= 0 && flock(lockFd, LOCK_EX | LOCK_NB) == 0
+if earlier || !alone {
+  if !background { DistributedNotificationCenter.default().postNotificationName(showConsoleNote, object: nil, userInfo: nil, deliverImmediately: true) }
+  exit(0)
 }
 
 let app = NSApplication.shared

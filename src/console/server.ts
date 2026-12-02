@@ -9,6 +9,7 @@ import { APP_ICON_SVG } from '../lib/appIcon.js';
 import { defaultIcon } from '../lib/shortcuts.js';
 import { autostartState, setAutostart, AutostartState } from '../lib/autostart.js';
 import { hostStates, setHost, HostState, HostId } from '../lib/hosts.js';
+import fs from 'fs';
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
@@ -314,6 +315,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
   const autostart = opts.autostart ?? { state: () => autostartState({ home }), set: (on: boolean) => setAutostart(on, { home }) };
   const hosts = opts.hosts ?? { states: () => hostStates({ home }), set: (id: HostId, on: boolean) => setHost(id, on, { home }) };
+  const hostsAskedFile = path.join(home, '.abap-adt-mcp', 'hosts-asked');
   const settingsView = async () => {
     const { warning } = readSettings(home);
     const { on, source, offAt } = traceNow();
@@ -324,6 +326,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       trace: { on, source, offAt },
       autostart: await autostart.state().catch(() => ({ supported: false, on: false })),
       hosts: await hosts.states().catch(() => []),
+      // The first-run offer to connect the tools was answered (connected or declined): it is not shown again.
+      hostsAsked: fs.existsSync(hostsAskedFile),
       editable: opts.policyEditable,
       ...(warning ? { warning } : {}),
     };
@@ -349,6 +353,12 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
       const { on, source, offAt } = traceNow();
       return { on, source, offAt };
+    }
+    if (url.pathname === '/api/hosts/asked' && req.method === 'PUT') {
+      if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
+      fs.mkdirSync(path.dirname(hostsAskedFile), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(hostsAskedFile, new Date().toISOString() + '\n', { mode: 0o600 });
+      return { hostsAsked: true };
     }
     if (url.pathname === '/api/hosts' && req.method === 'PUT') {
       const body = await readBody(req);

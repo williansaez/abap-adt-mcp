@@ -36,6 +36,14 @@ startConsole({
   // An in-memory store: the demo never touches the real Keychain.
   secrets: (() => { const m = new Map(); return { label: 'Keychain (demo)', set: (n, v) => { m.set(n, v); }, get: (n) => m.get(n), remove: (n) => { m.delete(n); } }; })(),
   env: { SAP_SYSTEMS_FILE: file },
+  // Tools kept in memory: the demo shows the first-run offer and the switches without touching a real configuration.
+  hosts: (() => {
+    const tools = [
+      { id: 'claude-desktop', name: 'Claude Desktop', installed: true, connected: false, other: true },
+      { id: 'claude-code', name: 'Claude Code', installed: true, connected: false, other: false },
+    ];
+    return { states: async () => tools, set: async (id, on) => { const t = tools.find((x) => x.id === id); t.connected = on; t.other = false; return t; } };
+  })(),
   // The Settings screen writes its file here, never into the real home folder.
   home: path.join(dir, 'home'),
   sapLogonFiles: [path.join(__dirname, '..', 'src', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml')],

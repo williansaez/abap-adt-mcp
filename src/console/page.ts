@@ -356,6 +356,7 @@ legend{margin-bottom:6px}
 .setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
 .setbody .trsw+.hint{margin-top:-8px}
 .confirm.top{margin-top:16px}
+.page>.confirm.top{margin:0 0 16px}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 .btn .lamp{width:16px;height:16px}
 `;
@@ -473,6 +474,32 @@ async function load() {
   if (b.status === 'fulfilled') schema = b.value.fields; else if (b.reason.status !== 401 && !notice) notice = { kind: 'fail', key: 'errSchema', retry: true };
   if (notice) window.scrollTo(0, 0);
   render();
+  // The first-run offer needs to know which tools are on this computer; the page does not wait for it.
+  if (state && !FR) api('GET', '/api/settings').then((d) => { FR = d; render(); }, () => undefined);
+}
+// First run: offer to connect the tools found on this computer. Nothing is changed before the user says so.
+let FR = null, frBusy = false;
+function firstRun() {
+  if (!FR || !FR.editable || FR.hostsAsked) return null;
+  const todo = (FR.hosts || []).filter((h) => h.installed && !h.connected);
+  if (!todo.length) return null;
+  const names = todo.map((h) => h.name).join(', ');
+  const answered = async (connect) => {
+    if (frBusy) return;
+    frBusy = true; render();
+    try {
+      if (connect) for (const h of todo) await api('PUT', '/api/hosts', { id: h.id, on: true });
+      await api('PUT', '/api/hosts/asked');
+      FR = await api('GET', '/api/settings');
+      frBusy = false;
+      if (connect) notice = { kind: 'ok', text: tf('frDone', { names }) };
+      render();
+    } catch (e) { frBusy = false; FR = null; fail(e); }
+  };
+  return $('div', { class: 'confirm top', role: 'group', 'aria-label': t('frTitle'), 'data-f': 'first-run' },
+    $('p', {}, t('frTitle'), $('span', {}, tf('frText', { names }))),
+    $('button', { class: 'btn', type: 'button', 'data-k': 'fr-later', disabled: frBusy, onclick: () => answered(false) }, t('frLater')),
+    $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-connect', disabled: frBusy, onclick: () => answered(true) }, t('frConnect')));
 }
 function fail(e) {
   if (e.status === 401) return;
@@ -1970,6 +1997,8 @@ const screens = {
     if (env) page.append(bannerEl('', t('envSource')));
     if (bad) page.append(bannerEl('fail', t('parseError'), state.parseError, reloadBtn('reload')));
     if (notice) page.append(noticeEl());
+    const offer = firstRun();
+    if (offer) page.append(offer);
     const actions = env || bad || empty || editing ? [] : [
       $('a', { class: 'btn', href: '#/import' }, icon('import'), t('importFromLogon')),
       button('primary', 'add', t('add'), null, () => openForm(-1), icon('plus')),
