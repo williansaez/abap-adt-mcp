@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -43,3 +44,16 @@ export async function stopProcess(pid: number, waitMs = 5000): Promise<boolean> 
   }
   return false;
 }
+
+/**
+ * Ends by force a console that holds the lock and no longer answers (its program file went away under it,
+ * for one). Only when that process is this program: by now the id may belong to something else.
+ */
+export function killHungConsole(pid: number, commandOf: (pid: number) => string = psCommand): boolean {
+  let cmd = '';
+  try { cmd = commandOf(pid); } catch { return false; }
+  if (!/abap-adt-mcp/.test(cmd) || !/(^|\s)ui(\s|$)/.test(cmd)) return false;
+  try { process.kill(pid, 'SIGKILL'); return true; } catch { return false; }
+}
+// shortcut: no command line lookup on Windows, so a hung console stays there; add one if it shows up.
+const psCommand = (pid: number): string => (process.platform === 'win32' ? '' : execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 }));

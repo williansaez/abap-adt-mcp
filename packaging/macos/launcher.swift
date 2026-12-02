@@ -189,22 +189,32 @@ if earlier || !alone {
 
 // Opened from Downloads or a disk image, the application offers to move itself to Applications and to open
 // again from there, so shortcuts, start with the computer and the tools point at a place that stays.
+// From a place that goes away (a disk image, or the private read-only copy macOS makes of a download) it does
+// not run at all: the tools would keep an address that vanishes, and a server left there hangs on eject.
 func offerMoveToApplications() {
   let here = Bundle.main.bundleURL
   let home = FileManager.default.homeDirectoryForCurrentUser.path
   let inPlace = here.path.hasPrefix("/Applications/") || here.path.hasPrefix(home + "/Applications/")
-  if background || inPlace || here.pathExtension != "app" || UserDefaults.standard.bool(forKey: "moveDeclined") { return }
+  if background || inPlace || here.pathExtension != "app" { return }
+  let mustMove = (try? here.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+  if !mustMove && UserDefaults.standard.bool(forKey: "moveDeclined") { return }
   let alert = NSAlert()
   alert.messageText = tr("Move to the Applications folder?", "Mover para a pasta Aplicativos?")
-  alert.informativeText = tr("ABAP ADT MCP works best from the Applications folder. It moves there and opens again.",
-                             "O ABAP ADT MCP funciona melhor na pasta Aplicativos. Ele é movido para lá e abre de novo.")
+  alert.informativeText = mustMove
+    ? tr("ABAP ADT MCP cannot run from the disk it came in. It moves to the Applications folder and opens again.",
+         "O ABAP ADT MCP não roda de dentro do disco em que veio. Ele é movido para a pasta Aplicativos e abre de novo.")
+    : tr("ABAP ADT MCP works best from the Applications folder. It moves there and opens again.",
+         "O ABAP ADT MCP funciona melhor na pasta Aplicativos. Ele é movido para lá e abre de novo.")
   alert.addButton(withTitle: tr("Move", "Mover"))
-  alert.addButton(withTitle: tr("Not now", "Agora não"))
-  // "Not now" holds for this opening only: the question stops for good only when the user ticks the box.
-  alert.showsSuppressionButton = true
-  alert.suppressionButton?.title = tr("Do not ask again", "Não perguntar de novo")
+  alert.addButton(withTitle: mustMove ? tr("Quit", "Encerrar") : tr("Not now", "Agora não"))
+  if !mustMove {
+    // "Not now" holds for this opening only: the question stops for good only when the user ticks the box.
+    alert.showsSuppressionButton = true
+    alert.suppressionButton?.title = tr("Do not ask again", "Não perguntar de novo")
+  }
   NSApp.activate(ignoringOtherApps: true)
   if alert.runModal() != .alertFirstButtonReturn {
+    if mustMove { exit(0) }
     if alert.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: "moveDeclined") }
     return
   }
@@ -222,6 +232,7 @@ func offerMoveToApplications() {
     failed.messageText = tr("The application could not be moved.", "Não foi possível mover o aplicativo.")
     failed.informativeText = error.localizedDescription
     failed.runModal()
+    if mustMove { exit(0) }
     return
   }
   // A copy opened from Downloads runs from a private, read-only place: only a copy that is where it says it is goes to the Trash.

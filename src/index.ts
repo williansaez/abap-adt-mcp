@@ -30,7 +30,7 @@ import { applySettings, settingsFile } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
-import { readLiveLock, writeLock, removeLock, stopProcess, serverLockPath } from './lib/consoleLock.js';
+import { readLiveLock, writeLock, removeLock, stopProcess, killHungConsole, serverLockPath } from './lib/consoleLock.js';
 import { runBridge, appPathFile } from './lib/bridge.js';
 import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
@@ -1209,6 +1209,9 @@ async function runConsole(): Promise<void> {
     // The console that answered with our token is another build: an update was installed while it
     // was open. It leaves and this one takes its place, so the user never sees the old version.
     if (url) await stopProcess(lock.pid);
+    // A console that holds the lock and does not answer is stuck: it is ended, so it stops using the
+    // processor and never answers a tool with an old state.
+    else if (killHungConsole(lock.pid)) console.error(`[abap-adt-mcp] the console that was open (${lock.pid}) did not answer and was ended`);
     removeLock(lock.pid);
   }
   // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
