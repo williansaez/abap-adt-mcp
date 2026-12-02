@@ -51,8 +51,17 @@ const ctx = (o: HostOpts) => ({
 });
 type Ctx = ReturnType<typeof ctx>;
 
+// Claude Desktop from the Microsoft Store keeps its configuration in a folder of its own package
+// (Local\Claude-Data\claude_<publisher id>), not in Roaming\Claude where the one from the website does.
+function storeDesktopDir(c: Ctx): string | undefined {
+  const root = path.join(c.env.LOCALAPPDATA || path.join(c.home, 'AppData', 'Local'), 'Claude-Data');
+  try {
+    const dir = fs.readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory() && /^claude_/i.test(d.name));
+    return dir && path.join(root, dir.name);
+  } catch { return undefined; }
+}
 const desktopFile = (c: Ctx) => c.platform === 'win32'
-  ? path.join(c.env.APPDATA || path.join(c.home, 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json')
+  ? path.join(storeDesktopDir(c) ?? path.join(c.env.APPDATA || path.join(c.home, 'AppData', 'Roaming'), 'Claude'), 'claude_desktop_config.json')
   : c.platform === 'darwin' ? path.join(c.home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
     : path.join(c.home, '.config', 'Claude', 'claude_desktop_config.json');
 const codexFile = (c: Ctx) => path.join(c.home, '.codex', 'config.toml');

@@ -1979,6 +1979,22 @@ function autoSwitch(d) {
   return $('label', { class: 'sw', for: 'au-sw', 'data-f': 'autostart' }, $('span', { class: 'st' }, t('st_autostart')), sw);
 }
 
+// Windows: the application leaves the computer from here. Asked once more before it happens.
+function uninstallRow(d) {
+  if (ST.unAsk) {
+    const back = $('button', { class: 'btn', type: 'button', 'data-k': 'un-cancel', disabled: ST.unBusy, onclick: () => { ST.unAsk = false; render(); } }, t('cancel'));
+    const go = $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'un-go', disabled: ST.unBusy, onclick: async () => {
+      ST.unBusy = true; render();
+      try { await api('POST', '/api/uninstall'); ST.unDone = true; ST.unBusy = false; render(); setTimeout(() => window.close(), 4000); }
+      catch (e) { ST.unBusy = false; ST.unAsk = false; stFailed(e); }
+    } }, ST.unBusy ? icon('spin', 'lamp busy') : null, t('unGo'));
+    return $('div', { class: 'confirm', role: 'group', 'aria-label': t('unAsk') }, $('p', {}, t('unAsk'), $('span', {}, t('unAskNote'))), back, go);
+  }
+  return $('div', { class: 'frrow', 'data-f': 'uninstall' }, $('span', { class: 'st' }, t('st_uninstall')), $('span', {}),
+    $('button', { class: 'btn danger', type: 'button', 'data-k': 'un-ask', disabled: !d.editable, onclick: () => { ST.unAsk = true; render(); const c = main.querySelector('[data-k="un-cancel"]'); if (c) c.focus(); } }, t('unGo')),
+    $('p', { class: 'sd' }, t('sh_uninstall')));
+}
+
 // One row per tool found on this computer: on, the tool uses the MCP server of this application.
 function hostSwitch(d, h) {
   const on = stHostWant(h), restart = !!ST.hostChanged[h.id] && !(h.id in ST.hosts);
@@ -1992,7 +2008,7 @@ function hostSwitch(d, h) {
 }
 
 function settingsScreen(page) {
-  if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
+  if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, saved: false, ask: null, unAsk: false }); stFetch(); }
   ST.save = null;
   const d = ST.data;
   if (!d) {
@@ -2001,6 +2017,7 @@ function settingsScreen(page) {
     if (!ST.err) page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('settingsLoading'))));
     return 'settingsFooter';
   }
+  if (ST.unDone) { page.append(head(t('unDone')), $('p', { class: 'sub' }, t('unDoneText'))); return 'settingsFooter'; }
   const banners = [];
   if (!d.editable) banners.push(bannerEl('', t('settingsLocked')));
   if (ST.saved) banners.push(bannerEl('ok', t('settingsSaved')));
@@ -2011,7 +2028,7 @@ function settingsScreen(page) {
   const exportEg = win ? 'C:' + bs + 'Users' + bs + 'me' + bs + 'sap-exports' : '/Users/me/sap-exports';
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
-    ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
+    ...((d.autostart && d.autostart.supported) || d.uninstall ? [stSection('sApp', 'sAppText', ...(d.autostart && d.autostart.supported ? [autoSwitch(d)] : []), ...(d.uninstall ? [uninstallRow(d)] : []))] : []),
     ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
     stSection('sDiag', 'sDiagText', traceSwitch()),

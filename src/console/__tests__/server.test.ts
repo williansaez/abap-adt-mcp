@@ -670,6 +670,28 @@ describe('console server: start with the computer', () => {
 });
 
 describe('console server: connected tools', () => {
+  it('uninstall: turns the tools off first, only from a console the user opened, and only where there is something to uninstall', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-un-'));
+    const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: true, other: false, target: '/x/config.toml' }];
+    const order: string[] = [];
+    const hosts = { states: async () => tools, set: async (_id: string, on: boolean) => { order.push('tool off'); tools[0].connected = on; return tools[0]; } };
+    const base = { systemsFile: path.join(home, 'systems.json'), secrets: null, env: { SAP_SYSTEMS_FILE: '/nonexistent/s.json' }, home, hosts };
+    const plain = await startConsole({ ...base, policyEditable: true });
+    const agent = await startConsole({ ...base, policyEditable: false, uninstall: async () => { order.push('uninstall'); } });
+    const h = await startConsole({ ...base, policyEditable: true, uninstall: async () => { order.push('uninstall'); } });
+    try {
+      expect((await call(plain, 'GET', '/api/settings')).body.uninstall).toBe(false);
+      expect((await call(plain, 'POST', '/api/uninstall')).status).toBe(409);
+      expect((await call(agent, 'POST', '/api/uninstall')).status).toBe(403);
+      expect(order).toEqual([]);
+      await call(h, 'PUT', '/api/hosts/asked');
+      expect((await call(h, 'GET', '/api/settings')).body).toMatchObject({ uninstall: true, hostsAsked: true });
+      expect((await call(h, 'POST', '/api/uninstall')).body).toEqual({ uninstalled: true });
+      expect(order).toEqual(['tool off', 'uninstall']);
+      expect((await call(h, 'GET', '/api/settings')).body.hostsAsked).toBe(false);
+    } finally { await plain.close(); await agent.close(); await h.close(); }
+  });
+
   it('lists the tools, connects one, and refuses a console opened by the agent', async () => {
     const tools = [{ id: 'codex' as const, name: 'Codex', installed: true, connected: false, other: false, target: '/x/config.toml' }];
     const hosts = { states: async () => tools, set: async (id: string, on: boolean) => { tools[0].connected = on; return tools[0]; } };

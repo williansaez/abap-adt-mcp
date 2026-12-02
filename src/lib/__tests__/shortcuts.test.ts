@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import {
   relaunchInstalled,
+  uninstallApp,
   binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, WINDOW_TITLES, macInfoPlist, macLauncherScript, Runner,
 } from '../shortcuts';
 
@@ -251,5 +252,22 @@ describe('relaunchInstalled', () => {
     expect(calls[0][0]).toMatch(/wscript\.exe$/);
     expect(calls[0][1]).toEqual([path.join('/h', '.abap-adt-mcp', 'bin', 'launch.vbs')]);
     expect(relaunchInstalled({ home: '/h', platform: 'win32', exists: () => true, start: () => { throw new Error('no'); } })).toBe(false);
+  });
+});
+
+describe('uninstallApp', () => {
+  it('Windows: removes what was installed and leaves a helper that deletes the program once it has ended', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'unapp-'));
+    const started: Array<[string, string[]]> = [];
+    const run: Runner = async () => ({ code: 0, stdout: '', stderr: '' });
+    const gone = await uninstallApp({ home, platform: 'win32', run, start: (c, a) => { started.push([c, a]); } });
+    const exe = path.join(home, '.abap-adt-mcp', 'bin', 'abap-adt-mcp.exe');
+    expect(gone).toContain(exe);
+    expect(started).toHaveLength(1);
+    expect(started[0][0]).toBe('powershell.exe');
+    expect(started[0][1].join(' ')).toContain(`Remove-Item -LiteralPath '${exe}'`);
+    started.length = 0;
+    await uninstallApp({ home, platform: 'darwin', run, start: (c, a) => { started.push([c, a]); } });
+    expect(started).toEqual([]);
   });
 });

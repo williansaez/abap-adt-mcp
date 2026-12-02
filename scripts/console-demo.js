@@ -45,6 +45,8 @@ startConsole({
     ];
     return { states: async () => tools, set: async (id, on) => { const t = tools.find((x) => x.id === id); t.connected = on; t.other = false; return t; } };
   })(),
+  // Nothing is uninstalled in the demo: the button and its question are shown, and the answer is accepted.
+  uninstall: async () => {},
   // The Settings screen writes its file here, never into the real home folder.
   home: path.join(dir, 'home'),
   sapLogonFiles: [path.join(__dirname, '..', 'src', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml')],

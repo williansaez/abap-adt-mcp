@@ -44,6 +44,8 @@ export interface ConsoleOptions {
   autostart?: { state: () => Promise<AutostartState>; set: (on: boolean) => Promise<AutostartState> };
   /** The tools connected to the application's MCP server; the default reads and changes their real configuration under `home`. */
   hosts?: { states: () => Promise<HostState[]>; set: (id: HostId, on: boolean) => Promise<HostState> };
+  /** Takes the installed application off this computer (Windows); absent where there is nothing to uninstall. The caller ends the process. */
+  uninstall?: () => Promise<void>;
   /** Fixed port (development preview); default: any free port. */
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
@@ -330,6 +332,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       hosts: await hosts.states().catch(() => []),
       // The first-run offer to connect the tools was answered (connected or declined): it is not shown again.
       hostsAsked: fs.existsSync(hostsAskedFile),
+      uninstall: !!opts.uninstall,
       editable: opts.policyEditable,
       ...(warning ? { warning } : {}),
     };
@@ -369,6 +372,17 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
       if (typeof body.id !== 'string' || typeof body.on !== 'boolean') throw new HttpError(400, 'id and on are required');
       try { return await hosts.set(body.id as HostId, body.on); } catch (e: any) { throw new HttpError(409, String(e?.message || e)); }
+    }
+    if (url.pathname === '/api/uninstall' && req.method === 'POST') {
+      if (!opts.policyEditable) throw new HttpError(403, 'The application can only be uninstalled from a console you open yourself.');
+      if (!opts.uninstall) throw new HttpError(409, 'There is no installed application to uninstall here.');
+      // The tools go first: left connected, they would keep the address of a program that is gone.
+      for (const h of await hosts.states().catch(() => [])) {
+        if (h.connected) await hosts.set(h.id, false).catch(() => undefined);
+      }
+      fs.rmSync(hostsAskedFile, { force: true });
+      try { await opts.uninstall(); } catch (e: any) { throw new HttpError(409, String(e?.message || e)); }
+      return { uninstalled: true };
     }
     if (url.pathname === '/api/autostart' && req.method === 'PUT') {
       const body = await readBody(req);

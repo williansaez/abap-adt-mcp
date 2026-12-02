@@ -276,6 +276,22 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
 }
 
 /**
+ * Windows has no "drag it to the trash": this takes the application off the computer. The shortcuts, the
+ * notification area icon, the start with the computer and the entry in the installed applications go, and the
+ * program file deletes itself once this process has ended. What the user made (systems, logs, sign-ins) stays.
+ */
+export async function uninstallApp(opts: ShortcutOpts & { start?: (cmd: string, args: string[]) => void } = {}): Promise<string[]> {
+  const { home = os.homedir(), platform = process.platform } = opts;
+  const removed = await uninstallShortcuts(opts);
+  if (platform !== 'win32') return removed;
+  const exe = path.join(binDir(home), exeName(platform));
+  const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); });
+  // A running .exe cannot be deleted: a helper waits for it to end.
+  start('powershell.exe', psArgs(`Start-Sleep -Seconds 4; Remove-Item -LiteralPath ${psq(exe)}, ${psq(exe + '.old')} -Force -ErrorAction SilentlyContinue`));
+  return [...removed, exe];
+}
+
+/**
  * Windows: the downloaded program hands over to the copy installShortcuts just made, the way the Mac
  * application moves to Applications and opens again. The tools then keep the address of the installed
  * copy, not of a file in Downloads that may be deleted, and the console gets its notification area icon.

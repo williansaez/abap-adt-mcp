@@ -69,6 +69,23 @@ describe('connected tools', () => {
     expect(fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8').trim()).toBe(before.trim());
   });
 
+  it('Claude Desktop on Windows: the Microsoft Store folder is used when it is there, else Roaming', async () => {
+    const home = tmp();
+    const env = { APPDATA: path.join(home, 'Roaming'), LOCALAPPDATA: path.join(home, 'Local') };
+    const o = { home, platform: 'win32' as const, self, find: () => undefined, env };
+    expect(await state(o, 'claude-desktop')).toMatchObject({ installed: false, target: path.join(home, 'Roaming', 'Claude', 'claude_desktop_config.json') });
+    fs.mkdirSync(path.join(home, 'Roaming', 'Claude'), { recursive: true });
+    expect(await state(o, 'claude-desktop')).toMatchObject({ installed: true });
+    const store = path.join(home, 'Local', 'Claude-Data', 'claude_pzs8sxrjxfjjc');
+    fs.mkdirSync(store, { recursive: true });
+    fs.writeFileSync(path.join(store, 'claude_desktop_config.json'), JSON.stringify({ preferences: { a: 1 } }));
+    expect(await state(o, 'claude-desktop')).toMatchObject({ installed: true, connected: false, target: path.join(store, 'claude_desktop_config.json') });
+    expect(await setHost('claude-desktop', true, o)).toMatchObject({ connected: true });
+    const json = JSON.parse(fs.readFileSync(path.join(store, 'claude_desktop_config.json'), 'utf8'));
+    expect(json.preferences).toEqual({ a: 1 });
+    expect(json.mcpServers[HOST_ENTRY]).toEqual({ command: self.command, args: ['connect'] });
+  });
+
   it('Claude Code: uses its own command, and is not offered without it', async () => {
     const home = tmp();
     expect(await state({ home, platform: 'darwin', self, find: () => undefined, env: {} }, 'claude-code')).toMatchObject({ installed: false });
