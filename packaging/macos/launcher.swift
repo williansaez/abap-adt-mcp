@@ -223,17 +223,38 @@ func offerMoveToApplications() {
   // /Applications when this user may write there, else the user's own Applications folder.
   let folder = fm.isWritableFile(atPath: "/Applications") ? URL(fileURLWithPath: "/Applications") : URL(fileURLWithPath: home + "/Applications")
   let target = folder.appendingPathComponent(name)
-  do {
-    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-    try fm.copyItem(at: here, to: target)
-  } catch {
-    let failed = NSAlert()
-    failed.messageText = tr("The application could not be moved.", "Não foi possível mover o aplicativo.")
-    failed.informativeText = error.localizedDescription
-    failed.runModal()
-    if mustMove { exit(0) }
-    return
+  var moved = false
+  while !moved {
+    do {
+      try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+      if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+      try fm.copyItem(at: here, to: target)
+      moved = true
+    } catch {
+      // Replacing the installed copy is "changing another application" to macOS, which refuses it until the
+      // user allows this one under App Management. macOS only posts a notification, so the way there is shown here.
+      let ns = error as NSError
+      let denied = fm.fileExists(atPath: target.path)
+        && (ns.code == NSFileWriteNoPermissionError || (ns.userInfo[NSUnderlyingErrorKey] as? NSError)?.code == Int(EPERM))
+      let failed = NSAlert()
+      failed.messageText = denied
+        ? tr("macOS did not let the installed version be replaced.", "O macOS não deixou substituir a versão instalada.")
+        : tr("The application could not be moved.", "Não foi possível mover o aplicativo.")
+      failed.informativeText = denied
+        ? tr("In System Settings, Privacy & Security, App Management, turn on ABAP ADT MCP. Then try again.",
+             "Em Ajustes do Sistema, Privacidade e Segurança, Gerenciamento de Apps, ligue o ABAP ADT MCP. Depois tente de novo.")
+        : error.localizedDescription
+      if denied { failed.addButton(withTitle: tr("Open Settings", "Abrir Ajustes")) }
+      failed.addButton(withTitle: tr("Try again", "Tentar de novo"))
+      failed.addButton(withTitle: mustMove ? tr("Quit", "Encerrar") : tr("Not now", "Agora não"))
+      let answer = failed.runModal()
+      if denied && answer == .alertFirstButtonReturn {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!)
+      } else if answer != (denied ? .alertSecondButtonReturn : .alertFirstButtonReturn) {
+        if mustMove { exit(0) }
+        return
+      }
+    }
   }
   // A copy opened from Downloads runs from a private, read-only place: only a copy that is where it says it is goes to the Trash.
   if !here.path.contains("/AppTranslocation/") { try? fm.trashItem(at: here, resultingItemURL: nil) }
