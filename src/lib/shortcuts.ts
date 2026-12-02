@@ -310,9 +310,10 @@ export async function uninstallApp(opts: ShortcutOpts & { start?: (cmd: string, 
   if (platform !== 'win32') return removed;
   const exe = path.join(binDir(home), exeName(platform));
   const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref(); });
-  // A running .exe cannot be deleted: a helper waits for it to end (ping is the wait that needs no console).
+  // A running .exe cannot be deleted: a helper tries once a second until this process has ended, so the file
+  // goes right after the window closes (ping is the wait that needs no console; it gives up after 30 tries).
   // cmd, not PowerShell: started detached, PowerShell has no console and does not run.
-  start('cmd.exe', ['/d', '/s', '/c', `"ping -n 12 127.0.0.1 >nul & del /f /q "${exe}" "${exe}.old""`]);
+  start('cmd.exe', ['/d', '/s', '/c', `"for /l %i in (1,1,30) do (ping -n 2 127.0.0.1 >nul & del /f /q "${exe}" "${exe}.old" 2>nul & if not exist "${exe}" exit)"`]);
   return [...removed, exe];
 }
 

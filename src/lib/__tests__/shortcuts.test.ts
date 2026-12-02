@@ -266,6 +266,8 @@ describe('uninstallApp', () => {
     expect(started).toHaveLength(1);
     expect(started[0][0]).toBe('cmd.exe');
     expect(started[0][1].join(' ')).toContain(`del /f /q "${exe}" "${exe}.old"`);
+    // No fixed wait: it tries until the program has ended, then stops.
+    expect(started[0][1].join(' ')).toContain(`if not exist "${exe}" exit`);
     started.length = 0;
     await uninstallApp({ home, platform: 'darwin', run, start: (c, a) => { started.push([c, a]); } });
     expect(started).toEqual([]);
