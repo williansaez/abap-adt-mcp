@@ -492,19 +492,20 @@ async function load() {
   if (notice) window.scrollTo(0, 0);
   render();
 }
-// First run: the basic setup. Which tools use this application is asked before anything else is shown, and
-// nothing is changed before the user continues. The MCP server starts once this is answered.
+// First run: the basic setup. Which tools use this application is asked before anything else is shown.
+// The buttons only mark the choice: every change is made when the user finishes. The MCP server starts after that.
 let FR = null, frBusy = false;
 const setupPending = () => !!FR && FR.editable && !FR.hostsAsked;
-// One tool at a time: the button connects it at once (that click is the user's consent) and turns into its state.
-let frInfo = null, frAt = null;
-async function frToggle(h) {
-  if (frBusy) return;
-  frBusy = true; frAt = h.id; render();
+let frInfo = null, frPick = {};
+const frWant = (h) => (h.id in frPick ? frPick[h.id] : h.connected);
+async function frFinish() {
+  frBusy = true; FR.err = null; render();
   try {
-    const next = await api('PUT', '/api/hosts', { id: h.id, on: !h.connected });
-    FR.hosts = FR.hosts.map((x) => (x.id === next.id ? next : x));
-    frBusy = false; render();
+    for (const h of (FR.hosts || []).filter((x) => x.installed && frWant(x) !== x.connected)) {
+      const next = await api('PUT', '/api/hosts', { id: h.id, on: frWant(h) });
+      FR.hosts = FR.hosts.map((x) => (x.id === next.id ? next : x));
+    }
+    await api('PUT', '/api/hosts/asked'); FR = await api('GET', '/api/settings'); frPick = {}; frBusy = false; render();
   } catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }
 }
 function setupDialog() {
@@ -517,11 +518,11 @@ function setupDialog() {
     return $('div', { class: 'frrow', 'data-f': id },
       $('span', { class: 'st', translate: 'no' }, h.name),
       $('button', { class: 'ibtn', type: 'button', 'data-k': id + '-i', 'aria-expanded': String(open), 'aria-controls': id + '-d', 'aria-label': tf('frInfoLabel', { name: h.name }), onclick: () => { frInfo = open ? null : h.id; render(); } }, icon('info')),
-      $('button', { class: 'btn ' + (h.connected ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(h.connected), disabled: frBusy, onclick: () => frToggle(h) },
-        frBusy && frAt === h.id ? icon('spin', 'lamp busy') : h.connected ? icon('check') : null, t(h.connected ? 'frOn' : 'frTurnOn')),
+      $('button', { class: 'btn ' + (frWant(h) ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(frWant(h)), disabled: frBusy, onclick: () => { frPick[h.id] = !frWant(h); render(); } },
+        frWant(h) ? icon('check') : null, t(frWant(h) ? 'frOn' : 'frTurnOn')),
       $('p', { class: 'sd', id: id + '-d', hidden: !open }, info));
   });
-  const some = tools.some((h) => h.connected);
+  const some = tools.some(frWant);
   return $('dialog', { class: 'modal setup', id: 'frdlg', 'aria-labelledby': 'fr-title', oncancel: (ev) => ev.preventDefault() },
     $('div', { class: 'fhead' }, $('h2', { id: 'fr-title', tabindex: '-1' }, t('frTitle'))),
     $('div', { class: 'fbody' },
@@ -531,11 +532,7 @@ function setupDialog() {
     $('div', { class: 'ffoot' },
       // Without a tool there is nothing for the server to serve: the setup ends only with one turned on.
       $('span', { class: 'hint legend' }, t(some ? 'frRestart' : tools.length ? 'frNeedOne' : 'frNone')),
-      $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-done', disabled: frBusy || (tools.length > 0 && !some), onclick: async () => {
-        frBusy = true; render();
-        try { await api('PUT', '/api/hosts/asked'); FR = await api('GET', '/api/settings'); frBusy = false; render(); }
-        catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }
-      } }, t('frFinish'))));
+      $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-done', disabled: frBusy || (tools.length > 0 && !some), onclick: frFinish }, frBusy ? icon('spin', 'lamp busy') : null, t('frFinish'))));
 }
 function fail(e) {
   if (e.status === 401) return;
