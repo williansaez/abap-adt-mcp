@@ -31,8 +31,9 @@ main() {
 
   exe="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
   echo "Installed $exe"
-  # Detached, so closing the terminal leaves the console running.
-  nohup "$exe" ui --exit-when-closed >/dev/null 2>&1 &
+  # The application has its own window and a menu bar item. If it cannot be opened, the plain console
+  # runs detached, so closing the terminal leaves it running.
+  open "$HOME/Applications/ABAP ADT MCP.app" 2>/dev/null || nohup "$exe" ui --exit-when-closed >/dev/null 2>&1 &
   echo 'Opening the console. Next time, open "ABAP ADT MCP" from Spotlight or the Desktop.'
 }
 

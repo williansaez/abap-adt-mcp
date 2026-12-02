@@ -156,6 +156,7 @@ jobs:
           "$EXE" uninstall
           test ! -e "$HOME/Applications/ABAP ADT MCP.app"
           pkill -f "$EXE ui" || true
+          pkill -f "ABAP ADT MCP.app" || true
           kill "$SERVER"
 
       - name: Installer smoke test (Windows PowerShell 5.1)
@@ -184,6 +185,12 @@ jobs:
           }
           $port = (Get-Content -Raw $lock | ConvertFrom-Json).port
           Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/" | Out-Null
+          # The notification area icon: its script parses and its process runs.
+          $trayFile = Join-Path $HOME '.abap-adt-mcp\bin\tray.ps1'
+          $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($trayFile, [ref]$null, [ref]$errs) | Out-Null
+          if ($errs.Count) { throw "tray.ps1 does not parse: $($errs[0].Message)" }
+          if (-not (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' })) { throw 'the tray script is not running' }
           # A wrong checksum must install nothing and must not close the session.
           Set-Content -Path "$rel\SHA256SUMS" -Value "0000  abap-adt-mcp-win-x64.exe" -Encoding ascii
           $refused = $false

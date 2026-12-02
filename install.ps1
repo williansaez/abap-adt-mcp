@@ -41,6 +41,8 @@
 
   $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
   Write-Host "Installed $exe"
-  Start-Process -FilePath $exe -ArgumentList 'ui', '--exit-when-closed' -WindowStyle Hidden
+  # The same thing the shortcut runs: the notification area icon, which starts the console.
+  $vbs = Join-Path $HOME '.abap-adt-mcp\bin\launch.vbs'
+  Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"')
   Write-Host 'Opening the console. Next time, open "ABAP ADT MCP" from the Start menu or the Desktop.'
 }

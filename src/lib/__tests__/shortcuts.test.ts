@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
-  binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, macInfoPlist, macLauncherScript, Runner,
+  binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, macInfoPlist, macLauncherScript, Runner,
 } from '../shortcuts';
 
 function tmpHome(): string {
@@ -34,6 +34,21 @@ describe('windows builders', () => {
     expect(windowsVbs('C:\\My Apps\\abap-adt-mcp.exe')).toBe(
       'CreateObject("WScript.Shell").Run """C:\\My Apps\\abap-adt-mcp.exe"" ui --exit-when-closed", 0, False\r\n',
     );
+  });
+});
+
+describe('windows tray', () => {
+  it('the shortcut starts the tray script hidden, and the script quotes its paths', () => {
+    expect(windowsVbs('C:\\a b\\e.exe', 'C:\\a b\\tray.ps1')).toBe(
+      'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""C:\\a b\\tray.ps1""", 0, False\r\n',
+    );
+    const s = windowsTrayScript("C:\\O'Brien\\abap-adt-mcp.exe", 'C:\\x\\icon.ico', 'C:\\x\\console.lock');
+    expect(s).toContain("$exe = 'C:\\O''Brien\\abap-adt-mcp.exe'");
+    expect(s).toContain("$lock = 'C:\\x\\console.lock'");
+    expect(s).toContain("'Local\\abap-adt-mcp-tray'");
+    expect(s).toContain("-ArgumentList 'ui' -WindowStyle Hidden -PassThru"); // no --exit-when-closed: closing the window keeps it running
+    expect(s).not.toContain('--exit-when-closed');
+    expect(s.endsWith('[System.Windows.Forms.Application]::Run()\r\n')).toBe(true);
   });
 });
 
@@ -114,7 +129,11 @@ describe('installShortcuts on windows (fake runner)', () => {
     expect(calls[0].slice(0, 6)).toEqual(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command']);
     expect(fs.readFileSync(exe, 'utf8')).toBe('new');
     expect(fs.readFileSync(`${exe}.old`, 'utf8')).toBe('old');
-    expect(fs.readFileSync(path.join(binDir(home), 'launch.vbs'), 'utf8')).toContain('--exit-when-closed');
+    expect(fs.readFileSync(path.join(binDir(home), 'launch.vbs'), 'utf8')).toContain('tray.ps1');
+    const tray = fs.readFileSync(path.join(binDir(home), 'tray.ps1'), 'utf8');
+    expect(tray).toContain('System.Windows.Forms.NotifyIcon');
+    expect(tray).toContain("'Abrir console'");
+    expect(tray).toContain("'Quit ABAP ADT MCP'");
     expect(created).toEqual(expect.arrayContaining(['C:\\D\\a.lnk', 'C:\\P\\a.lnk']));
   });
 });

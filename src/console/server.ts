@@ -6,6 +6,7 @@
  * read-only when the console was opened by the agent (openConsole).
  */
 import { APP_ICON_SVG } from '../lib/appIcon.js';
+import { defaultIcon } from '../lib/shortcuts.js';
 import crypto from 'crypto';
 import http from 'http';
 import { isDeepStrictEqual } from 'util';
@@ -393,7 +394,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       });
-      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+      res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     const host = String(req.headers.host || '');
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(421, { error: 'Wrong host' });
@@ -408,6 +409,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (!req.url?.startsWith('/api/')) {
       if (req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) return send(200, PAGE_HTML, 'text/html; charset=utf-8');
       if (req.method === 'GET' && req.url === '/favicon.svg') return send(200, APP_ICON_SVG, 'image/svg+xml');
+      // Windows draws the taskbar button of the console window from this one.
+      if (req.method === 'GET' && req.url === '/favicon.ico') {
+        try { return send(200, defaultIcon('icon.ico'), 'image/x-icon'); } catch { return send(404, { error: 'Not found' }); }
+      }
       return send(404, { error: 'Not found' });
     }
     const given = Buffer.from(String(req.headers['x-console-token'] || ''));

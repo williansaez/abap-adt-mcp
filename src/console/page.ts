@@ -2019,7 +2019,7 @@ export const PAGE_HTML = `<!doctype html>
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
-<title>ABAP ADT MCP</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
+<title>ABAP ADT MCP</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body>
 ${SPRITE}
 <svg class="ic" id="icp" aria-hidden="true" hidden><use href="#i-plus"/></svg>

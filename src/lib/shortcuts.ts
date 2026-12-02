@@ -11,7 +11,7 @@ export type IconReader = (name: IconName) => Buffer;
 export interface ShortcutOpts { home?: string; platform?: NodeJS.Platform; run?: Runner; icon?: IconReader }
 
 // The single executable carries the icons as SEA assets; the npm package has them in assets/ next to dist/.
-const defaultIcon: IconReader = (name) =>
+export const defaultIcon: IconReader = (name) =>
   (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true
     ? Buffer.from(require('node:sea').getAsset(name))
     : fs.readFileSync(path.join(__dirname, '..', '..', 'assets', name));
@@ -45,8 +45,58 @@ const psq = (s: string) => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => 
 
 // ---- Windows (pure script builders) ----
 
-export function windowsVbs(exe: string): string {
-  return `CreateObject("WScript.Shell").Run """${exe}"" ui --exit-when-closed", 0, False\r\n`;
+/** What the shortcut runs, with no console window: the tray script when there is one, else the console itself. */
+export function windowsVbs(exe: string, tray?: string): string {
+  const cmd = tray
+    ? `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${tray}""`
+    : `""${exe}"" ui --exit-when-closed`;
+  return `CreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`;
+}
+
+/**
+ * The notification area icon (PowerShell 5.1, Windows Forms): it starts the console, stays when the
+ * window is closed, and offers Open console and Quit. One per user (a mutex); a second start only
+ * opens the window. When the console it watches ends because an update replaced it, it follows the new one.
+ */
+export function windowsTrayScript(exe: string, ico: string, lock: string): string {
+  return [
+    `$ErrorActionPreference = 'Stop'`,
+    `Add-Type -AssemblyName System.Windows.Forms, System.Drawing`,
+    `$exe = ${psq(exe)}`,
+    `$ico = ${psq(ico)}`,
+    `$lock = ${psq(lock)}`,
+    `$pt = (Get-Culture).Name -like 'pt*'`,
+    `$created = $false`,
+    `$mutex = New-Object System.Threading.Mutex($true, 'Local\\abap-adt-mcp-tray', [ref]$created)`,
+    `if (-not $created) { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden; exit }`,
+    `$script:server = Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden -PassThru`,
+    `$n = New-Object System.Windows.Forms.NotifyIcon`,
+    `$n.Icon = if (Test-Path -LiteralPath $ico) { New-Object System.Drawing.Icon($ico) } else { [System.Drawing.Icon]::ExtractAssociatedIcon($exe) }`,
+    `$n.Text = 'ABAP ADT MCP'`,
+    `$n.Visible = $true`,
+    `$open = { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden }`,
+    `$quit = {`,
+    `  $n.Visible = $false`,
+    `  try { if ($script:server -and -not $script:server.HasExited) { $script:server.Kill() } } catch { }`,
+    `  [System.Windows.Forms.Application]::Exit()`,
+    `}`,
+    `$menu = New-Object System.Windows.Forms.ContextMenuStrip`,
+    `$menu.Items.Add($(if ($pt) { 'Abrir console' } else { 'Open console' })).add_Click($open)`,
+    `$menu.Items.Add($(if ($pt) { 'Encerrar ABAP ADT MCP' } else { 'Quit ABAP ADT MCP' })).add_Click($quit)`,
+    `$n.ContextMenuStrip = $menu`,
+    `$n.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { & $open } })`,
+    `$timer = New-Object System.Windows.Forms.Timer`,
+    `$timer.Interval = 2000`,
+    `$timer.add_Tick({`,
+    `  if ($script:server -and -not $script:server.HasExited) { return }`,
+    `  # The console ended. If another one answers the lock (an update took over), watch that one; else leave.`,
+    `  $next = $null`,
+    `  try { $next = Get-Process -Id ((Get-Content -Raw -LiteralPath $lock | ConvertFrom-Json).pid) -ErrorAction Stop } catch { }`,
+    `  if ($next) { $script:server = $next } else { & $quit }`,
+    `})`,
+    `$timer.Start()`,
+    `[System.Windows.Forms.Application]::Run()`,
+  ].join('\r\n') + '\r\n';
 }
 
 const PS_FOLDERS = `@([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))`;
@@ -162,12 +212,15 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
   const created: string[] = [exe];
 
   if (platform === 'win32') {
-    const vbs = path.join(bin, 'launch.vbs');
-    fs.writeFileSync(vbs, windowsVbs(exe));
-    created.push(vbs);
     const ico = path.join(bin, 'icon.ico');
     const hasIco = writeIcon(icon, 'icon.ico', ico);
     if (hasIco) created.push(ico);
+    const tray = path.join(bin, 'tray.ps1');
+    fs.writeFileSync(tray, windowsTrayScript(exe, ico, path.join(home, '.abap-adt-mcp', 'console.lock')));
+    created.push(tray);
+    const vbs = path.join(bin, 'launch.vbs');
+    fs.writeFileSync(vbs, windowsVbs(exe, tray));
+    created.push(vbs);
     const r = await run('powershell.exe', psArgs(windowsInstallScript(exe, vbs, undefined, hasIco ? ico : exe)));
     if (r.code !== 0) throw new Error(`PowerShell failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`);
     created.push(...lines(r.stdout));
@@ -213,6 +266,7 @@ export async function uninstallShortcuts(opts: ShortcutOpts = {}): Promise<strin
     removed.push(...lines(r.stdout));
     rmIf(path.join(binDir(home), 'launch.vbs'), removed);
     rmIf(path.join(binDir(home), 'icon.ico'), removed);
+    rmIf(path.join(binDir(home), 'tray.ps1'), removed);
   } else {
     rmIf(macAlias(home), removed);
     rmIf(macApp(home), removed);
