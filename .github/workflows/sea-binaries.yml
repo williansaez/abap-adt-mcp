@@ -59,7 +59,8 @@ jobs:
       - name: Sign and notarize (macOS)
         if: runner.os == 'macOS'
         env:
-          IS_TAG: ${{ github.ref_type == 'tag' }}
+          # A final release tag only: a prerelease (v3.0.0-alpha.1) may ship Mac binaries signed ad hoc.
+          IS_TAG: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
           MACOS_CERT_P12_BASE64: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_P12_BASE64 || '' }}
           MACOS_CERT_PASSWORD: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_PASSWORD || '' }}
           APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_API_KEY_ID || '' }}
