@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
+  relaunchInstalled,
   binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, WINDOW_TITLES, macInfoPlist, macLauncherScript, Runner,
 } from '../shortcuts';
 
@@ -236,5 +237,19 @@ describe('application icon', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { MESSAGES } = require('../../console/i18n');
     expect(WINDOW_TITLES.sort()).toEqual(Object.values(MESSAGES).map((m: any) => m.title).sort());
+  });
+});
+
+describe('relaunchInstalled', () => {
+  it('Windows hands over to the installed launcher; elsewhere, or with nothing installed, it does not', () => {
+    const calls: Array<[string, string[]]> = [];
+    const start = (cmd: string, args: string[]) => { calls.push([cmd, args]); };
+    expect(relaunchInstalled({ home: '/h', platform: 'darwin', exists: () => true, start })).toBe(false);
+    expect(relaunchInstalled({ home: '/h', platform: 'win32', exists: () => false, start })).toBe(false);
+    expect(calls).toEqual([]);
+    expect(relaunchInstalled({ home: '/h', platform: 'win32', exists: () => true, start })).toBe(true);
+    expect(calls[0][0]).toMatch(/wscript\.exe$/);
+    expect(calls[0][1]).toEqual([path.join('/h', '.abap-adt-mcp', 'bin', 'launch.vbs')]);
+    expect(relaunchInstalled({ home: '/h', platform: 'win32', exists: () => true, start: () => { throw new Error('no'); } })).toBe(false);
   });
 });

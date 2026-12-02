@@ -55,5 +55,6 @@ export function killHungConsole(pid: number, commandOf: (pid: number) => string 
   if (!/abap-adt-mcp/.test(cmd) || !/(^|\s)ui(\s|$)/.test(cmd)) return false;
   try { process.kill(pid, 'SIGKILL'); return true; } catch { return false; }
 }
-// shortcut: no command line lookup on Windows, so a hung console stays there; add one if it shows up.
-const psCommand = (pid: number): string => (process.platform === 'win32' ? '' : execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 }));
+const psCommand = (pid: number): string => (process.platform === 'win32'
+  ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`], { encoding: 'utf8', timeout: 8000, windowsHide: true })
+  : execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 3000 }));

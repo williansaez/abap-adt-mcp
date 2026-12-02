@@ -56,7 +56,13 @@ const desktopFile = (c: Ctx) => c.platform === 'win32'
   : c.platform === 'darwin' ? path.join(c.home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
     : path.join(c.home, '.config', 'Claude', 'claude_desktop_config.json');
 const codexFile = (c: Ctx) => path.join(c.home, '.codex', 'config.toml');
-const claudeCodeFile = (c: Ctx) => path.join(c.home, '.claude.json');
+// Where Claude Code keeps the servers of the user, by its own rule: the older file inside its folder when
+// that one has content, else .claude.json in the home folder (or in CLAUDE_CONFIG_DIR).
+const claudeCodeFile = (c: Ctx) => {
+  const legacy = path.join(c.env.CLAUDE_CONFIG_DIR || path.join(c.home, '.claude'), '.config.json');
+  try { if (fs.statSync(legacy).size > 0) return legacy; } catch { /* the usual case: there is none */ }
+  return path.join(c.env.CLAUDE_CONFIG_DIR || c.home, '.claude.json');
+};
 const keptFile = (c: Ctx) => path.join(c.home, '.abap-adt-mcp', 'hosts-previous.json');
 
 /** The `claude` command: a GUI application does not inherit the PATH of the user's shell. */
@@ -190,7 +196,13 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
     }
     if (on) {
-      const r = await c.run(cli, ['mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', c.self.command, ...c.self.args]);
+      const add = () => c.run(cli, ['mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', c.self.command, ...c.self.args]);
+      let r = await add();
+      // Claude Code knows an entry this application did not see in its file: it is replaced, as the user asked.
+      if (r.code !== 0 && /already exists/i.test(r.stderr + r.stdout)) {
+        await c.run(cli, ['mcp', 'remove', '--scope', 'user', HOST_ENTRY]);
+        r = await add();
+      }
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
       writeSkill(claudeSkillDir(c.home), c);
     } else {

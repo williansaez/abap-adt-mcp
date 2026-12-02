@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 
 export const SHORTCUT_NAME = 'ABAP ADT MCP';
 
@@ -273,6 +273,20 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
   fs.utimesSync(app, new Date(), new Date());
   await run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', app]).catch(() => undefined);
   return created;
+}
+
+/**
+ * Windows: the downloaded program hands over to the copy installShortcuts just made, the way the Mac
+ * application moves to Applications and opens again. The tools then keep the address of the installed
+ * copy, not of a file in Downloads that may be deleted, and the console gets its notification area icon.
+ * False when there is nothing to hand over to; the caller then carries on by itself.
+ */
+export function relaunchInstalled(opts: { home?: string; platform?: NodeJS.Platform; exists?: (p: string) => boolean; start?: (cmd: string, args: string[]) => void } = {}): boolean {
+  const { home = os.homedir(), platform = process.platform, exists: has = fs.existsSync } = opts;
+  const vbs = path.join(binDir(home), 'launch.vbs');
+  if (platform !== 'win32' || !has(vbs)) return false;
+  const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); });
+  try { start(path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe'), [vbs]); return true; } catch { return false; }
 }
 
 export async function uninstallShortcuts(opts: ShortcutOpts = {}): Promise<string[]> {

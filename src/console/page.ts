@@ -367,6 +367,7 @@ dialog.setup::backdrop{background:rgba(20,24,32,.28);-webkit-backdrop-filter:blu
 .frrow+.frrow{border-top:1px solid var(--border)}
 .frrow .st{font-weight:600}
 .frrow .sd{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.frrow .sd.todo{color:var(--fail)}
 .ibtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
 .ibtn:hover{background:var(--raised);color:var(--text)}
 .btn.go{min-width:96px;border-color:var(--ok);color:var(--ok);background:var(--surface)}
@@ -512,7 +513,7 @@ async function frFinish() {
 // One row per tool, the same in the setup and in Settings: its name, what the connection changes, and the button.
 function hostRow(h, pre, o) {
   // Paths under the user's folder read better as ~/...
-  const home = (p) => { const parts = String(p || '').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
+  const home = (p) => { const parts = String(p || '').split(String.fromCharCode(92)).join('/').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
   const id = pre + h.id, open = frInfo === id;
   const info = h.skill ? tf('frInfoSkill', { file: home(h.target), skill: home(h.skill) }) : tf('frInfoFile', { file: home(h.target) });
   return $('div', { class: 'frrow', 'data-f': id },
@@ -520,10 +521,10 @@ function hostRow(h, pre, o) {
     $('button', { class: 'ibtn', type: 'button', 'data-k': id + '-i', 'aria-expanded': String(open), 'aria-controls': id + '-d', 'aria-label': tf('frInfoLabel', { name: h.name }), onclick: () => { frInfo = open ? null : id; render(); } }, icon('info')),
     $('button', { class: 'btn ' + (o.on ? 'on' : 'go'), type: 'button', 'data-k': id, 'aria-pressed': String(o.on), disabled: o.disabled, onclick: o.click },
       o.busy ? icon('spin', 'lamp busy') : o.on ? icon('check') : null, t(o.on ? 'frOn' : 'frTurnOn')),
-    o.note ? $('p', { class: 'sd note' }, o.note) : null,
+    o.note ? $('p', { class: 'sd note' + (o.todo ? ' todo' : '') }, o.note) : null,
     $('p', { class: 'sd', id: id + '-d', hidden: !open }, info));
 }
-const hostNote = (h, on) => (on ? '' : h.moved ? t('hostMoved') : h.other ? t('hostOther') : '');
+const hostNote = (h, on) => (on || !h.other ? '' : tf('hostOther', { name: h.name }));
 function setupDialog() {
   const tools = (FR.hosts || []).filter((h) => h.installed);
   const rows = tools.map((h) => hostRow(h, 'fr-', { on: frWant(h), disabled: frBusy, note: hostNote(h, frWant(h)), click: () => { frPick[h.id] = !frWant(h); render(); } }));
@@ -1980,9 +1981,9 @@ function autoSwitch(d) {
 
 // One row per tool found on this computer: on, the tool uses the MCP server of this application.
 function hostSwitch(d, h) {
-  const on = stHostWant(h);
+  const on = stHostWant(h), restart = !!ST.hostChanged[h.id] && !(h.id in ST.hosts);
   return hostRow(h, 'ho-', { on, disabled: !d.editable || ST.busy,
-    note: ST.hostChanged[h.id] && !(h.id in ST.hosts) ? tf('hostRestart', { name: h.name }) : hostNote(h, on),
+    todo: restart, note: restart ? tf('hostRestart', { name: h.name }) : hostNote(h, on),
     click: () => {
       clearDone(); ST.saved = false;
       if (!on === h.connected) delete ST.hosts[h.id]; else ST.hosts[h.id] = !on;

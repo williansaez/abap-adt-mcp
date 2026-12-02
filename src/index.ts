@@ -32,7 +32,7 @@ import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
 import { readLiveLock, writeLock, removeLock, stopProcess, killHungConsole, serverLockPath } from './lib/consoleLock.js';
 import { runBridge, appPathFile } from './lib/bridge.js';
-import { installShortcuts, uninstallShortcuts, binDir } from './lib/shortcuts.js';
+import { installShortcuts, uninstallShortcuts, relaunchInstalled, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -1216,8 +1216,11 @@ async function runConsole(): Promise<void> {
   }
   // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
   if (process.argv.length <= 2 && isSea() && path.dirname(process.execPath) !== binDir()) {
-    try { (await installShortcuts(process.execPath)).forEach((m) => console.error(`[abap-adt-mcp] created ${m}`)); }
+    let installed = false;
+    try { (await installShortcuts(process.execPath)).forEach((m) => console.error(`[abap-adt-mcp] created ${m}`)); installed = true; }
     catch (e: any) { console.error(`[abap-adt-mcp] could not create shortcuts: ${e?.message || e}`); }
+    // Windows: the installed copy takes over, so nothing ever points at the downloaded file.
+    if (installed && relaunchInstalled()) process.exit(0);
   }
   let lastAlive = 0;
   const started = Date.now();

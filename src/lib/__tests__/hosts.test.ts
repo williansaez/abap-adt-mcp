@@ -79,6 +79,34 @@ describe('connected tools', () => {
     expect(calls).toEqual([['/bin/claude', 'mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', self.command, 'connect']]);
   });
 
+  it('Claude Code: reads the file Claude Code itself uses, and replaces an entry it did not see', async () => {
+    const home = tmp();
+    const entry = { mcpServers: { [HOST_ENTRY]: { command: self.command, args: self.args } } };
+    const o = { home, platform: 'win32' as const, self, find: () => 'C:/claude.exe', env: {} };
+    // The older file inside .claude wins when it has content.
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.claude', '.config.json'), JSON.stringify(entry));
+    expect(await state(o, 'claude-code')).toMatchObject({ connected: true, target: path.join(home, '.claude', '.config.json') });
+    fs.writeFileSync(path.join(home, '.claude', '.config.json'), '');
+    expect(await state(o, 'claude-code')).toMatchObject({ connected: false, target: path.join(home, '.claude.json') });
+    // CLAUDE_CONFIG_DIR moves the file.
+    const dir = path.join(home, 'cfg');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify(entry));
+    expect(await state({ ...o, env: { CLAUDE_CONFIG_DIR: dir } }, 'claude-code')).toMatchObject({ connected: true });
+
+    const calls: string[] = [];
+    let adds = 0;
+    const run: Runner = async (_cmd, args) => {
+      calls.push(args[1]);
+      if (args[1] === 'add' && adds++ === 0) return { code: 1, stdout: '', stderr: 'MCP server abap-adt-mcp already exists in user config' };
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    await setHost('claude-code', true, { ...o, run });
+    expect(calls).toEqual(['add', 'remove', 'add']);
+    await expect(setHost('claude-code', true, { ...o, run: async () => ({ code: 1, stdout: '', stderr: 'no permission' }) })).rejects.toThrow(/no permission/);
+  });
+
   it('Claude Code: the skill comes with the connection and leaves with it, and a skill the user made is left alone', async () => {
     const home = tmp();
     const run: Runner = async () => ({ code: 0, stdout: '', stderr: '' });
