@@ -41,7 +41,7 @@ Mac (Terminal):
 curl -fsSL https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.sh | sh
 ```
 
-Windows (PowerShell):
+Windows: Laden Sie das [Setup-Programm](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-setup-win-x64.exe) herunter und führen Sie es aus. Oder in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 | iex

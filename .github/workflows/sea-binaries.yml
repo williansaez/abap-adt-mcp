@@ -130,6 +130,30 @@ jobs:
           mkdir -p release
           cp build/sea/abap-adt-mcp.exe release/abap-adt-mcp-win-x64.exe
 
+      - name: Windows setup program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          $env:APP_VERSION = node -p "require('./package.json').version"
+          & $iscc /Qp packaging\windows\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'the setup program did not build' }
+          $setup = 'release\abap-adt-mcp-setup-win-x64.exe'
+          if (-not (Test-Path $setup)) { throw 'the setup program was not produced' }
+          # A silent run installs for this user and starts nothing.
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the setup program ended with code $($p.ExitCode)" }
+          $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
+          if (-not (Test-Path $exe)) { throw 'the setup program did not install the executable' }
+          foreach ($f in 'launch.vbs', 'startup.vbs', 'tray.ps1') {
+            if (-not (Test-Path (Join-Path $HOME ".abap-adt-mcp\bin\$f"))) { throw "$f is missing after setup" }
+          }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk'))) { throw 'the setup program created no shortcut' }
+          & $exe uninstall
+          if ($LASTEXITCODE -ne 0) { throw 'uninstall after setup failed' }
+
       # End to end: the real one-line installers against a local copy of the release.
       - name: Installer smoke test (macOS)
         if: runner.os == 'macOS'
