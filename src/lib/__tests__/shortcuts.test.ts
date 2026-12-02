@@ -53,7 +53,10 @@ describe('windows tray', () => {
     expect(windowsVbs('C:\\e.exe', 'C:\\tray.ps1', true)).toContain('tray.ps1"" -Background"');
     expect(s).not.toContain('--exit-when-closed');
     // One window: the tray brings the open console to the front before it starts another.
-    expect(s).toContain("foreach ($title in 'ABAP ADT MCP console', 'Console ABAP ADT MCP') { if ($shell.AppActivate($title)) { return } }");
+    // The open window is found by its title; a refused activation must not open a second one.
+    expect(s).toContain("foreach ($title in 'ABAP ADT MCP console', 'Console ABAP ADT MCP') {");
+    expect(s).toContain('$h = $win::FindWindow([NullString]::Value, $title)');
+    expect(s).not.toContain('AppActivate');
     expect(s).toContain('if (-not $created) { if (-not $Background) { & $open }; exit }');
     expect(s.endsWith('[System.Windows.Forms.Application]::Run()\r\n')).toBe(true);
   });

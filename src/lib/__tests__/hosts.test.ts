@@ -143,4 +143,18 @@ describe('connected tools', () => {
     await setHost('claude-code', false, o);
     expect(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')).toBe('# mine');
   });
+
+  it('Claude Code: with CLAUDE_CONFIG_DIR the skill goes to the folder Claude Code reads, and the copy in the usual folder leaves', async () => {
+    const home = tmp();
+    const cfg = path.join(home, 'AppData', 'App_Claude');
+    const run: Runner = async () => ({ code: 0, stdout: '', stderr: '' });
+    const o = { home, platform: 'win32' as const, self, run, find: () => 'claude.cmd', env: { CLAUDE_CONFIG_DIR: cfg }, skill: () => '# the skill' };
+    await setHost('claude-code', true, { ...o, env: {} }); // what a version without this rule left behind
+    expect(fs.existsSync(claudeSkillDir(home))).toBe(true);
+    await setHost('claude-code', true, o);
+    expect(claudeSkillDir(home, o.env)).toBe(path.join(cfg, 'skills', HOST_ENTRY));
+    expect(fs.readFileSync(path.join(cfg, 'skills', HOST_ENTRY, 'SKILL.md'), 'utf8')).toBe('# the skill');
+    expect(fs.existsSync(claudeSkillDir(home))).toBe(false);
+    expect((await hostStates(o)).find((h) => h.id === 'claude-code')!.skill).toBe(path.join(cfg, 'skills', HOST_ENTRY));
+  });
 });

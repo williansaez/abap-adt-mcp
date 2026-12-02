@@ -87,7 +87,8 @@ function claudeCli(c: Ctx): string | undefined {
 
 // The skill that comes with a connection, as a personal skill of the tool. A marker file says this application
 // wrote it: a skill of the same name the user made is never overwritten or removed.
-export const claudeSkillDir = (home: string) => path.join(home, '.claude', 'skills', HOST_ENTRY);
+/** Claude Code reads personal skills from its own folder, which CLAUDE_CONFIG_DIR moves along with its settings. */
+export const claudeSkillDir = (home: string, env: NodeJS.ProcessEnv = {}) => path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'skills', HOST_ENTRY);
 export const codexSkillDir = (home: string) => path.join(home, '.agents', 'skills', HOST_ENTRY);
 const SKILL_MARK = '.written-by-abap-adt-mcp';
 function writeSkill(dir: string, c: Ctx): void {
@@ -164,7 +165,7 @@ async function stateOf(id: HostId, c: Ctx): Promise<HostState> {
   }
   if (id === 'claude-code') {
     const e = (readJson(claudeCodeFile(c))?.mcpServers || {})[HOST_ENTRY];
-    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c), moved: isMoved(e, c), target: claudeCodeFile(c), skill: claudeSkillDir(c.home) };
+    return { ...base, installed: !!claudeCli(c), connected: isOurs(e, c), other: !!e && !isOurs(e, c), moved: isMoved(e, c), target: claudeCodeFile(c), skill: claudeSkillDir(c.home, c.env) };
   }
   let text = '';
   try { text = fs.readFileSync(codexFile(c), 'utf8'); } catch { /* no file yet */ }
@@ -213,8 +214,11 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
         r = await add();
       }
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
-      writeSkill(claudeSkillDir(c.home), c);
+      writeSkill(claudeSkillDir(c.home, c.env), c);
+      // A copy an earlier version left in the usual folder, where this Claude Code does not look.
+      if (claudeSkillDir(c.home) !== claudeSkillDir(c.home, c.env)) removeSkill(claudeSkillDir(c.home));
     } else {
+      removeSkill(claudeSkillDir(c.home, c.env));
       removeSkill(claudeSkillDir(c.home));
     }
   } else {
