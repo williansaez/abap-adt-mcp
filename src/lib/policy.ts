@@ -89,6 +89,7 @@ const OBJECT_URL_ARGS: Record<string, string> = {
   setDataElementProperties: 'dataElementUrl',
   setTextElements: 'objectUrl',
   changePackagePreview: 'objectUrl',
+  jsonObjectAction: 'objectUrl',
 };
 
 /** Tools that take a transport request as argument. */
@@ -97,6 +98,7 @@ const TRANSPORT_ARGS: Record<string, string> = {
   atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport', rapGenRun: 'transport',
   createTestInclude: 'transport', runSnippet: 'transport', setDomainProperties: 'transport', setDataElementProperties: 'transport',
   setTextElements: 'transport', changePackagePreview: 'transport', createIamObject: 'transport', setIamObjectContent: 'transport',
+  createJsonObject: 'transport', jsonObjectAction: 'transport',
   transportRelease: 'transportNumber', transportDelete: 'transportNumber', transportSetOwner: 'transportNumber',
   transportAddUser: 'transportNumber', transportRemoveObjects: 'transportNumber', transportAddObjects: 'transportNumber', transportSortAndCompress: 'transportNumber',
 };
@@ -224,7 +226,7 @@ export async function evaluatePolicy(
     let pkg: string | undefined;
     let where = '';
     if (toolName === 'createObject') { pkg = a.parentName || String(a.parentPath || '').match(/\/packages\/([^/?#]+)/)?.[1]; where = 'parentName'; }
-    else if (toolName === 'createIamObject') { pkg = a.packageName; where = 'packageName'; }
+    else if (toolName === 'createIamObject' || toolName === 'createJsonObject') { pkg = a.packageName; where = 'packageName'; }
     else if ((toolName === 'setIamObjectContent' || toolName === 'publishIamObject') && a.type && a.name) {
       pkg = await ctx.resolvePackage(`/sap/bc/adt/aps/cloud/iam/${String(a.type).toLowerCase()}/${encodeURIComponent(String(a.name).toLowerCase())}`); where = 'object package';
     }

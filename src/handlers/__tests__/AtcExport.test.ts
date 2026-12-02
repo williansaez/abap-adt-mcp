@@ -101,4 +101,40 @@ describe('exportPackageSources', () => {
     expect(fs.readFileSync(path.join(dir, 'zpkg', 'zi_x.ddls.asddls'), 'utf8')).toContain('define view entity');
     delete process.env.MCP_EXPORT_ROOT;
   });
+
+  it('format=aff uses the file formats names and saves JSON objects as .json', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'export-aff-'));
+    process.env.MCP_EXPORT_ROOT = root;
+    const dir = path.join(root, 'out');
+    const request = jest.fn(async (url: string) => {
+      if (url.includes('zjob_cat')) return { body: '{"formatVersion":"1","header":{"description":"Job"}}' };
+      throw new Error('Request failed with status code 404');
+    });
+    const client: any = {
+      httpClient: { request },
+      nodeContents: jest.fn(async (_t: string, name: string) => ({ nodes: name === '/ACME/PKG' ? [
+        { OBJECT_TYPE: 'CLAS/OC', OBJECT_NAME: '/ACME/CL_A', OBJECT_URI: '/sap/bc/adt/oo/classes/%2facme%2fcl_a' },
+        { OBJECT_TYPE: 'DDLS/DF', OBJECT_NAME: 'ZI_X', OBJECT_URI: '/sap/bc/adt/ddic/ddl/sources/zi_x' },
+        { OBJECT_TYPE: 'SAJC/YJC', OBJECT_NAME: 'ZJOB_CAT', OBJECT_URI: '/sap/bc/adt/applicationjob/catalogs/zjob_cat' },
+        { OBJECT_TYPE: 'TABL/DT', OBJECT_NAME: 'ZTAB', OBJECT_URI: '/sap/bc/adt/ddic/tables/ztab' },
+        { OBJECT_TYPE: 'TABL/DT', OBJECT_NAME: 'ZTAB2', OBJECT_URI: '/sap/bc/adt/ddic/tables/ztab2' },
+      ] : [], categories: [], objectTypes: [] })),
+      getObjectSource: jest.fn(async (url: string) => {
+        if (url.endsWith('cl_a/source/main')) return 'CLASS /acme/cl_a DEFINITION.';
+        if (url.endsWith('cl_a/includes/testclasses')) return 'CLASS ltc DEFINITION FOR TESTING.';
+        if (url.endsWith('zi_x/source/main')) return 'define view entity ZI_X as select from t000 { mandt }';
+        throw new Error('Request failed with status code 404');
+      }),
+    };
+    const h = new NavigationHandlers(client);
+    const res = parse(await h.handle('exportPackageSources', { packageName: '/acme/pkg', targetDir: dir, format: 'aff' }));
+    expect(fs.readdirSync(path.join(dir, '(acme)pkg')).sort())
+      .toEqual(['(acme)cl_a.clas.abap', '(acme)cl_a.clas.testclasses.abap', 'zi_x.ddls.acds', 'zjob_cat.sajc.json']);
+    expect(fs.readFileSync(path.join(dir, '(acme)pkg', 'zjob_cat.sajc.json'), 'utf8')).toBe('{"formatVersion":"1","header":{"description":"Job"}}\n');
+    expect(res.skipped.map((x: any) => x.object)).toEqual(['ZTAB', 'ZTAB2']);
+    // A type that answered without JSON once is not asked again.
+    expect(request.mock.calls.filter(([u]) => String(u).includes('/tables/'))).toHaveLength(1);
+    await expect(h.handle('exportPackageSources', { packageName: '/acme/pkg', targetDir: dir, format: 'zip' })).rejects.toThrow(/abapgit or aff/);
+    delete process.env.MCP_EXPORT_ROOT;
+  });
 });

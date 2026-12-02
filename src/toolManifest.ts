@@ -8,7 +8,7 @@ export const HANDLER_KEYS = [
   'auth', 'transport', 'object', 'class', 'codeAnalysis', 'objectLock', 'objectSource', 'objectDeletion',
   'objectManagement', 'objectRegistration', 'node', 'discovery', 'unitTest', 'prettyPrinter', 'git', 'ddic',
   'serviceBinding', 'query', 'feed', 'debug', 'rename', 'atc', 'trace', 'refactor', 'revision', 'rapGenerator',
-  'navigation', 'textElements', 'search', 'cloud', 'snippet', 'iam', 'logpoint',
+  'navigation', 'textElements', 'search', 'cloud', 'snippet', 'iam', 'logpoint', 'jsonObject',
 ] as const;
 export type HandlerKey = typeof HANDLER_KEYS[number];
 
@@ -65,6 +65,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   snippet: ['runSnippet'],
   iam: ['iamServiceDetail', 'iamPublishStatus', 'createIamObject', 'setIamObjectContent', 'publishIamObject'],
   logpoint: ['logpoints', 'logpointCreate', 'logpointLogs', 'logpointDelete'],
+  jsonObject: ['jsonObjectType', 'createJsonObject', 'jsonObjectAction'],
 };
 
 // MCP tool annotations (readOnlyHint/destructiveHint) so hosts can gate approval.
@@ -108,7 +109,7 @@ export const READ_ONLY_TOOLS = new Set([
   // misc
   'revisions', 'listLocks', 'deletionCheck', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial', 'rapGenList',
   'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile', 'iamServiceDetail', 'iamPublishStatus', 'compareSystems',
-  'logpoints', 'logpointLogs',
+  'logpoints', 'logpointLogs', 'jsonObjectType',
 ]);
 
 export const DESTRUCTIVE_TOOLS = new Set([
@@ -136,7 +137,7 @@ export function toolAnnotations(name: string) {
 export const TOOLSETS: Record<string, { title: string; handlers: HandlerKey[]; description: string }> = {
   core:        { title: 'Destinations, health & session', handlers: ['auth'], description: 'listSystems, healthcheck, systemProfile, compareSystems, login/logout/dropSession (always enabled)' },
   source:      { title: 'Source code', handlers: ['objectSource', 'objectLock', 'prettyPrinter', 'revision', 'textElements'], description: 'read/write/edit source, lock/unlock, pretty printer, revisions, text elements' },
-  objects:     { title: 'Objects & navigation', handlers: ['object', 'class', 'node', 'navigation', 'search', 'objectRegistration', 'objectDeletion', 'objectManagement'], description: 'search by name and by content (text search, grep), structure, create/delete/activate objects, class components, hierarchy, enhancements' },
+  objects:     { title: 'Objects & navigation', handlers: ['object', 'class', 'node', 'navigation', 'search', 'objectRegistration', 'objectDeletion', 'objectManagement', 'jsonObject'], description: 'search by name and by content (text search, grep), structure, create/delete/activate objects, class components, hierarchy, enhancements, objects kept as JSON (application jobs, number ranges and other form editors)' },
   transports:  { title: 'Transports', handlers: ['transport'], description: 'transport requests, diffs, release' },
   analysis:    { title: 'Syntax & code analysis', handlers: ['codeAnalysis', 'cloud', 'snippet'], description: 'syntax check, completion, where-used, fixes, ABAP docs, runClass, runSnippet, ABAP Cloud release state' },
   tests:       { title: 'Unit tests', handlers: ['unitTest'], description: 'ABAP Unit runs and evaluation' },

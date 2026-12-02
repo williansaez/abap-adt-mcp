@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1",
+  "header": {
+    "description": "Template of CL_APJ_DEMO_CLASS",
+    "originalLanguage": "en"
+  },
+  "generalInformation": {
+    "catalogName": "Z_AFF_EXAMPLE_SAJC"
+  },
+  "parameters": {
+    "singleValueParameters": [
+      {
+        "name": "BUYERS_DATE",
+        "value": "@STARTDAYPLUSDAY@:03"
+      },
+      {
+        "name": "INCREASE",
+        "value": ""
+      },
+      {
+        "name": "JOB_TYPE",
+        "value": "A"
+      },
+      {
+        "name": "PROCESS_BUYERS",
+        "value": "X"
+      },
+      {
+        "name": "PROCESS_SELLERS",
+        "value": "X"
+      },
+      {
+        "name": "SEVERITY_ABORT",
+        "value": ""
+      },
+      {
+        "name": "SEVERITY_ERROR",
+        "value": "X"
+      },
+      {
+        "name": "SEVERITY_INFORMATION",
+        "value": "X"
+      },
+      {
+        "name": "SEVERITY_NONE",
+        "value": ""
+      },
+      {
+        "name": "SEVERITY_SUCCESS",
+        "value": ""
+      },
+      {
+        "name": "TEXT",
+        "value": "My application job demo"
+      }
+    ],
+    "valueRangesParameters": [
+      {
+        "name": "PLANT",
+        "valueRanges": [
+          {
+            "sign": "include",
+            "option": "equals",
+            "low": "WRK1"
+          },
+          {
+            "sign": "exclude",
+            "option": "between",
+            "low": "WRK3",
+            "high": "WRK4"
+          }
+        ]
+      }
+    ]
+  }
+}

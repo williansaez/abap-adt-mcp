@@ -84,7 +84,7 @@ Sistemas produtivos e on-premise vêm no [passo 4](#4-acrescente-sistemas-produt
 
 ### 2. Registre o servidor no seu host
 
-O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 124 ferramentas de desenvolvimento do dia a dia em vez de todas as 191 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
+O pacote está no npm como [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); o `npx` o baixa. Claude Desktop, sem terminal: primeiro bloco. Claude Code: um comando. VS Code, Cursor e outros: ponteiro abaixo. Toda entrada passa ao servidor duas configurações: `SAP_SYSTEMS_FILE` (onde está o `systems.json`) e `MCP_TOOLSETS=focused`, que publica as 127 ferramentas de desenvolvimento do dia a dia em vez de todas as 194 para que os esquemas das ferramentas não consumam o contexto do chat (retire-o quando precisar do depurador, traces, abapGit, RAP ou refatoração).
 
 **Claude Desktop**, sem terminal:
 
@@ -299,18 +299,18 @@ Toda variável, com o seu padrão e o que ela afeta, o transporte HTTP (token, l
 
 A referência ferramenta por ferramenta (descrição, parâmetros, anotações de leitura/destrutiva) é [docs/TOOLS.md](../../docs/TOOLS.md), gerada da resposta real de `tools/list` e verificada por um teste de contrato no CI. Toda ferramenta exceto `listSystems` e `healthcheck` aceita um `destination` opcional.
 
-Esquemas de ferramentas consomem contexto. `MCP_TOOLSETS` aceita um preset (`all`, o padrão, ou `focused` = 124 ferramentas de desenvolvimento) ou uma lista separada por vírgulas dos nomes de toolset abaixo; `MCP_DISABLED_TOOLSETS` remove alguns; `core` é sempre publicado.
+Esquemas de ferramentas consomem contexto. `MCP_TOOLSETS` aceita um preset (`all`, o padrão, ou `focused` = 127 ferramentas de desenvolvimento) ou uma lista separada por vírgulas dos nomes de toolset abaixo; `MCP_DISABLED_TOOLSETS` remove alguns; `core` é sempre publicado.
 
 <!-- toolsets:begin -->
 Nomes em **negrito** carregam `destructiveHint: true` (27 ferramentas): elas sobrescrevem, apagam, liberam ou executam algo, e hosts que condicionam a aprovação pela anotação perguntam antes de cada uma.
 
-**No preset `focused` (124 ferramentas)**
+**No preset `focused` (127 ferramentas)**
 
 | Toolset | Ferramentas |
 |---|---|
 | `core` (8)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `openConsole`, `compareSystems`, `systemProfile` |
 | `source` (16)<br>Source code | `lock`, `unLock`, `listLocks`, **`forceUnlock`**, `getObjectSource`, **`setObjectSource`**, **`editObjectSource`**, `getMethodSource`, **`setMethodSource`**, `prettyPrinterSetting`, `setPrettyPrinterSetting`, `prettyPrinter`, `revisions`, `objectDiff`, `getTextElements`, **`setTextElements`** |
-| `objects` (28)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, `deletionCheck`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage` |
+| `objects` (31)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, `deletionCheck`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage`, `jsonObjectType`, `createJsonObject`, `jsonObjectAction` |
 | `transports` (21)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRemoveObjects`**, **`transportAddObjects`**, `transportSortAndCompress`, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
 | `analysis` (16)<br>Syntax & code analysis | `syntaxCheckCode`, `syntaxCheckCdsUrl`, `codeCompletion`, `findDefinition`, `usageReferences`, `syntaxCheckTypes`, `codeCompletionFull`, **`runClass`**, `codeCompletionElement`, `usageReferenceSnippets`, `fixProposals`, `fixEdits`, `fragmentMappings`, `abapDocumentation`, `apiReleaseState`, **`runSnippet`** |
 | `tests` (4)<br>Unit tests | `unitTestRun`, `unitTestEvaluation`, `unitTestOccurrenceMarkers`, `createTestInclude` |

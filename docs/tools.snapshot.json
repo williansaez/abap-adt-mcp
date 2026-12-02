@@ -1,6 +1,6 @@
 {
   "version": "3.0.0",
-  "count": 191,
+  "count": 194,
   "toolsets": {
     "core": [
       "login",
@@ -58,7 +58,10 @@
       "whereUsed",
       "cdsViewInfo",
       "sourceTextSearch",
-      "grepPackage"
+      "grepPackage",
+      "jsonObjectType",
+      "createJsonObject",
+      "jsonObjectAction"
     ],
     "transports": [
       "transportDetails",
@@ -2610,7 +2613,8 @@
         "overwrite",
         "recursive",
         "objectTypes",
-        "maxObjects"
+        "maxObjects",
+        "format"
       ]
     },
     {
@@ -2878,6 +2882,56 @@
       ],
       "params": [
         "location"
+      ]
+    },
+    {
+      "name": "jsonObjectType",
+      "toolset": "objects",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "type"
+      ],
+      "params": [
+        "type"
+      ]
+    },
+    {
+      "name": "createJsonObject",
+      "toolset": "objects",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "name",
+        "description",
+        "packageName"
+      ],
+      "params": [
+        "type",
+        "name",
+        "description",
+        "packageName",
+        "set",
+        "transport",
+        "language",
+        "responsible"
+      ]
+    },
+    {
+      "name": "jsonObjectAction",
+      "toolset": "objects",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "objectUrl"
+      ],
+      "params": [
+        "objectUrl",
+        "action",
+        "apply",
+        "transport",
+        "lockHandle"
       ]
     },
     {

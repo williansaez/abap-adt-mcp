@@ -4,7 +4,8 @@ import type { ToolDefinition } from '../types/tools.js';
 import { sourceCache } from '../lib/sourceCache.js';
 import { SAFE_OUTPUT_CHARS, shrinkToFit, hardTruncateJson } from '../lib/responseSizing.js';
 import { walkPackage } from '../lib/packageWalk.js';
-import { abapgitFileName, CLASS_INCLUDES, EXPORTABLE_TYPES, resolveExportDir } from '../lib/abapgitExport.js';
+import { abapgitFileName, affBaseName, affFileName, affJsonFileName, CLASS_INCLUDES, EXPORTABLE_TYPES, resolveExportDir } from '../lib/abapgitExport.js';
+import { isJsonSource } from '../lib/sourceWrite.js';
 import { reportProgress } from '../lib/progress.js';
 import fs from 'fs';
 import path from 'path';
@@ -86,7 +87,8 @@ export class NavigationHandlers extends BaseHandler {
                         overwrite: { type: 'boolean', description: 'Overwrite files that already exist (default false: existing files are reported and left untouched)', optional: true },
                         recursive: { type: 'boolean', description: 'Include sub-packages (default true)', optional: true },
                         objectTypes: { type: 'string', description: 'Comma-separated ADT object types to include (default: all exportable)', optional: true },
-                        maxObjects: { type: 'number', description: 'Maximum objects (default 500)', optional: true }
+                        maxObjects: { type: 'number', description: 'Maximum objects (default 500)', optional: true },
+                        format: { type: 'string', enum: ['abapgit', 'aff'], description: 'File layout. abapgit (default): source files in abapGit names. aff: ABAP file formats names (zi_x.ddls.acds, zbp.bdef.abdl, (nmspc)cl_x.clas.abap, zcl_x.clas.definitions.abap) plus the objects that are kept as JSON (zjob.sajc.json, znr.nrob.json ...), which the abapgit layout skips. The metadata .json of source objects is not written.', optional: true }
                     },
                     required: ['packageName', 'targetDir']
                 }
@@ -310,6 +312,11 @@ export class NavigationHandlers extends BaseHandler {
             try { dir = resolveExportDir(String(args.targetDir || ''), process.env.MCP_EXPORT_ROOT); }
             catch (e: any) { throw new McpError(ErrorCode.InvalidParams, e.message); }
             const types = String(args.objectTypes || '').split(',').map((t: string) => t.trim()).filter(Boolean);
+            const format = String(args.format || 'abapgit').toLowerCase();
+            if (format !== 'abapgit' && format !== 'aff') throw new McpError(ErrorCode.InvalidParams, `format must be abapgit or aff (got "${args.format}")`);
+            const aff = format === 'aff';
+            // aff: a type whose first object has no JSON source is not asked again.
+            const notJson = new Set<string>(['DEVC/K']);
             const walk = await walkPackage(this.adtclient as any, String(args.packageName), {
                 maxDepth: args.recursive === false ? 0 : 99, includeObjects: true, expandFunctionGroups: true,
                 objectTypes: types.length ? new Set(types) : undefined, maxObjects: Math.max(1, Number(args.maxObjects) || 500),
@@ -322,9 +329,25 @@ export class NavigationHandlers extends BaseHandler {
                 done++;
                 if (done % 10 === 0) reportProgress(`exported ${done}/${walk.objects.length} objects`, done, walk.objects.length);
                 if (obj.type === 'FUGR/F') continue; // exported through its function modules and includes
-                const fileName = abapgitFileName(obj.name, obj.type, undefined, obj.functionGroup);
+                const fileName = aff ? affFileName(obj.name, obj.type, undefined, obj.functionGroup) : abapgitFileName(obj.name, obj.type, undefined, obj.functionGroup);
+                const pkgDir = path.join(dir, aff ? affBaseName(obj.package) : obj.package.toLowerCase().replace(/\//g, '#'));
+                if (!fileName && aff && !notJson.has(obj.type)) {
+                    try {
+                        const file = path.join(pkgDir, affJsonFileName(obj.name, obj.type));
+                        if (fs.existsSync(file) && args.overwrite !== true) { skipped.push({ object: obj.name, type: obj.type, reason: `exists: ${path.relative(dir, file)} (pass overwrite=true)` }); continue; }
+                        const body = String((await this.adtclient.httpClient.request(`${obj.objectUrl}/source/main`, { headers: { Accept: 'application/json' } })).body ?? '');
+                        if (!isJsonSource(body)) throw new Error('not JSON');
+                        JSON.parse(body);
+                        const text = body.endsWith('\n') ? body : `${body}\n`;
+                        fs.mkdirSync(pkgDir, { recursive: true });
+                        fs.writeFileSync(file, text);
+                        written.push({ file, object: obj.name, type: obj.type, bytes: Buffer.byteLength(text) });
+                        continue;
+                    } catch {
+                        notJson.add(obj.type);
+                    }
+                }
                 if (!fileName) { skipped.push({ object: obj.name, type: obj.type, reason: 'type not exportable' }); continue; }
-                const pkgDir = path.join(dir, obj.package.toLowerCase().replace(/\//g, '#'));
                 fs.mkdirSync(pkgDir, { recursive: true });
                 try {
                     const file = path.join(pkgDir, fileName);
@@ -337,7 +360,7 @@ export class NavigationHandlers extends BaseHandler {
                             try {
                                 const text = await this.adtclient.getObjectSource(`${obj.objectUrl}/includes/${inc.adtInclude}`);
                                 if (text && text.trim()) {
-                                    const f = path.join(pkgDir, abapgitFileName(obj.name, obj.type, inc.include)!);
+                                    const f = path.join(pkgDir, aff ? affFileName(obj.name, obj.type, inc.adtInclude)! : abapgitFileName(obj.name, obj.type, inc.include)!);
                                     if (fs.existsSync(f) && args.overwrite !== true) continue;
                                     fs.writeFileSync(f, text);
                                     written.push({ file: f, object: obj.name, type: `${obj.type}/${inc.adtInclude}`, bytes: Buffer.byteLength(text) });
@@ -349,11 +372,11 @@ export class NavigationHandlers extends BaseHandler {
                     failed.push({ object: obj.name, error: this.formatAdtError(e) });
                 }
             }
-            const manifest = { package: String(args.packageName).toUpperCase(), exportedAt: new Date().toISOString(), packages: walk.packages, files: written.length, skipped, failed };
+            const manifest = { package: String(args.packageName).toUpperCase(), format, exportedAt: new Date().toISOString(), packages: walk.packages, files: written.length, skipped, failed };
             fs.writeFileSync(path.join(dir, 'EXPORT.json'), JSON.stringify(manifest, null, 2));
             this.trackRequest(startTime, true);
             return { content: [{ type: 'text', text: JSON.stringify({
-                status: failed.length && !written.length ? 'error' : 'success', targetDir: dir, packages: walk.packages, objects: walk.objects.length, objectsTruncated: walk.truncated,
+                status: failed.length && !written.length ? 'error' : 'success', targetDir: dir, format, packages: walk.packages, objects: walk.objects.length, objectsTruncated: walk.truncated,
                 filesWritten: written.length, bytes: written.reduce((n, w) => n + w.bytes, 0), exportableTypes: EXPORTABLE_TYPES,
                 skipped: skipped.slice(0, 50), failed: failed.slice(0, 20), files: written.slice(0, 200).map(w => path.relative(dir, w.file))
             }) }] };

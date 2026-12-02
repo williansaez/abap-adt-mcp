@@ -616,6 +616,7 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | `MCP_CACHE_DIR` | `~/.abap-adt-mcp/cache` | Directory of the cloudification repository files downloaded by `apiReleaseState` (24-hour lifetime, 15-second download timeout, cached copy used when the download fails). Not in `server.json`. |
 | `MCP_API_CLASSIFICATION_FILES` | unset | Comma list of extra classification files for `apiReleaseState`: a `.json` path inside the `src` folder of SAP's cloudification repository (`partner/objectClassifications_ACME.json`) or an `https` URL. Anything else (`http`, `..`, an absolute path) fails the call by name. Entries are merged into the classifications; a file that cannot be read is listed with its error in `repository.extraFiles` of every answer. |
 | `MCP_EXPORT_ROOT` | `~/.abap-adt-mcp/exports` | The only directory tree `exportPackageSources` may write into; `targetDir` must be an absolute path inside it, compared on real paths so a symlink cannot escape. |
+| `MCP_JSON_SCHEMA_CHECK` | on | `off` stops the check of JSON-format objects (application job catalog entries, number range objects and the other form editor types) against the JSON Schema the system publishes for the type. The check runs before every write of such an object; switch it off only when the schema refuses content the backend accepts. Broken JSON is refused either way. |
 
 **Audit**
 

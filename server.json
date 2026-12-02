@@ -85,6 +85,11 @@
           "isRequired": false
         },
         {
+          "name": "MCP_JSON_SCHEMA_CHECK",
+          "description": "Set to off to stop checking JSON-format objects against the schema the system publishes before a write",
+          "isRequired": false
+        },
+        {
           "name": "MCP_AUDIT_FILE",
           "description": "Path of the JSONL audit trail, on by default in ~/.abap-adt-mcp/audit.jsonl; off turns it off. One record per tool call (tool, destination, duration, outcome ok/error/denied/unavailable, policy gate, redacted argument summary), rotated to .1 past 10 MB",
           "isRequired": false

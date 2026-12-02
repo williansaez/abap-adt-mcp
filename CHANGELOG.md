@@ -87,6 +87,13 @@ Most installations need no change. These behave differently from 2.8.4:
 - New tools `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete` (toolset `runtime`): dynamic logpoints as in Eclipse ADT. Log a variable, a stack trace, an SQL or table buffer trace at a source line without a code change, then read the recorded values. `logpointCreate` builds the location from the source URL and line; that format is not yet verified against an Eclipse capture.
 - New server tool `compareSystems`: diff one object source between two destinations (Eclipse "Compare With > Other system"). Each side is read through `getObjectSource`, so login, policy and platform gates apply as usual.
 
+#### Objects kept as JSON: create, validate, actions, file formats export
+- New tools `jsonObjectType`, `createJsonObject` and `jsonObjectAction`: the object types Eclipse opens in a form editor (application job catalog entries and templates, number range objects, application log objects and the others the system lists) are described, created and filled in one call, and their editor actions (`synchronize` of a job catalog entry) can be listed, run and applied.
+- JSON sources are checked against the JSON Schema the system publishes for the type before every write; the refusal names the path and the rule. `MCP_JSON_SCHEMA_CHECK=off` switches the check off.
+- `jsonSet` and `jsonRemove` address a list item by a property: `parameters[name=S_DELIV].title`. `jsonSet` adds the item when the list has none with that value; `jsonRemove` fails when it is missing.
+- `exportPackageSources` accepts `format="aff"`: file names of the ABAP file formats (`.ddls.acds`, `.bdef.abdl`, `(namespace)name`) and one `.json` file per object kept as JSON.
+- Languages given as BCP47 tags (`pt-BR`, `zh-Hant`, `sr-Latn`) are mapped to the SAP language key where an object is created.
+
 #### Local console and hot reload
 - `npx abap-adt-mcp ui` (or a double click when started from a terminal) opens a local console in the browser: list, add, edit, rename, delete and test SSO systems in `systems.json`. It listens on `127.0.0.1` with a per-start token, writes the file atomically at mode 0600 with a `.bak` copy, and never overwrites a change made meanwhile in an editor. Every sign-in type and every field of `systems.json` can be edited; policy and TLS only in a console you opened yourself. See docs/CONSOLE.md.
 - New tool `openConsole` opens the same console from the agent. The agent never receives the page address, and policy settings are read-only in that console.

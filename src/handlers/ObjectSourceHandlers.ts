@@ -118,12 +118,12 @@ export class ObjectSourceHandlers extends BaseHandler {
             },
             jsonSet: {
               type: 'string',
-              description: 'Mode (c), JSON sources only: JSON object of path -> new value, e.g. {"header.description": "Parameters", "transportObject": ""}. Paths use dots and [n] for array items (fields[0].name); missing objects on the way are created.',
+              description: 'Mode (c), JSON sources only: JSON object of path -> new value, e.g. {"header.description": "Parameters", "transportObject": ""}. Paths use dots, [n] for an array position (fields[0].name) and [key=value] for the list item with that property (parameters[name=P_DATE].title, safer than a position); missing objects and named items on the way are created. The result is checked against the schema the object type publishes, where it has one.',
               optional: true
             },
             jsonRemove: {
               type: 'string',
-              description: 'Mode (c), JSON sources only: JSON array of paths to delete, e.g. ["showTransportSelectionStrip"]. A path that does not exist fails the edit.',
+              description: 'Mode (c), JSON sources only: JSON array of paths to delete, e.g. ["showTransportSelectionStrip"] or ["parameters[name=P_OLD]"]. A path that does not exist fails the edit.',
               optional: true
             },
             lockHandle: { type: 'string', description: 'Optional: lock handle from lock when you hold the lock yourself. Omit to let the server lock/unlock around this edit.', optional: true },

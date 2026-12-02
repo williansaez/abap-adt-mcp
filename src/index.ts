@@ -81,6 +81,7 @@ import { SearchHandlers } from './handlers/SearchHandlers.js';
 import { CloudHandlers } from './handlers/CloudHandlers.js';
 import { SnippetHandlers } from './handlers/SnippetHandlers.js';
 import { IamHandlers } from './handlers/IamHandlers.js';
+import { JsonObjectHandlers } from './handlers/JsonObjectHandlers.js';
 import { LogpointHandlers } from './handlers/LogpointHandlers.js';
 import { createTwoFilesPatch } from 'diff';
 import { sdkStatus, sdkMissingAdvice } from './lib/rfc/nwrfc.js';
@@ -155,6 +156,7 @@ interface HandlerSet {
   cloud: CloudHandlers;
   snippet: SnippetHandlers;
   iam: IamHandlers;
+  jsonObject: JsonObjectHandlers;
   logpoint: LogpointHandlers;
 }
 
@@ -482,6 +484,7 @@ export class AbapAdtServer extends Server {
       cloud: new CloudHandlers(adtClient),
       snippet: new SnippetHandlers(adtClient),
       iam: new IamHandlers(adtClient),
+      jsonObject: new JsonObjectHandlers(adtClient),
       logpoint: new LogpointHandlers(adtClient),
     };
   }
@@ -716,7 +719,7 @@ export class AbapAdtServer extends Server {
       h.auth, h.transport, h.object, h.class, h.codeAnalysis, h.objectLock, h.objectSource,
       h.objectDeletion, h.objectManagement, h.objectRegistration, h.node, h.discovery, h.unitTest,
       h.prettyPrinter, h.git, h.ddic, h.serviceBinding, h.query, h.feed, h.debug, h.rename, h.atc,
-      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet, h.iam, h.logpoint,
+      h.trace, h.refactor, h.revision, h.rapGenerator, h.navigation, h.textElements, h.search, h.cloud, h.snippet, h.iam, h.logpoint, h.jsonObject,
     ];
     return sets.flatMap((s) => s.getTools());
   }

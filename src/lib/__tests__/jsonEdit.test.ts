@@ -36,5 +36,29 @@ describe('jsonEdit', () => {
   it("refuses paths that would reach Object.prototype", () => {
     for (const bad of ["__proto__.x", "a.constructor.b", "prototype"]) expect(() => applyJsonEdits(SMBC, { [bad]: 1 }, [])).toThrow(/not allowed/);
     expect(({} as any).x).toBeUndefined();
+    for (const bad of ['fields[__proto__=x].a', 'fields[constructor=x]']) expect(() => applyJsonEdits(SMBC, { [bad]: 1 }, [])).toThrow(/not allowed/);
+  });
+
+  it('addresses list items by a key instead of an index', () => {
+    expect(jsonPath('parameters[name=S_DELIV].title')).toEqual(['parameters', { key: 'name', value: 'S_DELIV' }, 'title']);
+    const obj = JSON.parse(applyJsonEdits(SMBC, { 'fields[name=B].title': 'Bee' }, ['fields[name=A]']).text);
+    expect(obj.fields).toEqual([{ name: 'B', title: 'Bee' }]);
+  });
+
+  it('creates the list and the named item when they are missing', () => {
+    const obj = JSON.parse(applyJsonEdits(SMBC, { 'parameters[name=S_DELIV].title': 'Entrega', 'fields[name=C].title': 'Sea' }).text);
+    expect(obj.parameters).toEqual([{ name: 'S_DELIV', title: 'Entrega' }]);
+    expect(obj.fields[2]).toEqual({ name: 'C', title: 'Sea' });
+  });
+
+  it('replaces or appends a whole item when the path ends in a selector', () => {
+    const obj = JSON.parse(applyJsonEdits(SMBC, { 'fields[name=A]': { name: 'A', x: 1 }, 'fields[name=Z]': { name: 'Z' } }).text);
+    expect(obj.fields).toEqual([{ name: 'A', x: 1 }, { name: 'B' }, { name: 'Z' }]);
+  });
+
+  it('refuses a selector with no match on remove, and a selector on a non-list', () => {
+    expect(() => applyJsonEdits(SMBC, {}, ['fields[name=X]'])).toThrow(/does not exist/);
+    expect(() => applyJsonEdits(SMBC, { 'header[name=X].a': 1 })).toThrow(/needs a list/);
+    expect(() => jsonPath('a[]')).toThrow();
   });
 });
