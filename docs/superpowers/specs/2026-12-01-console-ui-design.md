@@ -231,11 +231,10 @@ A native checkbox with `role="switch"`, drawn as a 36x20 track with a 16px knob.
 | --- | --- | --- |
 | Off | `--field` | `--surface`, left |
 | On | `--primary` | `--surface`, right |
-| Risky (`.sw.risk`), on | `--warn`; the box turns `--warn-bg` with a `--warn-line` edge and `--warn-ink` text | `--surface`, right |
 | Disabled, off | `--control` | `--surface`, left |
 | Disabled, on | `--muted` | `--surface`, right |
 
-Focus: the standard ring on the track. A risky switch is always boxed (1px `--rule`, radius 6, padding 10 12) and carries the `riskTag` chip.
+Focus: the standard ring on the track.
 
 ### 4.11 List field (`.tags`, `.tag`, `.eg`, `.picker`)
 
@@ -374,7 +373,7 @@ Every text input has `autocomplete="off"` and `spellcheck="false"`, a `<label fo
 - **string**: `.input`, monospace for everything in the table above.
 - **number**: `.input.mono.short`, `inputmode="numeric"`. Saved as a number.
 - **boolean**: a switch (`label.sw`): a native checkbox with `role="switch"`, the title (`.st`, weight 500) and one line that states the consequence (`.sd`, the field's help text), with the switch at the right. Off: `--field` track. On: `--primary` track. The whole row is the hit target.
-- **Risky switch** (`insecureTls`, `policy.allowDataPreview`, `policy.allowFreeSql`): `.sw.risk`. It is always boxed (1px `--rule`, radius 6, padding 10 12) and carries the chip `riskTag` (`.chip.warn` with the `i-warn` icon) after its title. When on, the track is `--warn`, the box turns `--warn-bg` with a `--warn-line` edge, and its text turns `--warn-ink`. The word, the icon and the box mark the risk, not colour alone.
+- `insecureTls`, `policy.allowDataPreview` and `policy.allowFreeSql` are plain switches: no risk tag, no warning colour (the user asked for less alarm, 2026-12-02). The summary chips still show them when they are on.
 - **enum**: two options: a segmented control (`.seg`, `aria-labelledby` its label). More options: a native select (`.select.block`).
 - **list** (`.tags`): a bordered box that holds one tag per item and a text input.
   - Enter or a comma adds what was typed (trimmed; empty and duplicate items are ignored). Leaving the input adds it too. Pasting text with commas, spaces or line breaks adds one item per piece.
@@ -907,7 +906,6 @@ Status column: K = kept as is, C = changed text, N = new key.
 | `presetPrd` | Production, locked | Produção, bloqueada | N |
 | `presetPrdText` | The agent changes nothing, reads no table data and cannot copy source to disk. | O agente não altera nada, não lê dados de tabelas e não pode copiar código para o disco. | N |
 | `presetApplied` | Preset applied: {name}. Check the fields, then save. | Modelo aplicado: {name}. Confira os campos e salve. | N |
-| `riskTag` | Risky | Arriscado | N |
 | `listAdd` | Type a pattern, then press Enter… | Digite um padrão e pressione Enter… | N |
 | `listAddTool` | Type a tool name, then press Enter… | Digite o nome de uma ferramenta e pressione Enter… | N |
 | `listAddArg` | Type an argument, then press Enter… | Digite um argumento e pressione Enter… | N |
@@ -1197,7 +1195,6 @@ Names and labels
 - [ ] Switches are native checkboxes with `role="switch"`; title and consequence are inside their `<label>`.
 - [ ] Folding groups and "More options" are native `<details>` with `<summary>`, so Enter and Space open them and their state is announced.
 - [ ] In a list field, every tag has a remove button named after its item; Backspace in the empty input removes the last tag; focus stays in the input after adding or removing.
-- [ ] The risk of a switch is told by the word `riskTag` and an icon, not by colour alone.
 - [ ] The form has one `h2`; its groups have `h3` titles (or the `<summary>` text).
 
 Keyboard and focus

@@ -221,10 +221,6 @@ legend{margin-bottom:6px}
 .sw input:checked::before{transform:translateX(16px)}
 .sw input:disabled{background:var(--control);cursor:default}
 .sw input:disabled:checked{background:var(--muted)}
-.sw.risk{padding:10px 12px;border:1px solid var(--rule);border-radius:var(--r-ctl)}
-.sw.risk input:checked{background:var(--warn)}
-.sw.risk:has(input:checked){border-color:var(--warn-line);background:var(--warn-bg)}
-.sw.risk:has(input:checked) .st,.sw.risk:has(input:checked) .sd{color:var(--warn-ink)}
 
 /* list field: tags with an input, example patterns, tool picker */
 .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:var(--h);padding:5px 8px;border:1px solid var(--field);border-radius:var(--r-ctl);background:var(--surface);cursor:text}
@@ -541,13 +537,6 @@ function systemRow(s, i) {
   const chips = [];
   if (isOn(e.default)) chips.push($('span', { class: 'chip' }, t('default')));
   if (isOn(p.readOnly)) chips.push($('span', { class: 'chip' }, icon('lock'), t('readOnlyChip')));
-  // Write access is the default, so it is shown whenever nothing limits it.
-  const pk = p.allowedPackages;
-  if (!isOn(p.readOnly) && !(Array.isArray(pk) ? pk.length : String(pk || '').trim())) chips.push($('span', { class: 'chip warn' }, icon('warn'), t('polWritesAll')));
-  if (isOn(p.allowFreeSql)) chips.push($('span', { class: 'chip warn' }, t('polSql')));
-  else if (isOn(p.allowDataPreview)) chips.push($('span', { class: 'chip warn' }, t('polDataOpen')));
-  if (isOn(e.insecureTls)) chips.push($('span', { class: 'chip warn' }, t('sumTlsOff')));
-  if (String(e.transport || '').toLowerCase() === 'rfc') chips.push($('span', { class: 'chip' }, 'RFC'));
   const readOnly = state.source === 'env';
   // A system with a protected value cannot be deleted from a window the agent opened.
   const lockedDelete = !state.policyEditable && hasProtected(e);
@@ -687,9 +676,8 @@ function visible(f) {
 const isRequired = (f) => f.key === 'name' || !!f.required || (f.key === 'client' && valueOf('transport') === 'rfc');
 const inGroup = (g) => schema.filter((f) => f.group === g && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
 
-const RISKY = ['insecureTls', 'policy.allowDataPreview', 'policy.allowFreeSql'];
-const EXAMPLES = { 'policy.allowedPackages': ['Z*', 'Y*', '$TMP', '/ACME/*'], 'policy.allowedTransports': ['DEVK9*'], 'policy.deniedTables': ['PA0*', 'HRP*', 'USR02', 'T000'] };
-const LIST_HINT = { 'policy.deniedTools': 'listAddTool', 'sso2.args': 'listAddArg' };
+const EXAMPLES = { 'policy.allowedPackages': ['Z*', 'Y*', '$TMP', '/ACME/*'], 'policy.deniedTables': ['PA0*', 'HRP*', 'USR02', 'T000'] };
+const LIST_HINT = { 'policy.deniedTools': 'listAddTool', 'sso2.args': 'listAddArg', 'policy.allowedTransports': 'listAddTransport' };
 const mkRef = (v) => '$' + '{env:' + v + '}';
 const fid = (f) => 'f-' + f.key.split('.').join('-');
 // The proposed reference follows the system name, by the same rule as the server.
@@ -842,9 +830,9 @@ function renderField(f) {
   const hint = helpEl(f), did = [hint ? id + '-d' : null, note].filter(Boolean).join(' ') || null, bad = err ? 'true' : null;
   const k = (what) => what + '-' + f.key;
   if (f.type === 'boolean') {
-    const risk = RISKY.includes(f.key), help = helpText(f);
-    return $('label', { class: 'sw' + (risk ? ' risk' : ''), for: id, 'data-f': f.key },
-      $('span', { class: 'st' }, label, risk ? $('span', { class: 'chip warn' }, icon('warn'), t('riskTag')) : null),
+    const help = helpText(f);
+    return $('label', { class: 'sw', for: id, 'data-f': f.key },
+      $('span', { class: 'st' }, label),
       $('input', { id, type: 'checkbox', role: 'switch', 'data-k': k('in'), 'aria-describedby': [help ? id + '-d' : null, note].filter(Boolean).join(' ') || null, checked: v, disabled: lock, onchange: (ev) => { setValue(f, ev.target.checked); paintSummaries(); } }),
       help ? $('span', { class: 'sd', id: id + '-d' }, help) : null);
   }
