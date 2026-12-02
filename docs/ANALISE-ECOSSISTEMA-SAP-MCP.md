@@ -1,6 +1,6 @@
 # Análise do ecossistema SAP MCP: o que melhorar no abap-adt-mcp
 
-Documento de síntese produzido a partir de dez relatórios de pesquisa (um por agrupamento de projetos) e de uma ronda de debate entre os dez agentes. Cada lacuna foi fundida com as suas duplicadas, pontuada (média das notas de 1 a 5 atribuídas pelos dez votantes) e verificada por mim no repositório em `/Users/williansaez/GitHub/MCP/abap-adt-mcp` (ramo `main`, 0.3.1 mais alterações não lançadas) antes de entrar na classificação.
+Documento de síntese produzido a partir de dez relatórios de pesquisa (um por agrupamento de projetos) e de uma ronda de debate entre os dez agentes. Cada lacuna foi fundida com as suas duplicadas, pontuada (média das notas de 1 a 5 atribuídas pelos dez votantes) e verificada por mim no repositório `abap-adt-mcp` (ramo `main`, 0.3.1 mais alterações não lançadas) antes de entrar na classificação.
 
 Nota de verificação: nenhuma das dez melhorias principais estava já implementada. Dois itens propostos foram removidos ou reduzidos por já existirem em parte: (1) "execuções ATC por pacote ou transporte" (agente AWS) foi reduzido a "documentar o `mainUrl` e acrescentar um resumo por prioridade", porque `abap-adt-api` coloca o `mainUrl` diretamente num `adtcore:objectReference` do conjunto de objetos ATC, o que já aceita URIs de pacote (`node_modules/abap-adt-api/build/api/atc.js:214-224`); (2) "lista de bloqueio de tabelas sensíveis" e "lista de permissões de ferramentas via configuração" foram fundidas na política por destino em vez de ficarem como itens autónomos.
 

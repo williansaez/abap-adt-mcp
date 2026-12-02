@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Developer tool, run by hand on macOS (`npm run icons`): rebuilds assets/icon.icns, icon.ico and icon-512.png
+// Developer tool, run by hand on macOS (`npm run icons`): rebuilds assets/icon.icns and icon.ico
 // from assets/icon.svg. Needs Chrome or Edge (puppeteer-core brings no browser) and iconutil.
 const fs = require('fs');
 const os = require('os');
@@ -24,8 +24,6 @@ if (!browser) { console.error('gen-icons: no Chrome or Edge found'); process.exi
     await page.setContent(`<body style="margin:0;display:grid;place-items:center;width:${size}px;height:${size}px"><div style="width:${art}px;height:${art}px">${svg.replace('<svg ', '<svg width="100%" height="100%" ')}</div></body>`);
     return page.screenshot({ omitBackground: true, type: 'png' });
   };
-
-  fs.writeFileSync(path.join(assets, 'icon-512.png'), await png(512));
 
   const set = fs.mkdtempSync(path.join(os.tmpdir(), 'adt-icon-')) + '/icon.iconset';
   fs.mkdirSync(set);

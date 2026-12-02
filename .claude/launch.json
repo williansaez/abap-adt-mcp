@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "console-demo", "runtimeExecutable": "npm", "runtimeArgs": ["run", "console:demo"], "port": 4317 }
-  ]
-}

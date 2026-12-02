@@ -13,6 +13,7 @@ coverage
 systems.json
 
 .claude/settings.local.json
+.claude/launch.json
 .docs-forbidden-names
 .tokensave/
 .impeccable/

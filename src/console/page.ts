@@ -1,7 +1,6 @@
 /**
  * The console page: one self-contained HTML document (no external requests,
  * no framework). Data from the file is always inserted with textContent.
- * Design: docs/superpowers/specs/2026-12-01-console-ui-design.md
  */
 import { MESSAGES } from './i18n.js';
 

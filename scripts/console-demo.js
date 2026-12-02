@@ -1,5 +1,4 @@
 // Development only: runs the local console with throwaway demo data, for the preview pane.
-// Data comes from section 14 of docs/superpowers/specs/2026-12-01-console-ui-design.md.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
