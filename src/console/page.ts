@@ -181,6 +181,7 @@ legend{margin-bottom:6px}
 .locked .ic{margin-top:1px}
 .trsw{margin-top:16px;padding:12px 16px;border:1px solid var(--rule);border-radius:var(--r-ctl);max-width:720px}
 .trsw .locked{margin-top:8px}
+.trt{margin-left:10px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted)}
 .form .acts{display:flex;flex-wrap:wrap;gap:8px}
 .form .banner{margin:0}
 
@@ -1639,8 +1640,8 @@ function paintLog(kind) {
 // The trace switch, on the Trace tab and on the Settings screen: one switch, one state { on, source } (GET /api/logs?kind=trace or GET /api/settings).
 let trSt = null, trw = null; // the state, and the switch and note on screen
 function traceSwitch() {
-  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')) };
-  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch')), trw.sw), trw.note);
+  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')), timer: $('span', { class: 'trt', hidden: true }) };
+  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch'), trw.timer), trw.sw), trw.note);
 }
 function paintTrace() {
   if (!trw) return;
@@ -1650,7 +1651,23 @@ function paintTrace() {
   const note = fixed ? 'traceFixed' : tr && agent ? 'traceLocked' : null;
   trw.note.hidden = !note;
   if (note) trw.note.lastChild.textContent = t(note);
+  trTick();
 }
+// The time left before the switch turns itself off (10 minutes after the last recorded request).
+function trTick() {
+  if (!trw) return;
+  const left = trSt && trSt.on && trSt.offAt ? trSt.offAt - Date.now() : null;
+  trw.timer.hidden = left === null;
+  if (left === null) return;
+  if (left <= 0) { // ask the server: a request recorded meanwhile moved the time
+    trSt = Object.assign({}, trSt, { offAt: null });
+    api('GET', '/api/logs?kind=trace&limit=1').then((r) => { trSt = r.trace; paintTrace(); }, () => undefined);
+    return;
+  }
+  const s = Math.ceil(left / 1000);
+  trw.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+setInterval(trTick, 1000);
 async function trToggle(ev) {
   const sw = ev.target, want = sw.checked;
   if (trBusy) { sw.checked = !want; return; }

@@ -300,19 +300,19 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const traceNow = () => {
     const files = opts.logFiles ?? logFiles(env, home);
     const dir = path.dirname(files.trace);
-    const { on, source } = traceState(env, home, dir);
-    return { dir, on, source };
+    const { on, source, offAt } = traceState(env, home, dir);
+    return { dir, on, source, offAt };
   };
 
   // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
   const settingsView = () => {
     const { warning } = readSettings(home);
-    const { on, source } = traceNow();
+    const { on, source, offAt } = traceNow();
     return {
       settings: settingsState(env, home),
       toolsets: settableToolsets(),
       toolsetInfo: Object.fromEntries(settableToolsets().map((n) => [n, { title: TOOLSETS[n].title, description: TOOLSETS[n].description }])),
-      trace: { on, source },
+      trace: { on, source, offAt },
       editable: opts.policyEditable,
       ...(warning ? { warning } : {}),
     };
@@ -336,7 +336,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       const now = traceNow();
       if (now.source === 'env' && !body.on) throw new HttpError(409, 'The trace is fixed on by the server configuration (MCP_ADT_TRACE_FILE).');
       if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
-      const { on, source } = traceNow();
+      const { on, source, offAt } = traceNow();
       return { on, source };
     }
     if (url.pathname === '/api/settings' && req.method === 'GET') return settingsView();
@@ -367,8 +367,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         return { filename: `abap-adt-mcp-${kind}-${stamp}.jsonl`, content: exportLog(kind, page.entries) };
       }
       if (req.method === 'GET') {
-        const { on, source } = traceNow();
-        return { kind, ...readLog(files[kind], filter), ...(kind === 'trace' ? { trace: { on, source } } : {}) };
+        const { on, source, offAt } = traceNow();
+        return { kind, ...readLog(files[kind], filter), ...(kind === 'trace' ? { trace: { on, source, offAt } } : {}) };
       }
       if (req.method === 'DELETE') {
         // The audit trail records what the agent did: an agent-opened console cannot erase it.

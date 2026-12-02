@@ -466,7 +466,7 @@ describe('console server', () => {
       expect((await call(h, 'GET', '/api/logs?kind=audit')).body.trace).toBeUndefined();
       expect((await call(h, 'PUT', '/api/trace', { on: true })).body).toEqual({ on: true, source: 'switch' });
       expect(fs.existsSync(flag)).toBe(true);
-      expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toEqual({ on: true, source: 'switch' });
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toMatchObject({ on: true, source: 'switch' });
       expect((await call(h, 'PUT', '/api/trace', { on: false })).body).toEqual({ on: false, source: 'off' });
       expect(fs.existsSync(flag)).toBe(false);
       expect((await call(h, 'PUT', '/api/trace', { on: 'yes' })).status).toBe(400);
@@ -642,7 +642,7 @@ describe('console server: settings', () => {
   it('shows the trace of the same switch the Logs page uses', async () => {
     const h = await start(scratch());
     await call(h, 'PUT', '/api/trace', { on: true });
-    expect((await call(h, 'GET', '/api/settings')).body.trace).toEqual({ on: true, source: 'switch' });
+    expect((await call(h, 'GET', '/api/settings')).body.trace).toMatchObject({ on: true, source: 'switch' });
     await call(h, 'PUT', '/api/trace', { on: false });
   });
 });

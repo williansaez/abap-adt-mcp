@@ -52,9 +52,12 @@ export function redactHeaders(headers: Record<string, unknown> | undefined): Rec
   return out;
 }
 
-export interface TraceState { on: boolean; source: 'env' | 'switch' | 'off'; file: string }
+/** `offAt`: when the console's switch turns itself off unless another request is recorded first (epoch ms). */
+export interface TraceState { on: boolean; source: 'env' | 'switch' | 'off'; file: string; offAt?: number }
 
 const FLAG = 'trace.on';
+/** The console's switch turns itself off after this long without a recorded request (or since it was turned on). */
+export const TRACE_IDLE_MS = 10 * 60 * 1000;
 const dataDir = (home: string) => path.join(home, '.abap-adt-mcp');
 
 /** Whether the trace is on and why: the environment variable wins over the console's flag file in `dir`. */
@@ -62,7 +65,17 @@ export function traceState(env: NodeJS.ProcessEnv, home: string, dir: string = d
   const fixed = env.MCP_ADT_TRACE_FILE;
   if (fixed) return { on: true, source: 'env', file: fixed };
   const file = path.join(dir, 'trace.jsonl');
-  return fs.existsSync(path.join(dir, FLAG)) ? { on: true, source: 'switch', file } : { on: false, source: 'off', file };
+  const flag = path.join(dir, FLAG);
+  const mtime = (f: string) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const since = mtime(flag);
+  if (!since) return { on: false, source: 'off', file };
+  // The switch turns itself off when nothing was recorded for a while, so a forgotten trace does not run for days.
+  const offAt = Math.max(since, mtime(file)) + TRACE_IDLE_MS;
+  if (Date.now() > offAt) {
+    fs.rmSync(flag, { force: true });
+    return { on: false, source: 'off', file };
+  }
+  return { on: true, source: 'switch', file, offAt };
 }
 
 /** Turn the console's switch on (create the flag file) or off (delete it). */

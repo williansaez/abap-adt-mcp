@@ -62,7 +62,7 @@ describe('adtTrace', () => {
       const h = home();
       expect(traceState({}, h)).toEqual({ on: false, source: 'off', file: path.join(dirOf(h), 'trace.jsonl') });
       setTraceSwitch(true, dirOf(h));
-      expect(traceState({}, h)).toEqual({ on: true, source: 'switch', file: path.join(dirOf(h), 'trace.jsonl') });
+      expect(traceState({}, h)).toMatchObject({ on: true, source: 'switch', file: path.join(dirOf(h), 'trace.jsonl') });
       expect(fs.statSync(path.join(dirOf(h), 'trace.on')).mode & 0o777).toBe(0o600);
       // the variable wins over the flag file
       expect(traceState({ MCP_ADT_TRACE_FILE: '/x/t.jsonl' }, h)).toEqual({ on: true, source: 'env', file: '/x/t.jsonl' });
@@ -104,5 +104,21 @@ describe('adtTrace', () => {
       fs.writeFileSync(blocker, '');
       expect(() => adtTraceCallback('DEV', { MCP_ADT_TRACE_FILE: path.join(blocker, 'sub', 't.jsonl') }, h)(ev)).not.toThrow();
     });
+  });
+
+  it('the switch turns itself off after 10 minutes without a recorded request', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adttrace-idle-'));
+    const dir = path.join(home, '.abap-adt-mcp');
+    setTraceSwitch(true, dir);
+    const on = traceState({}, home);
+    expect(on.on).toBe(true);
+    expect(on.offAt).toBeGreaterThan(Date.now() + 9 * 60_000);
+    const old = new Date(Date.now() - 11 * 60_000);
+    fs.utimesSync(path.join(dir, 'trace.on'), old, old);
+    fs.writeFileSync(path.join(dir, 'trace.jsonl'), '{}\n'); // a request recorded just now keeps it on
+    expect(traceState({}, home).on).toBe(true);
+    fs.utimesSync(path.join(dir, 'trace.jsonl'), old, old);
+    expect(traceState({}, home)).toMatchObject({ on: false, source: 'off' });
+    expect(fs.existsSync(path.join(dir, 'trace.on'))).toBe(false);
   });
 });
