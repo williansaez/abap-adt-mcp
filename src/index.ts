@@ -32,7 +32,7 @@ import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
 import { readLiveLock, writeLock, removeLock, stopProcess, killHungConsole, serverLockPath } from './lib/consoleLock.js';
 import { runBridge, appPathFile } from './lib/bridge.js';
-import { installShortcuts, uninstallShortcuts, uninstallApp, relaunchInstalled, binDir } from './lib/shortcuts.js';
+import { installShortcuts, uninstallShortcuts, uninstallApp, closeConsoleWindow, relaunchInstalled, binDir } from './lib/shortcuts.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -1237,9 +1237,9 @@ async function runConsole(): Promise<void> {
   };
   const h = await startConsole({
     systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
-    // Windows, the installed program: Settings offers to uninstall it. The answer goes out before the process ends.
+    // Windows, the installed program: Settings offers to uninstall it. The page says so for a moment, then its window closes and the process ends.
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()
-      ? { uninstall: async () => { await uninstallApp(); setTimeout(() => process.exit(0), 1000); } } : {}),
+      ? { uninstall: async () => { await uninstallApp(); setTimeout(() => { closeConsoleWindow().finally(() => process.exit(0)); }, 3000); } } : {}),
     onSetupDone: () => { startMcp().catch((e) => console.error(`[abap-adt-mcp] the MCP server did not start: ${e?.message || e}`)); },
   });
   writeLock({ pid: process.pid, port: h.port, token: h.token, build });

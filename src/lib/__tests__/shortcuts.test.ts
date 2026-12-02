@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import {
   relaunchInstalled,
-  uninstallApp,
+  uninstallApp, closeConsoleWindow, windowsUninstallScript,
   binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, WINDOW_TITLES, macInfoPlist, macLauncherScript, Runner,
 } from '../shortcuts';
 
@@ -264,13 +264,26 @@ describe('uninstallApp', () => {
     const exe = path.join(home, '.abap-adt-mcp', 'bin', 'abap-adt-mcp.exe');
     expect(gone).toContain(exe);
     expect(started).toHaveLength(1);
-    expect(started[0][0]).toBe('powershell.exe');
-    expect(started[0][1].join(' ')).toContain(`Remove-Item -LiteralPath '${exe}'`);
-    // The window is the browser's: the helper closes it by title, in both languages of the page.
-    for (const title of WINDOW_TITLES) expect(started[0][1].join(' ')).toContain(`'${title}'`);
-    expect(started[0][1].join(' ')).toContain('FindWindow([NullString]::Value, $title)');
+    expect(started[0][0]).toBe('cmd.exe');
+    expect(started[0][1].join(' ')).toContain(`del /f /q "${exe}" "${exe}.old"`);
     started.length = 0;
     await uninstallApp({ home, platform: 'darwin', run, start: (c, a) => { started.push([c, a]); } });
     expect(started).toEqual([]);
+  });
+});
+
+describe('closeConsoleWindow', () => {
+  it('Windows: closes the window by its title in both languages; elsewhere does nothing', async () => {
+    const { run, calls } = fakeRun();
+    await closeConsoleWindow({ platform: 'win32', run });
+    const script = calls[0].join(' ');
+    for (const title of WINDOW_TITLES) expect(script).toContain(`'${title}'`);
+    expect(script).toContain('FindWindow([NullString]::Value, $title)');
+    await closeConsoleWindow({ platform: 'darwin', run });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('the uninstall tells Explorer that the shortcut went, so no icon stays on the Desktop', () => {
+    expect(windowsUninstallScript()).toContain('SHChangeNotify(0x0004, 0x0005, $lnk');
   });
 });

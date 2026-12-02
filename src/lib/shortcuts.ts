@@ -143,9 +143,14 @@ export function windowsInstallScript(exe: string, vbs: string, wscript = path.wi
 export function windowsUninstallScript(): string {
   return [
     `$ErrorActionPreference = 'Stop'`,
+    // Explorer is told what went: on a Desktop kept in OneDrive the icon otherwise stays until a refresh.
+    // 0x0004 = SHCNE_DELETE, 0x1000 = SHCNE_UPDATEDIR, 0x0005 = SHCNF_PATHW.
+    `$sh = $null`,
+    `try { $sh = Add-Type -Name Shell -Namespace AbapAdtMcp -PassThru -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern void SHChangeNotify(int e, uint f, string a, IntPtr b);' } catch { }`,
     `foreach ($dir in ${PS_FOLDERS}) {`,
     `  $lnk = Join-Path $dir ${psq(SHORTCUT_NAME + '.lnk')}`,
     `  if (Test-Path -LiteralPath $lnk) { Remove-Item -LiteralPath $lnk -Force; Write-Output $lnk }`,
+    `  if ($sh) { $sh::SHChangeNotify(0x0004, 0x0005, $lnk, [IntPtr]::Zero); $sh::SHChangeNotify(0x1000, 0x0005, $dir, [IntPtr]::Zero) }`,
     `}`,
     `$k = ${psq(UNINSTALL_KEY)}`,
     `if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force; Write-Output $k }`,
@@ -157,21 +162,23 @@ export function windowsUninstallScript(): string {
   ].join('\n');
 }
 
-/** Runs after the uninstall answered: closes the console window by its title, then deletes the program file. */
-export function windowsAfterUninstallScript(exe: string): string {
+/** Closes the console window by its title: it belongs to the browser, and a page the browser opened cannot close itself. */
+export function windowsCloseWindowScript(): string {
   return [
-    `Start-Sleep -Seconds 3`, // the page shows that the application is gone
-    `try {`,
-    `  $w = Add-Type -Name Win -Namespace AbapAdtMcp -PassThru -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'`,
-    `  foreach ($title in ${WINDOW_TITLES.map(psq).join(', ')}) {`,
+    `$w = Add-Type -Name Win -Namespace AbapAdtMcp -PassThru -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'`,
+    `foreach ($title in ${WINDOW_TITLES.map(psq).join(', ')}) {`,
     // [NullString]: a plain $null would reach FindWindow as an empty class name and find nothing. 0x0010 = WM_CLOSE.
-    `    $h = $w::FindWindow([NullString]::Value, $title)`,
-    `    if ($h -ne [IntPtr]::Zero) { [void]$w::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }`,
-    `  }`,
-    `} catch { }`,
-    `Start-Sleep -Seconds 1`,
-    `Remove-Item -LiteralPath ${psq(exe)}, ${psq(exe + '.old')} -Force -ErrorAction SilentlyContinue`,
+    `  $h = $w::FindWindow([NullString]::Value, $title)`,
+    `  if ($h -ne [IntPtr]::Zero) { [void]$w::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }`,
+    `}`,
+    `exit 0`,
   ].join('\n');
+}
+
+/** Windows: closes the console window. Never fails: a window left open is not worth an error. */
+export async function closeConsoleWindow(opts: ShortcutOpts = {}): Promise<void> {
+  const { platform = process.platform, run = defaultRun } = opts;
+  if (platform === 'win32') await run('powershell.exe', psArgs(windowsCloseWindowScript())).catch(() => undefined);
 }
 
 const psArgs = (script: string) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script];
@@ -302,10 +309,10 @@ export async function uninstallApp(opts: ShortcutOpts & { start?: (cmd: string, 
   const removed = await uninstallShortcuts(opts);
   if (platform !== 'win32') return removed;
   const exe = path.join(binDir(home), exeName(platform));
-  const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); });
-  // A running .exe cannot be deleted: a helper waits for it to end. It also closes the console window, which
-  // belongs to the browser: a page that the browser opened cannot close itself.
-  start('powershell.exe', psArgs(windowsAfterUninstallScript(exe)));
+  const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref(); });
+  // A running .exe cannot be deleted: a helper waits for it to end (ping is the wait that needs no console).
+  // cmd, not PowerShell: started detached, PowerShell has no console and does not run.
+  start('cmd.exe', ['/d', '/s', '/c', `"ping -n 12 127.0.0.1 >nul & del /f /q "${exe}" "${exe}.old""`]);
   return [...removed, exe];
 }
 
