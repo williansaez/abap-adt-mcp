@@ -58,7 +58,7 @@ If Node is not installed, download the executable for your system from the [late
 
 ## Connecting your tools
 
-Open **Settings** in the console. Under **Connected tools** there is a switch for Claude Desktop, Claude Code and Codex, each shown when it is on this computer. Turn one on, then close and reopen that tool. The tool then uses the MCP server the application keeps running, so the server starts and updates with the application. Turning the switch off puts back what the tool had before. For Claude Code the switch also installs the `abap-adt-mcp` skill, which tells the agent how to use the tools.
+Open **Settings** in the console. Under **Connected tools** there is a switch for Claude Desktop, Claude Code and Codex, each shown when it is on this computer. Turn one on, then close and reopen that tool. The tool then uses the MCP server the application keeps running, so the server starts and updates with the application. Turning the switch off puts back what the tool had before. For Claude Code and Codex it also installs the `abap-adt-mcp` skill, which tells the agent how to use the tools.
 
 ## Next
 

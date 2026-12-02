@@ -527,10 +527,11 @@ function setupDialog() {
     $('div', { class: 'fbody' },
       $('p', { class: 'sub' }, t('frText')),
       FR.err ? bannerEl('fail', FR.err) : null,
-      tools.length ? $('div', { class: 'frlist' }, rows) : $('p', { class: 'hint' }, t('frNone'))),
+      tools.length ? $('div', { class: 'frlist' }, rows) : null),
     $('div', { class: 'ffoot' },
-      some ? $('span', { class: 'hint legend' }, t('frRestart')) : null,
-      $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-done', disabled: frBusy, onclick: async () => {
+      // Without a tool there is nothing for the server to serve: the setup ends only with one turned on.
+      $('span', { class: 'hint legend' }, t(some ? 'frRestart' : tools.length ? 'frNeedOne' : 'frNone')),
+      $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-done', disabled: frBusy || (tools.length > 0 && !some), onclick: async () => {
         frBusy = true; render();
         try { await api('PUT', '/api/hosts/asked'); FR = await api('GET', '/api/settings'); frBusy = false; render(); }
         catch (e) { frBusy = false; FR.err = e.message || String(e); render(); }

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { hostStates, setHost, codexWith, codexWithout, claudeSkillDir, HOST_ENTRY } from '../hosts';
+import { hostStates, setHost, codexWith, codexWithout, claudeSkillDir, codexSkillDir, HOST_ENTRY } from '../hosts';
 import { Runner } from '../shortcuts';
 
 const self = { command: '/Apps/ABAP ADT MCP.app/Contents/Resources/abap-adt-mcp', args: ['connect'] };
@@ -49,9 +49,11 @@ describe('connected tools', () => {
     const home = tmp();
     fs.mkdirSync(path.join(home, '.codex'));
     fs.writeFileSync(path.join(home, '.codex', 'config.toml'), before);
-    const o = { home, platform: 'darwin' as const, self, find: () => undefined };
-    expect(await setHost('codex', true, o)).toMatchObject({ connected: true });
+    const o = { home, platform: 'darwin' as const, self, find: () => undefined, skill: () => '# the skill' };
+    expect(await setHost('codex', true, o)).toMatchObject({ connected: true, skill: codexSkillDir(home) });
+    expect(fs.readFileSync(path.join(codexSkillDir(home), 'SKILL.md'), 'utf8')).toBe('# the skill'); // the folder Codex reads personal skills from
     expect(await setHost('codex', false, o)).toMatchObject({ connected: false, other: false });
+    expect(fs.existsSync(codexSkillDir(home))).toBe(false);
     expect(fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf8').trim()).toBe(before.trim());
   });
 

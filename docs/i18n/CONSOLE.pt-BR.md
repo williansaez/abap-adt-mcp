@@ -58,7 +58,7 @@ Se você não tem o Node instalado, baixe o executável do seu sistema na [últi
 
 ## Conectar suas ferramentas
 
-Abra **Configurações** no console. Em **Ferramentas conectadas** há um interruptor para Claude Desktop, Claude Code e Codex, cada um exibido quando está neste computador. Ligue um e depois feche e abra essa ferramenta. Ela passa a usar o servidor MCP que o aplicativo mantém em execução, então o servidor inicia e se atualiza junto com o aplicativo. Desligar o interruptor devolve o que a ferramenta tinha antes. No Claude Code o interruptor também instala a skill `abap-adt-mcp`, que ensina o agente a usar as ferramentas.
+Abra **Configurações** no console. Em **Ferramentas conectadas** há um interruptor para Claude Desktop, Claude Code e Codex, cada um exibido quando está neste computador. Ligue um e depois feche e abra essa ferramenta. Ela passa a usar o servidor MCP que o aplicativo mantém em execução, então o servidor inicia e se atualiza junto com o aplicativo. Desligar o interruptor devolve o que a ferramenta tinha antes. No Claude Code e no Codex ele também instala a skill `abap-adt-mcp`, que ensina o agente a usar as ferramentas.
 
 ## Próximos passos
 

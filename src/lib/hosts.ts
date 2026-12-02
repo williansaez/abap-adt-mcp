@@ -6,7 +6,8 @@
  * - Claude Code: its own command, `claude mcp add --scope user` (its file is rewritten by Claude Code
  *   itself, so it is only read here), plus the skill that teaches the agent how to use the tools, as a
  *   personal skill in ~/.claude/skills.
- * - Codex: a `[mcp_servers.<name>]` table in ~/.codex/config.toml.
+ * - Codex: a `[mcp_servers.<name>]` table in ~/.codex/config.toml, plus the same skill in ~/.agents/skills,
+ *   the personal skills folder Codex reads.
  *
  * An entry that was there before (the npx registration of 2.x) is kept aside and put back when the
  * host is disconnected, and the host's file gets a .bak copy before its first change.
@@ -68,12 +69,12 @@ function claudeCli(c: Ctx): string | undefined {
   return c.find(dirs.flatMap((d) => names.map((n) => path.join(d, n))));
 }
 
-// The personal skill of Claude Code. A marker file says this application wrote it: a skill of the same name the
-// user made is never overwritten or removed.
+// The skill that comes with a connection, as a personal skill of the tool. A marker file says this application
+// wrote it: a skill of the same name the user made is never overwritten or removed.
 export const claudeSkillDir = (home: string) => path.join(home, '.claude', 'skills', HOST_ENTRY);
+export const codexSkillDir = (home: string) => path.join(home, '.agents', 'skills', HOST_ENTRY);
 const SKILL_MARK = '.written-by-abap-adt-mcp';
-function writeClaudeSkill(c: Ctx): void {
-  const dir = claudeSkillDir(c.home);
+function writeSkill(dir: string, c: Ctx): void {
   try {
     if (fs.existsSync(dir) && !fs.existsSync(path.join(dir, SKILL_MARK))) return;
     fs.mkdirSync(dir, { recursive: true });
@@ -81,8 +82,7 @@ function writeClaudeSkill(c: Ctx): void {
     fs.writeFileSync(path.join(dir, SKILL_MARK), '');
   } catch { /* the connection works without the skill */ }
 }
-function removeClaudeSkill(c: Ctx): void {
-  const dir = claudeSkillDir(c.home);
+function removeSkill(dir: string): void {
   try { if (fs.existsSync(path.join(dir, SKILL_MARK))) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to undo */ }
 }
 
@@ -152,7 +152,7 @@ async function stateOf(id: HostId, c: Ctx): Promise<HostState> {
   try { text = fs.readFileSync(codexFile(c), 'utf8'); } catch { /* no file yet */ }
   const mine = codexWithout(text).removed;
   const ours = mine.includes(`command = ${tomlString(c.self.command)}`) && mine.includes(tomlString('connect'));
-  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours, target: codexFile(c) };
+  return { ...base, installed: fs.existsSync(path.dirname(codexFile(c))), connected: ours, other: !!mine && !ours, target: codexFile(c), skill: codexSkillDir(c.home) };
 }
 
 export async function hostStates(opts: HostOpts = {}): Promise<HostState[]> {
@@ -189,9 +189,9 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     if (on) {
       const r = await c.run(cli, ['mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', c.self.command, ...c.self.args]);
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
-      writeClaudeSkill(c);
+      writeSkill(claudeSkillDir(c.home), c);
     } else {
-      removeClaudeSkill(c);
+      removeSkill(claudeSkillDir(c.home));
     }
   } else {
     const file = codexFile(c);
@@ -201,9 +201,11 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     if (on) {
       if (now.other) keep(c, id, removed);
       writeWithBackup(file, codexWith(text, c.self));
+      writeSkill(codexSkillDir(c.home), c);
     } else if (now.connected) {
       const before = keep(c, id, undefined);
       writeWithBackup(file, typeof before === 'string' && before ? without.replace(/\s*$/, '') + '\n\n' + before + '\n' : without);
+      removeSkill(codexSkillDir(c.home));
     }
   }
   return stateOf(id, c);
