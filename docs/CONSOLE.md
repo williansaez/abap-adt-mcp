@@ -49,10 +49,10 @@ irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 
 
 If your company blocks these commands, download the file by hand as described below.
 
-If Node is not installed, download the executable for your system from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` or `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` lists the checksums). It carries its own Node, needs no administrator rights and works as the MCP server too. Transport `rfc` is not included; use the npm package for it.
+If Node is not installed, download the executable for your system from the [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` or `abap-adt-mcp-setup-win-x64.exe`; `SHA256SUMS` lists the checksums). It carries its own Node, needs no administrator rights and works as the MCP server too. Transport `rfc` is not included; use the npm package for it.
 
-- **Mac:** unzip and open it. The executable is signed and notarized by Apple, so Gatekeeper opens it without a warning.
-- **Windows:** the executable is not signed yet. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
+- **Mac:** unzip, drag **ABAP ADT MCP** to Applications and open it. The application is signed and notarized by Apple, so Gatekeeper opens it without a warning.
+- **Windows:** run the setup program. It is not signed yet: SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
 - `abap-adt-mcp install` copies the executable to `~/.abap-adt-mcp/bin/` and creates the "ABAP ADT MCP" shortcuts that open the console.
 - `abap-adt-mcp uninstall` removes those shortcuts.
 

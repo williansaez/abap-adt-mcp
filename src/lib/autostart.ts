@@ -8,7 +8,7 @@ import os from 'os';
 import path from 'path';
 import { SHORTCUT_NAME, Runner, defaultRun, binDir } from './shortcuts.js';
 
-export interface AutostartOpts { home?: string; platform?: NodeJS.Platform; run?: Runner }
+export interface AutostartOpts { home?: string; platform?: NodeJS.Platform; run?: Runner; argv?: string[] }
 export interface AutostartState { supported: boolean; on: boolean }
 
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
@@ -34,23 +34,29 @@ export function macAgentPlist(launcher: string): string {
 `;
 }
 
+/** The launcher of the macOS application that started this process (`ui --native --app <path>`), when there is one. */
+function runningApp(argv: string[]): string | undefined {
+  const i = argv.indexOf('--app');
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : undefined;
+}
+
 /** Only an installed application can start with the computer: `npx` and a plain `node` run have nothing to start. */
-function installed(platform: NodeJS.Platform, home: string): string | undefined {
-  const file = platform === 'darwin' ? macLauncherPath(home) : platform === 'win32' ? windowsStartupVbs(home) : undefined;
+function installed(platform: NodeJS.Platform, home: string, argv: string[] = process.argv): string | undefined {
+  const file = platform === 'darwin' ? runningApp(argv) ?? macLauncherPath(home) : platform === 'win32' ? windowsStartupVbs(home) : undefined;
   return file && fs.existsSync(file) ? file : undefined;
 }
 
 export async function autostartState(opts: AutostartOpts = {}): Promise<AutostartState> {
-  const { home = os.homedir(), platform = process.platform, run = defaultRun } = opts;
-  if (!installed(platform, home)) return { supported: false, on: false };
+  const { home = os.homedir(), platform = process.platform, run = defaultRun, argv = process.argv } = opts;
+  if (!installed(platform, home, argv)) return { supported: false, on: false };
   if (platform === 'darwin') return { supported: true, on: fs.existsSync(macAgentPath(home)) };
   const r = await run('reg.exe', ['query', RUN_KEY, '/v', SHORTCUT_NAME]);
   return { supported: true, on: r.code === 0 };
 }
 
 export async function setAutostart(on: boolean, opts: AutostartOpts = {}): Promise<AutostartState> {
-  const { home = os.homedir(), platform = process.platform, run = defaultRun } = opts;
-  const target = installed(platform, home);
+  const { home = os.homedir(), platform = process.platform, run = defaultRun, argv = process.argv } = opts;
+  const target = installed(platform, home, argv);
   if (!target) throw new Error('Starting with the computer needs the installed application.');
   if (platform === 'darwin') {
     const file = macAgentPath(home);

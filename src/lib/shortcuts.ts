@@ -154,7 +154,7 @@ const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolea
 
 // ---- macOS (pure builders) ----
 
-export function macInfoPlist(icon = true, native = false): string {
+export function macInfoPlist(icon = true, native = false, version?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -164,7 +164,7 @@ export function macInfoPlist(icon = true, native = false): string {
   <key>CFBundleIdentifier</key><string>io.github.williansaez.abap-adt-mcp.launcher</string>
   <key>CFBundleExecutable</key><string>launcher</string>
 ${icon ? '  <key>CFBundleIconFile</key><string>icon</string>\n' : ''}  <key>CFBundlePackageType</key><string>APPL</string>
-${native
+${version ? `  <key>CFBundleShortVersionString</key><string>${version}</string>\n  <key>CFBundleVersion</key><string>${version}</string>\n` : ''}${native
     ? `  <key>NSHighResolutionCapable</key><true/>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

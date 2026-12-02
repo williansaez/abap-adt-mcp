@@ -49,10 +49,10 @@ irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 
 
 Se a sua empresa bloqueia esses comandos, baixe o arquivo manualmente, como descrito abaixo.
 
-Se você não tem o Node instalado, baixe o executável do seu sistema na [última versão](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` ou `abap-adt-mcp-win-x64.exe`; o `SHA256SUMS` lista os checksums). Ele traz o próprio Node, não exige direitos de administrador e também funciona como servidor MCP. O transporte `rfc` não está incluído; para ele, use o pacote npm.
+Se você não tem o Node instalado, baixe o executável do seu sistema na [última versão](https://github.com/williansaez/abap-adt-mcp/releases/latest) (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` ou `abap-adt-mcp-setup-win-x64.exe`; o `SHA256SUMS` lista os checksums). Ele traz o próprio Node, não exige direitos de administrador e também funciona como servidor MCP. O transporte `rfc` não está incluído; para ele, use o pacote npm.
 
-- **Mac:** descompacte e abra. O executável é assinado e notarizado pela Apple, então o Gatekeeper o abre sem aviso.
-- **Windows:** o executável ainda não é assinado. O SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
+- **Mac:** descompacte, arraste **ABAP ADT MCP** para Aplicativos e abra. O aplicativo é assinado e notarizado pela Apple, então o Gatekeeper o abre sem aviso.
+- **Windows:** execute o programa de instalação. Ele ainda não é assinado: o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
 - `abap-adt-mcp install` copia o executável para `~/.abap-adt-mcp/bin/` e cria os atalhos "ABAP ADT MCP", que abrem o console.
 - `abap-adt-mcp uninstall` remove esses atalhos.
 

@@ -80,10 +80,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
   func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showConsole(); return false }
 
   func start() {
-    let exe = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".abap-adt-mcp/bin/abap-adt-mcp")
+    // The downloaded application carries the server inside it; the one the installer creates uses the copy in the user's folder.
+    let inside = Bundle.main.resourceURL?.appendingPathComponent("abap-adt-mcp")
+    let exe = inside.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil }
+      ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".abap-adt-mcp/bin/abap-adt-mcp")
     let p = Process(), out = Pipe()
     p.executableURL = exe
-    p.arguments = ["ui", "--native"]
+    // --app: where this application is, so "start with the computer" starts the one the user runs.
+    p.arguments = ["ui", "--native", "--app", Bundle.main.executablePath ?? ""]
     p.standardOutput = out
     p.standardInput = Pipe() // the server leaves when this end closes, so it never outlives the app
     p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { if self?.web.url == nil { self?.fail("The console could not start.") } } }

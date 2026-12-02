@@ -72,11 +72,15 @@ jobs:
           BIN=build/sea/abap-adt-mcp
           ZIP="abap-adt-mcp-$TARGET.zip"
           ENT=packaging/macos/entitlements.plist
+          # The application people download: the server goes inside it once it is signed.
+          APP="build/sea/ABAP ADT MCP.app"
           if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ] || [ -z "$APPLE_API_KEY_ID" ] \
              || [ -z "$APPLE_API_ISSUER_ID" ] || [ -z "$APPLE_API_KEY_P8_BASE64" ] || [ -z "$APPLE_TEAM_ID" ]; then
             # A release must never ship Mac binaries that Gatekeeper blocks.
             if [ "$IS_TAG" = true ]; then echo "signing secrets are missing: refusing to release unsigned Mac binaries" >&2; exit 1; fi
             codesign --sign - --force --entitlements "$ENT" "$BIN"
+            cp "$BIN" "$APP/Contents/Resources/abap-adt-mcp"
+            codesign --sign - --force "$APP"
             echo "::warning::Signing secrets are missing: $TARGET is signed ad hoc and NOT notarized (Gatekeeper will block it)."
             NOTARIZE=0
           else
@@ -94,6 +98,9 @@ jobs:
             [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity for the team in the certificate" >&2; exit 1; }
             codesign --force --timestamp --options runtime --entitlements "$ENT" --sign "$IDENTITY" "$BIN"
             codesign --verify --strict "$BIN"
+            cp "$BIN" "$APP/Contents/Resources/abap-adt-mcp"
+            codesign --force --timestamp --options runtime --sign "$IDENTITY" "$APP"
+            codesign --verify --strict "$APP"
           fi
 
           # Smoke test the signed binary before it is zipped.
@@ -102,8 +109,9 @@ jobs:
           [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
 
           mkdir -p release
-          # No --keepParent: the binary sits at the root of the zip, where install.sh expects it.
-          ditto -c -k "$BIN" "release/$ZIP"
+          [ "$("$APP/Contents/Resources/abap-adt-mcp" --version)" = "$WANT" ] || { echo "the application's server reports another version" >&2; exit 1; }
+          # The zip holds the application folder itself: unzip, drag to Applications.
+          ditto -c -k --keepParent "$APP" "release/$ZIP"
 
           if [ "$NOTARIZE" = 1 ]; then
             echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"

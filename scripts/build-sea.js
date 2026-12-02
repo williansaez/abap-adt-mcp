@@ -48,6 +48,29 @@ function nativeLauncher() {
   return { launcher: bin };
 }
 
+// macOS: the application people download. The server sits inside it, so it runs from anywhere
+// (drag it to Applications). Signed ad hoc here; the release workflow signs it with the Developer ID.
+function macApp() {
+  const launcher = path.join(out, 'launcher');
+  if (process.platform !== 'darwin' || !fs.existsSync(launcher)) return;
+  const { macInfoPlist, SHORTCUT_NAME } = require('../dist/lib/shortcuts.js');
+  const app = path.join(out, `${SHORTCUT_NAME}.app`);
+  const contents = path.join(app, 'Contents');
+  fs.rmSync(app, { recursive: true, force: true });
+  fs.mkdirSync(path.join(contents, 'MacOS'), { recursive: true });
+  fs.mkdirSync(path.join(contents, 'Resources'), { recursive: true });
+  fs.writeFileSync(path.join(contents, 'Info.plist'), macInfoPlist(true, true, require('../package.json').version));
+  fs.copyFileSync(launcher, path.join(contents, 'MacOS', 'launcher'));
+  fs.copyFileSync(path.join(__dirname, '..', 'assets', 'icon.icns'), path.join(contents, 'Resources', 'icon.icns'));
+  const server = path.join(contents, 'Resources', 'abap-adt-mcp');
+  fs.copyFileSync(path.join(out, name), server);
+  for (const f of [path.join(contents, 'MacOS', 'launcher'), server]) fs.chmodSync(f, 0o755);
+  const sign = (...args) => spawnSync('codesign', ['--sign', '-', '--force', ...args], { stdio: 'inherit' });
+  sign('--entitlements', path.join(__dirname, '..', 'packaging', 'macos', 'entitlements.plist'), server);
+  sign(app);
+  console.log('built', app);
+}
+
 (async () => {
   const config = path.join(out, 'sea-config.json');
   fs.writeFileSync(config, JSON.stringify({
@@ -61,6 +84,7 @@ function nativeLauncher() {
   const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
   if (r.status !== 0) fail('node --build-sea failed (needs Node 26 or newer, official build)');
   console.log('built', path.join(out, name));
+  macApp();
 })().catch((e) => fail(e.message));
 
 function fail(msg) { console.error('build-sea: ' + msg); process.exit(1); }

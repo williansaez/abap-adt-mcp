@@ -49,10 +49,10 @@ irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 
 
 Blockiert Ihr Unternehmen diese Befehle, laden Sie die Datei wie unten beschrieben von Hand herunter.
 
-Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom [neuesten Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) herunter (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` oder `abap-adt-mcp-win-x64.exe`; `SHA256SUMS` listet die Prüfsummen). Sie bringt ihr eigenes Node mit, braucht keine Administratorrechte und arbeitet auch als MCP-Server. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
+Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom [neuesten Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) herunter (`abap-adt-mcp-mac-arm64.zip`, `abap-adt-mcp-mac-x64.zip` oder `abap-adt-mcp-setup-win-x64.exe`; `SHA256SUMS` listet die Prüfsummen). Sie bringt ihr eigenes Node mit, braucht keine Administratorrechte und arbeitet auch als MCP-Server. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
 
-- **Mac:** entpacken und öffnen. Die Datei ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.
-- **Windows:** die Datei ist noch nicht signiert. SmartScreen zeigt "Der Computer wurde durch Windows geschützt": klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
+- **Mac:** entpacken, **ABAP ADT MCP** in den Ordner Programme ziehen und öffnen. Die Anwendung ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.
+- **Windows:** das Setup-Programm ausführen. Es ist noch nicht signiert: SmartScreen zeigt "Der Computer wurde durch Windows geschützt": klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 - `abap-adt-mcp install` kopiert die Datei nach `~/.abap-adt-mcp/bin/` und legt die Verknüpfungen "ABAP ADT MCP" an, die die Konsole öffnen.
 - `abap-adt-mcp uninstall` entfernt diese Verknüpfungen.
 

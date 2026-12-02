@@ -48,4 +48,14 @@ describe('start with the computer', () => {
     await setAutostart(false, { home, platform: 'win32', run });
     expect(calls.some((c) => c[1] === 'delete')).toBe(true);
   });
+
+  it('macOS: the application that started the server is the one that starts with the computer', async () => {
+    const home = tmp();
+    const launcher = path.join(home, 'Somewhere', 'ABAP ADT MCP.app', 'Contents', 'MacOS', 'launcher');
+    touch(launcher);
+    const argv = ['exe', 'ui', '--native', '--app', launcher];
+    expect(await autostartState({ home, platform: 'darwin', argv })).toEqual({ supported: true, on: false });
+    await setAutostart(true, { home, platform: 'darwin', argv });
+    expect(fs.readFileSync(macAgentPath(home), 'utf8')).toContain(`<string>${launcher}</string>`);
+  });
 });

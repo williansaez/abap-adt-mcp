@@ -26,8 +26,10 @@ main() {
   [ "$got" = "$want" ] || fail "checksum mismatch for $asset; nothing was installed"
 
   ditto -x -k "$tmp/$asset" "$tmp/out"
-  chmod +x "$tmp/out/abap-adt-mcp"
-  "$tmp/out/abap-adt-mcp" install
+  # The zip holds the application; the server inside it sets up this user's copy and the shortcuts.
+  server="$tmp/out/ABAP ADT MCP.app/Contents/Resources/abap-adt-mcp"
+  [ -x "$server" ] || fail "the download does not contain the application"
+  "$server" install
 
   exe="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
   echo "Installed $exe"

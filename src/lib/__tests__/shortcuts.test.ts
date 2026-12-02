@@ -222,4 +222,10 @@ describe('application icon', () => {
     await installShortcuts(path.join(win, 'e'), { home: win, platform: 'win32', run, icon: boom });
     expect(calls[0][calls[0].length - 1]).toContain(`$icon = '${path.join(binDir(win), 'abap-adt-mcp.exe')}'`);
   });
+
+  it('the downloaded application states its version in Info.plist', () => {
+    const p = macInfoPlist(true, true, '3.0.0');
+    expect(p).toContain('<key>CFBundleShortVersionString</key><string>3.0.0</string>');
+    expect(macInfoPlist()).not.toContain('CFBundleShortVersionString');
+  });
 });
