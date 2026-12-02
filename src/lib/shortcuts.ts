@@ -157,6 +157,23 @@ export function windowsUninstallScript(): string {
   ].join('\n');
 }
 
+/** Runs after the uninstall answered: closes the console window by its title, then deletes the program file. */
+export function windowsAfterUninstallScript(exe: string): string {
+  return [
+    `Start-Sleep -Seconds 3`, // the page shows that the application is gone
+    `try {`,
+    `  $w = Add-Type -Name Win -Namespace AbapAdtMcp -PassThru -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'`,
+    `  foreach ($title in ${WINDOW_TITLES.map(psq).join(', ')}) {`,
+    // [NullString]: a plain $null would reach FindWindow as an empty class name and find nothing. 0x0010 = WM_CLOSE.
+    `    $h = $w::FindWindow([NullString]::Value, $title)`,
+    `    if ($h -ne [IntPtr]::Zero) { [void]$w::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }`,
+    `  }`,
+    `} catch { }`,
+    `Start-Sleep -Seconds 1`,
+    `Remove-Item -LiteralPath ${psq(exe)}, ${psq(exe + '.old')} -Force -ErrorAction SilentlyContinue`,
+  ].join('\n');
+}
+
 const psArgs = (script: string) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script];
 const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
@@ -286,8 +303,9 @@ export async function uninstallApp(opts: ShortcutOpts & { start?: (cmd: string, 
   if (platform !== 'win32') return removed;
   const exe = path.join(binDir(home), exeName(platform));
   const start = opts.start ?? ((cmd: string, args: string[]) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); });
-  // A running .exe cannot be deleted: a helper waits for it to end.
-  start('powershell.exe', psArgs(`Start-Sleep -Seconds 4; Remove-Item -LiteralPath ${psq(exe)}, ${psq(exe + '.old')} -Force -ErrorAction SilentlyContinue`));
+  // A running .exe cannot be deleted: a helper waits for it to end. It also closes the console window, which
+  // belongs to the browser: a page that the browser opened cannot close itself.
+  start('powershell.exe', psArgs(windowsAfterUninstallScript(exe)));
   return [...removed, exe];
 }
 

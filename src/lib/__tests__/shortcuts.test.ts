@@ -266,6 +266,9 @@ describe('uninstallApp', () => {
     expect(started).toHaveLength(1);
     expect(started[0][0]).toBe('powershell.exe');
     expect(started[0][1].join(' ')).toContain(`Remove-Item -LiteralPath '${exe}'`);
+    // The window is the browser's: the helper closes it by title, in both languages of the page.
+    for (const title of WINDOW_TITLES) expect(started[0][1].join(' ')).toContain(`'${title}'`);
+    expect(started[0][1].join(' ')).toContain('FindWindow([NullString]::Value, $title)');
     started.length = 0;
     await uninstallApp({ home, platform: 'darwin', run, start: (c, a) => { started.push([c, a]); } });
     expect(started).toEqual([]);

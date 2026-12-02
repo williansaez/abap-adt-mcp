@@ -352,6 +352,8 @@ legend{margin-bottom:6px}
 .setbody{display:grid;gap:20px;align-content:start;min-width:0}
 .setbody .switches{gap:20px 32px}
 .setbody .frlist{margin-top:0}
+.setsec.dangerzone{border-color:var(--fail);background:var(--fail-bg)}
+.setsec.dangerzone h2{color:var(--fail-ink)}
 .setitem .locked{margin-top:6px}
 .setfield{max-width:640px}
 .setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
@@ -2028,12 +2030,14 @@ function settingsScreen(page) {
   const exportEg = win ? 'C:' + bs + 'Users' + bs + 'me' + bs + 'sap-exports' : '/Users/me/sap-exports';
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
-    ...((d.autostart && d.autostart.supported) || d.uninstall ? [stSection('sApp', 'sAppText', ...(d.autostart && d.autostart.supported ? [autoSwitch(d)] : []), ...(d.uninstall ? [uninstallRow(d)] : []))] : []),
+    ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
     ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
     stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
-    stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg)));
+    stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg)),
+    // Last and apart from the rest: the one thing on this screen that cannot be taken back with a switch.
+    ...(d.uninstall ? [Object.assign(stSection('sUninstall', 'sUninstallText', uninstallRow(d)), { className: 'card setsec dangerzone' })] : []));
   ST.save = $('button', { class: 'btn primary', type: 'button', 'data-k': 'st-save', onclick: stSave }, ST.busy ? [icon('spin', 'lamp busy'), t('settingsSave')] : t('settingsSave'));
   footExtra = [ST.save];
   paintSettingsBar();
