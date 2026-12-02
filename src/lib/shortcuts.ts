@@ -141,7 +141,11 @@ export function windowsUninstallScript(): string {
     `}`,
     `$k = ${psq(UNINSTALL_KEY)}`,
     `if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force; Write-Output $k }`,
-    `Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name ${psq(SHORTCUT_NAME)} -ErrorAction SilentlyContinue`,
+    // Only when it is there: removing a value that does not exist would end the script with an error code.
+    `$run = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'`,
+    `if (Get-ItemProperty -Path $run -Name ${psq(SHORTCUT_NAME)} -ErrorAction SilentlyContinue) { Remove-ItemProperty -Path $run -Name ${psq(SHORTCUT_NAME)} }`,
+    // The exit code of powershell -Command follows the last statement; a quiet lookup miss above must not fail the uninstall.
+    `exit 0`,
   ].join('\n');
 }
 
