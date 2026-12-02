@@ -1874,7 +1874,7 @@ function logsScreen(page, r) {
 
 // ---- Settings (#/settings) -----------------------------------------------------
 // ST: what GET /api/settings answered, what the user changed since (draft, by key), and the last answer to Save.
-const ST = { data: null, loading: false, err: null, draft: {}, fieldErr: {}, busy: false, saved: false, ask: null, save: null };
+const ST = { data: null, loading: false, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, busy: false, saved: false, ask: null, save: null };
 const ST_KIND = { readOnly: 'switch', audit: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', exportRoot: 'text', browserPath: 'text' };
 const stRow = (key) => ST.data.settings.find((x) => x.key === key);
 const stFixed = (key) => stRow(key).source === 'env';
@@ -1882,7 +1882,9 @@ const stEditable = () => !!(ST.data && ST.data.editable);
 // A text box starts empty while the setting is at its default; the example in it is only a placeholder.
 const stBase = (key) => { const r = stRow(key); return ST_KIND[key] === 'text' ? (r.source === 'default' ? '' : String(r.value)) : r.value; };
 const stCur = (key) => (key in ST.draft ? ST.draft[key] : stBase(key));
-const stDirty = () => Object.keys(ST.draft).length > 0;
+const stDirty = () => Object.keys(ST.draft).length + Object.keys(ST.hosts).length > 0;
+// The connected tools are marked here and written when the settings are saved, like the rest of the screen.
+const stHostWant = (h) => (h.id in ST.hosts ? ST.hosts[h.id] : h.connected);
 function stSet(key, value) {
   clearDone(); ST.saved = false;
   if (JSON.stringify(value) === JSON.stringify(stBase(key))) delete ST.draft[key]; else ST.draft[key] = value;
@@ -1912,8 +1914,14 @@ async function stSave() {
   ST.busy = true; ST.err = null; ST.fieldErr = {}; ST.saved = false; clearDone(); paintSettingsBar();
   let ok = false;
   try {
-    const r = await api('PUT', '/api/settings', { values: ST.draft });
-    ST.data = r; trSt = r.trace; ST.draft = {}; ST.saved = ok = true;
+    ST.hostChanged = {};
+    for (const h of ST.data.hosts.filter((x) => x.id in ST.hosts)) {
+      const next = await api('PUT', '/api/hosts', { id: h.id, on: ST.hosts[h.id] });
+      ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
+      delete ST.hosts[h.id]; ST.hostChanged[h.id] = true;
+    }
+    if (Object.keys(ST.draft).length) { const r = await api('PUT', '/api/settings', { values: ST.draft }); ST.data = r; trSt = r.trace; ST.draft = {}; }
+    ST.saved = ok = true;
   } catch (e) {
     if (e.status === 401) { ST.busy = false; paintSettingsBar(); return; }
     ST.err = e.fields ? null : e.message; ST.fieldErr = e.fields || {}; // a refused field is explained under that field
@@ -1928,7 +1936,7 @@ async function stSave() {
 // Leaving with unsaved changes asks first, with the same strip as the system dialog.
 function stAsk() {
   const keep = $('button', { class: 'btn', type: 'button', 'data-k': 'keep-editing', onclick: () => { ST.ask = null; render(); const s = document.querySelector('[data-k="st-save"]'); if (s) s.focus(); } }, t('keepEditing'));
-  const go = $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'discard-go', onclick: () => { const to = ST.ask; ST.draft = {}; ST.ask = null; location.hash = to; } }, t('discard'));
+  const go = $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'discard-go', onclick: () => { const to = ST.ask; ST.draft = {}; ST.hosts = {}; ST.ask = null; location.hash = to; } }, t('discard'));
   return $('div', { class: 'confirm top', role: 'group', 'aria-label': t('discardAsk') }, $('p', {}, t('discardAsk'), $('span', {}, t('settingsDiscardNote'))), keep, go);
 }
 
@@ -1970,24 +1978,20 @@ function autoSwitch(d) {
   return $('label', { class: 'sw', for: 'au-sw', 'data-f': 'autostart' }, $('span', { class: 'st' }, t('st_autostart')), sw);
 }
 
-// One row per tool found on this computer: on, the tool uses the MCP server of this application. Acts at once.
+// One row per tool found on this computer: on, the tool uses the MCP server of this application.
 function hostSwitch(d, h) {
-  const busy = ST.hostBusy === h.id;
-  return hostRow(h, 'ho-', { on: h.connected, busy, disabled: !d.editable || !!ST.hostBusy,
-    note: ST.hostChanged === h.id ? tf('hostRestart', { name: h.name }) : hostNote(h, h.connected),
-    click: async () => {
-      ST.hostBusy = h.id; render();
-      try {
-        const next = await api('PUT', '/api/hosts', { id: h.id, on: !h.connected });
-        ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
-        Object.assign(ST, { hostChanged: h.id, hostBusy: null, err: null });
-        render();
-      } catch (e) { ST.hostBusy = null; stFailed(e); }
+  const on = stHostWant(h);
+  return hostRow(h, 'ho-', { on, disabled: !d.editable || ST.busy,
+    note: ST.hostChanged[h.id] && !(h.id in ST.hosts) ? tf('hostRestart', { name: h.name }) : hostNote(h, on),
+    click: () => {
+      clearDone(); ST.saved = false;
+      if (!on === h.connected) delete ST.hosts[h.id]; else ST.hosts[h.id] = !on;
+      render();
     } });
 }
 
 function settingsScreen(page) {
-  if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
+  if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
   ST.save = null;
   const d = ST.data;
   if (!d) {
