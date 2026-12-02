@@ -6,7 +6,7 @@ import { execFile } from 'child_process';
 export const SHORTCUT_NAME = 'ABAP ADT MCP';
 
 export type Runner = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
-export type IconName = 'icon.icns' | 'icon.ico';
+export type IconName = 'icon.icns' | 'icon.ico' | 'launcher';
 export type IconReader = (name: IconName) => Buffer;
 export interface ShortcutOpts { home?: string; platform?: NodeJS.Platform; run?: Runner; icon?: IconReader }
 
@@ -97,7 +97,7 @@ const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolea
 
 // ---- macOS (pure builders) ----
 
-export function macInfoPlist(icon = true): string {
+export function macInfoPlist(icon = true, native = false): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -107,8 +107,12 @@ export function macInfoPlist(icon = true): string {
   <key>CFBundleIdentifier</key><string>io.github.williansaez.abap-adt-mcp.launcher</string>
   <key>CFBundleExecutable</key><string>launcher</string>
 ${icon ? '  <key>CFBundleIconFile</key><string>icon</string>\n' : ''}  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>LSUIElement</key><true/>
-</dict>
+${native
+    ? `  <key>NSHighResolutionCapable</key><true/>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+`
+    : '  <key>LSUIElement</key><true/>\n'}</dict>
 </plist>
 `;
 }
@@ -174,8 +178,10 @@ export async function installShortcuts(exePath: string, opts: ShortcutOpts = {})
   const launcher = path.join(app, 'Contents', 'MacOS', 'launcher');
   fs.mkdirSync(path.dirname(launcher), { recursive: true });
   const hasIcns = writeIcon(icon, 'icon.icns', path.join(app, 'Contents', 'Resources', 'icon.icns'));
-  fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), macInfoPlist(hasIcns));
-  fs.writeFileSync(launcher, macLauncherScript(exe));
+  // The native launcher gives the console a window and a Dock icon of its own; without it the shell script opens a browser window.
+  const native = writeIcon(icon, 'launcher', launcher);
+  fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), macInfoPlist(hasIcns, native));
+  if (!native) fs.writeFileSync(launcher, macLauncherScript(exe));
   fs.chmodSync(launcher, 0o755);
   created.push(app);
 

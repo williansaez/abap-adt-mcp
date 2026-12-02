@@ -144,6 +144,35 @@ describe('application icon', () => {
     expect(fs.readFileSync(path.join(app, 'Info.plist'), 'utf8')).toContain('<key>CFBundleIconFile</key><string>icon</string>');
   });
 
+  it('macInfoPlist: native drops LSUIElement and allows local networking', () => {
+    expect(macInfoPlist(true, true)).not.toContain('LSUIElement');
+    expect(macInfoPlist(true, true)).toContain('NSAllowsLocalNetworking');
+    expect(macInfoPlist()).toContain('LSUIElement');
+  });
+
+  it('macOS: installs the native launcher and a plist without LSUIElement', async () => {
+    const home = tmpHome();
+    const exe = path.join(home, 'src-exe');
+    fs.writeFileSync(exe, 'x');
+    await installShortcuts(exe, { home, platform: 'darwin', run: fakeRun().run, icon });
+    const app = path.join(home, 'Applications', 'ABAP ADT MCP.app', 'Contents');
+    const launcher = path.join(app, 'MacOS', 'launcher');
+    expect(fs.readFileSync(launcher, 'utf8')).toBe('ICON:launcher');
+    expect(fs.statSync(launcher).mode & 0o755).toBe(0o755);
+    expect(fs.readFileSync(path.join(app, 'Info.plist'), 'utf8')).not.toContain('LSUIElement');
+  });
+
+  it('macOS: falls back to the shell script when the native launcher cannot be read', async () => {
+    const home = tmpHome();
+    const exe = path.join(home, 'src-exe');
+    fs.writeFileSync(exe, 'x');
+    const noLauncher = (name: string) => { if (name === 'launcher') throw new Error('no launcher'); return icon(name); };
+    await installShortcuts(exe, { home, platform: 'darwin', run: fakeRun().run, icon: noLauncher });
+    const app = path.join(home, 'Applications', 'ABAP ADT MCP.app', 'Contents');
+    expect(fs.readFileSync(path.join(app, 'MacOS', 'launcher'), 'utf8').startsWith('#!/bin/sh')).toBe(true);
+    expect(fs.readFileSync(path.join(app, 'Info.plist'), 'utf8')).toContain('LSUIElement');
+  });
+
   it('Windows: the shortcut and the uninstall entry point at the ico, and uninstall removes it', async () => {
     const home = tmpHome();
     const exe = path.join(home, 'src-exe');

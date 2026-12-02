@@ -1179,6 +1179,13 @@ function consoleBuildId(): string {
 
 async function runConsole(): Promise<void> {
   const exitWhenClosed = process.argv.includes('--exit-when-closed');
+  // --native: the macOS application shows the console in its own window. It reads the address from
+  // stdout, and this process leaves when the application does (its end of stdin closes).
+  const native = process.argv.includes('--native');
+  const show = (url: string): Promise<void> => new Promise((done) => {
+    if (!native) { openAppWindow(url); return done(); }
+    process.stdout.write(url + '\n', () => done());
+  });
   const build = consoleBuildId();
   const lock = readLiveLock();
   if (lock) {
@@ -1192,7 +1199,7 @@ async function runConsole(): Promise<void> {
       url = link;
     } catch { /* not a console of ours any more */ }
     if (url && lock.build === build) {
-      openAppWindow(url);
+      await show(url);
       process.exit(0);
     }
     // The console that answered with our token is another build: an update was installed while it
@@ -1213,7 +1220,10 @@ async function runConsole(): Promise<void> {
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
   console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
-  openAppWindow(h.launchUrl());
+  await show(h.launchUrl());
+  if (native) {
+    process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+  }
   if (exitWhenClosed) {
     setInterval(() => {
       const now = Date.now();

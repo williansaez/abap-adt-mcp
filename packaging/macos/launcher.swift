@@ -1,0 +1,165 @@
+// The macOS application: a window of its own for the console, so the Dock shows this app and not a browser.
+// It starts the installed executable as `ui --native`, which prints the address of the console instead of
+// opening a browser, and shows that address in a web view. Closing the window keeps the app in the menu
+// bar (Open console, Quit); Quit ends the app and the console.
+import Cocoa
+import WebKit
+
+let pt = (Locale.preferredLanguages.first ?? "").hasPrefix("pt")
+func tr(_ en: String, _ ptText: String) -> String { pt ? ptText : en }
+
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+  var window: NSWindow!
+  var status: NSStatusItem!
+  var web: WKWebView!
+  var server: Process?
+
+  func applicationDidFinishLaunching(_ note: Notification) {
+    menu()
+    web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    web.navigationDelegate = self
+    web.uiDelegate = self
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
+                      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.title = "ABAP ADT MCP"
+    window.minSize = NSSize(width: 1024, height: 600)
+    window.contentView = web
+    window.center()
+    window.setFrameAutosaveName("console")
+    window.delegate = self
+    window.isReleasedWhenClosed = false
+    tray()
+    showConsole()
+    start()
+  }
+
+  // The menu bar item: the app stays there when the window is closed.
+  func tray() {
+    status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+      // Three stacked layers, the shape of the app icon, as a template image.
+      for (i, y) in [11.5, 8.0, 4.5].enumerated() {
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: 9, y: y + 3.5)); p.line(to: NSPoint(x: 15.5, y: y)); p.line(to: NSPoint(x: 9, y: y - 3.5)); p.line(to: NSPoint(x: 2.5, y: y))
+        p.close()
+        p.lineWidth = 1.4
+        p.lineJoinStyle = .round
+        if i == 0 { NSColor.black.setStroke(); p.stroke() } else {
+          // lower layers: only the part below the layer above
+          NSGraphicsContext.saveGraphicsState()
+          NSBezierPath(rect: NSRect(x: 0, y: 0, width: 18, height: y - 0.6)).addClip()
+          NSColor.black.setStroke(); p.stroke()
+          NSGraphicsContext.restoreGraphicsState()
+        }
+      }
+      return true
+    }
+    image.isTemplate = true
+    status.button?.image = image
+    status.button?.toolTip = "ABAP ADT MCP"
+    let m = NSMenu()
+    m.addItem(withTitle: tr("Open console", "Abrir console"), action: #selector(showConsole), keyEquivalent: "").target = self
+    m.addItem(.separator())
+    m.addItem(withTitle: tr("Quit ABAP ADT MCP", "Encerrar ABAP ADT MCP"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    status.menu = m
+  }
+
+  @objc func showConsole() {
+    NSApp.setActivationPolicy(.regular)
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  // Closing the window hides it and takes the app out of the Dock; the console keeps running.
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    window.orderOut(nil)
+    NSApp.setActivationPolicy(.accessory)
+    return false
+  }
+  func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showConsole(); return false }
+
+  func start() {
+    let exe = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".abap-adt-mcp/bin/abap-adt-mcp")
+    let p = Process(), out = Pipe()
+    p.executableURL = exe
+    p.arguments = ["ui", "--native"]
+    p.standardOutput = out
+    p.standardInput = Pipe() // the server leaves when this end closes, so it never outlives the app
+    p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { if self?.web.url == nil { self?.fail("The console could not start.") } } }
+    do { try p.run() } catch { return fail("The console program is missing: \(exe.path)") }
+    server = p
+    var seen = ""
+    out.fileHandleForReading.readabilityHandler = { [weak self] h in
+      seen += String(data: h.availableData, encoding: .utf8) ?? ""
+      guard let line = seen.split(separator: "\n").first(where: { $0.hasPrefix("http://127.0.0.1:") }), let url = URL(string: String(line)) else { return }
+      h.readabilityHandler = nil
+      DispatchQueue.main.async { self?.web.load(URLRequest(url: url)) }
+    }
+  }
+
+  func fail(_ text: String) {
+    let a = NSAlert()
+    a.messageText = "ABAP ADT MCP"
+    a.informativeText = text
+    a.runModal()
+    NSApp.terminate(nil)
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
+  func applicationWillTerminate(_ note: Notification) { if server?.isRunning == true { server?.terminate() } }
+
+  // The console stays in the window; every other address opens in the user's browser.
+  func webView(_ w: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if action.shouldPerformDownload { return decisionHandler(.download) }
+    guard let url = action.request.url, let scheme = url.scheme else { return decisionHandler(.cancel) }
+    if scheme == "blob" || scheme == "about" || url.host == "127.0.0.1" { return decisionHandler(.allow) }
+    if scheme == "https" || scheme == "http" { NSWorkspace.shared.open(url) }
+    decisionHandler(.cancel)
+  }
+  func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    if let url = action.request.url, url.scheme == "https" || url.scheme == "http" { NSWorkspace.shared.open(url) }
+    return nil
+  }
+
+  // "Export for support" is a download: it goes to the Downloads folder and is shown in the Finder.
+  func webView(_ w: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+  func webView(_ w: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+  var saved: URL?
+  func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
+    let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    var to = dir.appendingPathComponent(name), n = 1
+    while FileManager.default.fileExists(atPath: to.path) { to = dir.appendingPathComponent("\(n)-\(name)"); n += 1 }
+    saved = to
+    completionHandler(to)
+  }
+  func downloadDidFinish(_ d: WKDownload) { if let f = saved { NSWorkspace.shared.activateFileViewerSelecting([f]) } }
+
+  // Without an Edit menu the web view gets no copy, paste or select-all shortcuts.
+  func menu() {
+    let bar = NSMenu()
+    let app = NSMenu()
+    app.addItem(withTitle: tr("Hide ABAP ADT MCP", "Ocultar ABAP ADT MCP"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    app.addItem(.separator())
+    app.addItem(withTitle: tr("Quit ABAP ADT MCP", "Encerrar ABAP ADT MCP"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let edit = NSMenu(title: "Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    let win = NSMenu(title: "Window")
+    win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    for m in [app, edit, win] { let item = NSMenuItem(); item.submenu = m; bar.addItem(item) }
+    NSApp.mainMenu = bar
+    NSApp.windowsMenu = win
+  }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

@@ -37,6 +37,17 @@ async function nodeWithIcon() {
   return base;
 }
 
+// macOS: the application that shows the console in a window of its own (packaging/macos/launcher.swift).
+// Without the Swift compiler the build still works; the shortcut then opens a browser window.
+function nativeLauncher() {
+  if (process.platform !== 'darwin') return {};
+  const bin = path.join(out, 'launcher');
+  const c = spawnSync('swiftc', ['-O', path.join(__dirname, '..', 'packaging', 'macos', 'launcher.swift'), '-o', bin], { stdio: 'inherit' });
+  if (c.status !== 0) { console.error('build-sea: swiftc failed, building without the native launcher'); return {}; }
+  spawnSync('codesign', ['--sign', '-', '--force', bin], { stdio: 'inherit' });
+  return { launcher: bin };
+}
+
 (async () => {
   const config = path.join(out, 'sea-config.json');
   fs.writeFileSync(config, JSON.stringify({
@@ -44,7 +55,7 @@ async function nodeWithIcon() {
     ...(process.platform === 'win32' ? { executable: await nodeWithIcon() } : {}),
     disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false,
     // shortcuts.ts reads these with node:sea getAsset
-    assets: Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])),
+    assets: { ...Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])), ...nativeLauncher() },
   }, null, 2));
 
   const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
