@@ -48,6 +48,8 @@ export interface ConsoleOptions {
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
   onAlive?: () => void;
+  /** Called when the first-run setup (which tools use this application) is answered. */
+  onSetupDone?: () => void;
 }
 
 export interface ConsoleHandle {
@@ -358,6 +360,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
       fs.mkdirSync(path.dirname(hostsAskedFile), { recursive: true, mode: 0o700 });
       fs.writeFileSync(hostsAskedFile, new Date().toISOString() + '\n', { mode: 0o600 });
+      opts.onSetupDone?.();
       return { hostsAsked: true };
     }
     if (url.pathname === '/api/hosts' && req.method === 'PUT') {

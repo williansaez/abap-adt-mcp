@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
-  binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, macInfoPlist, macLauncherScript, Runner,
+  binDir, installShortcuts, uninstallShortcuts, windowsInstallScript, windowsVbs, windowsTrayScript, WINDOW_TITLES, macInfoPlist, macLauncherScript, Runner,
 } from '../shortcuts';
 
 function tmpHome(): string {
@@ -50,6 +50,9 @@ describe('windows tray', () => {
     expect(s).toContain("@('ui', '--no-window')"); // started with the computer: no window
     expect(windowsVbs('C:\\e.exe', 'C:\\tray.ps1', true)).toContain('tray.ps1"" -Background"');
     expect(s).not.toContain('--exit-when-closed');
+    // One window: the tray brings the open console to the front before it starts another.
+    expect(s).toContain("foreach ($title in 'ABAP ADT MCP console', 'Console ABAP ADT MCP') { if ($shell.AppActivate($title)) { return } }");
+    expect(s).toContain('if (-not $created) { if (-not $Background) { & $open }; exit }');
     expect(s.endsWith('[System.Windows.Forms.Application]::Run()\r\n')).toBe(true);
   });
 });
@@ -227,5 +230,11 @@ describe('application icon', () => {
     const p = macInfoPlist(true, true, '3.0.0');
     expect(p).toContain('<key>CFBundleShortVersionString</key><string>3.0.0</string>');
     expect(macInfoPlist()).not.toContain('CFBundleShortVersionString');
+  });
+
+  it('the window titles the tray looks for are the titles of the page', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { MESSAGES } = require('../../console/i18n');
+    expect(WINDOW_TITLES.sort()).toEqual(Object.values(MESSAGES).map((m: any) => m.title).sort());
   });
 });

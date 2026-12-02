@@ -356,7 +356,9 @@ legend{margin-bottom:6px}
 .setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
 .setbody .trsw+.hint{margin-top:-8px}
 .confirm.top{margin-top:16px}
-.page>.confirm.top{margin:0 0 16px}
+.setup{max-width:720px;margin-top:16px;padding:8px 20px}
+.setup .switches{grid-template-columns:1fr}
+.setup+.acts{margin-top:16px}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 .btn .lamp{width:16px;height:16px}
 `;
@@ -469,37 +471,47 @@ const button = (cls, k, label, aria, onclick, ...kids) => $('button', { class: '
 
 async function load() {
   notice = null; editing = null; confirming = null; // a fresh state makes an open draft and a question stale
-  const [a, b] = await Promise.allSettled([api('GET', '/api/state'), api('GET', '/api/schema')]);
+  const [a, b, c] = await Promise.allSettled([api('GET', '/api/state'), api('GET', '/api/schema'), api('GET', '/api/settings')]);
+  if (c.status === 'fulfilled') FR = c.value;
   if (a.status === 'fulfilled') state = a.value; else if (a.reason.status !== 401) notice = { kind: 'fail', text: a.reason.message, retry: true };
   if (b.status === 'fulfilled') schema = b.value.fields; else if (b.reason.status !== 401 && !notice) notice = { kind: 'fail', key: 'errSchema', retry: true };
   if (notice) window.scrollTo(0, 0);
   render();
-  // The first-run offer needs to know which tools are on this computer; the page does not wait for it.
-  if (state && !FR) api('GET', '/api/settings').then((d) => { FR = d; render(); }, () => undefined);
 }
-// First run: offer to connect the tools found on this computer. Nothing is changed before the user says so.
-let FR = null, frBusy = false;
-function firstRun() {
-  if (!FR || !FR.editable || FR.hostsAsked) return null;
-  const todo = (FR.hosts || []).filter((h) => h.installed && !h.connected);
-  if (!todo.length) return null;
-  const names = todo.map((h) => h.name).join(', ');
-  const answered = async (connect) => {
-    if (frBusy) return;
-    frBusy = true; render();
-    try {
-      if (connect) for (const h of todo) await api('PUT', '/api/hosts', { id: h.id, on: true });
-      await api('PUT', '/api/hosts/asked');
-      FR = await api('GET', '/api/settings');
-      frBusy = false;
-      if (connect) notice = { kind: 'ok', text: tf('frDone', { names }) };
-      render();
-    } catch (e) { frBusy = false; FR = null; fail(e); }
-  };
-  return $('div', { class: 'confirm top', role: 'group', 'aria-label': t('frTitle'), 'data-f': 'first-run' },
-    $('p', {}, t('frTitle'), $('span', {}, tf('frText', { names }))),
-    $('button', { class: 'btn', type: 'button', 'data-k': 'fr-later', disabled: frBusy, onclick: () => answered(false) }, t('frLater')),
-    $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-connect', disabled: frBusy, onclick: () => answered(true) }, t('frConnect')));
+// First run: the basic setup. Which tools use this application is asked before anything else is shown, and
+// nothing is changed before the user continues. The MCP server starts once this is answered.
+let FR = null, frBusy = false, frPick = null;
+const setupPending = () => !!FR && FR.editable && !FR.hostsAsked;
+async function frFinish(connect) {
+  if (frBusy) return;
+  frBusy = true; render();
+  try {
+    for (const h of connect) await api('PUT', '/api/hosts', { id: h.id, on: true });
+    await api('PUT', '/api/hosts/asked');
+    FR = await api('GET', '/api/settings');
+    frBusy = false;
+    if (connect.length) notice = { kind: 'ok', text: tf('frDone', { names: connect.map((h) => h.name).join(', ') }) };
+    render();
+  } catch (e) { frBusy = false; fail(e); }
+}
+function setupScreen(page) {
+  const tools = (FR.hosts || []).filter((h) => h.installed);
+  if (notice) page.append(noticeEl());
+  if (!tools.length) { // nothing to choose: the setup is done by itself
+    if (!frBusy && !notice) frFinish([]);
+    page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('settingsLoading'))));
+    return;
+  }
+  frPick = frPick || Object.fromEntries(tools.map((h) => [h.id, true]));
+  page.append(head(t('frTitle')), $('p', { class: 'sub' }, t('frText')),
+    $('div', { class: 'card setup', 'data-f': 'first-run' },
+      $('div', { class: 'switches' }, tools.map((h) => {
+        const id = 'fr-' + h.id;
+        return $('label', { class: 'sw', for: id }, $('span', { class: 'st', translate: 'no' }, h.name),
+          $('input', { id, type: 'checkbox', role: 'switch', 'data-k': id, checked: frPick[h.id] || h.connected, disabled: frBusy || h.connected, onchange: (ev) => { frPick[h.id] = ev.target.checked; } }),
+          $('span', { class: 'sd' }, h.other ? t('frKept') : ''));
+      }))),
+    $('div', { class: 'acts' }, $('button', { class: 'btn primary', type: 'button', 'data-k': 'fr-continue', disabled: frBusy, onclick: () => frFinish(tools.filter((h) => frPick[h.id] && !h.connected)) }, frBusy ? [icon('spin', 'lamp busy'), t('frContinue')] : t('frContinue'))));
 }
 function fail(e) {
   if (e.status === 401) return;
@@ -1997,8 +2009,6 @@ const screens = {
     if (env) page.append(bannerEl('', t('envSource')));
     if (bad) page.append(bannerEl('fail', t('parseError'), state.parseError, reloadBtn('reload')));
     if (notice) page.append(noticeEl());
-    const offer = firstRun();
-    if (offer) page.append(offer);
     const actions = env || bad || empty || editing ? [] : [
       $('a', { class: 'btn', href: '#/import' }, icon('import'), t('importFromLogon')),
       button('primary', 'add', t('add'), null, () => openForm(-1), icon('plus')),
@@ -2031,7 +2041,8 @@ function render() {
   sel.setAttribute('aria-label', t('uiLanguage'));
   document.getElementById('skip').textContent = t('skip');
   nav.setAttribute('aria-label', t('navLabel'));
-  nav.hidden = unauth; foot.hidden = unauth; gear.hidden = unauth;
+  const setup = !unauth && setupPending();
+  nav.hidden = unauth || setup; foot.hidden = unauth || setup; gear.hidden = unauth || setup;
   gear.lastChild.textContent = t('navSettings');
   if (r.name === 'settings') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   for (const a of nav.children) {
@@ -2044,6 +2055,8 @@ function render() {
   iu = null; lu = null; trw = null; footExtra = null;
   if (unauth) {
     page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h1', { tabindex: '-1' }, t('tokenMissingTitle')), $('p', {}, t('tokenMissing')))));
+  } else if (setup) {
+    setupScreen(page);
   } else {
     paintStatus(screens[r.name](page, r));
   }

@@ -1218,21 +1218,30 @@ async function runConsole(): Promise<void> {
   }
   let lastAlive = 0;
   const started = Date.now();
-  const h = await startConsole({ systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); } });
-  writeLock({ pid: process.pid, port: h.port, token: h.token, build });
   // The MCP server of the application. Hosts reach it through `abap-adt-mcp connect` (lib/bridge.ts), so it
   // lives and restarts with the application, not with each host. Loopback only, a new token at every start,
-  // and its own SAP sessions and locks per connected host.
-  const mcpToken = crypto.randomBytes(32).toString('hex');
-  const mcp = await startHttpServer(() => new AbapAdtServer(), { ...readHttpOptions({ MCP_HTTP_PORT: '0' }, PACKAGE_VERSION), host: '127.0.0.1', token: mcpToken, maxSessions: 32, sessionTtlMs: 12 * 60 * 60_000 });
-  writeLock({ pid: process.pid, port: mcp.port, token: mcpToken, build }, serverLockPath());
+  // and its own SAP sessions and locks per connected host. It starts only once the first-run setup (which
+  // tools use this application) was answered: before that, nothing but the setup screen is up.
+  let mcp: HttpHandle | undefined;
+  const startMcp = async (): Promise<void> => {
+    if (mcp) return;
+    const mcpToken = crypto.randomBytes(32).toString('hex');
+    mcp = await startHttpServer(() => new AbapAdtServer(), { ...readHttpOptions({ MCP_HTTP_PORT: '0' }, PACKAGE_VERSION), host: '127.0.0.1', token: mcpToken, maxSessions: 32, sessionTtlMs: 12 * 60 * 60_000 });
+    writeLock({ pid: process.pid, port: mcp.port, token: mcpToken, build }, serverLockPath());
+  };
+  const h = await startConsole({
+    systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
+    onSetupDone: () => { startMcp().catch((e) => console.error(`[abap-adt-mcp] the MCP server did not start: ${e?.message || e}`)); },
+  });
+  writeLock({ pid: process.pid, port: h.port, token: h.token, build });
+  if (fs.existsSync(path.join(os.homedir(), '.abap-adt-mcp', 'hosts-asked'))) await startMcp();
   const appAt = process.argv.indexOf('--app');
   if (appAt >= 0 && process.argv[appAt + 1]) { try { fs.writeFileSync(appPathFile(), process.argv[appAt + 1]); } catch { /* only a hint for the bridge */ } }
   const cleanup = () => { removeLock(process.pid); removeLock(process.pid, serverLockPath()); };
   // Two starts in the same instant both find no console and both get here. The lock on disk names one of
   // them: the other leaves, so there is never a second console or a second MCP server.
   await new Promise((r) => setTimeout(r, 200));
-  if (readLiveLock()?.pid !== process.pid) { await mcp.close().catch(() => undefined); process.exit(0); }
+  if (readLiveLock()?.pid !== process.pid) { await mcp?.close().catch(() => undefined); process.exit(0); }
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
   console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);

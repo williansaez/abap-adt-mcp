@@ -58,6 +58,9 @@ export function windowsVbs(exe: string, tray?: string, background = false): stri
  * window is closed, and offers Open console and Quit. One per user (a mutex); a second start only
  * opens the window. When the console it watches ends because an update replaced it, it follows the new one.
  */
+/** The title of the console window in each language of the page (console/i18n.ts, key `title`). */
+export const WINDOW_TITLES = ['ABAP ADT MCP console', 'Console ABAP ADT MCP'];
+
 export function windowsTrayScript(exe: string, ico: string, lock: string): string {
   return [
     `param([switch]$Background) # at sign-in: the icon without the console window`,
@@ -69,14 +72,19 @@ export function windowsTrayScript(exe: string, ico: string, lock: string): strin
     `$pt = (Get-Culture).Name -like 'pt*'`,
     `$created = $false`,
     `$mutex = New-Object System.Threading.Mutex($true, 'Local\\abap-adt-mcp-tray', [ref]$created)`,
-    `if (-not $created) { if (-not $Background) { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden }; exit }`,
+    `# One window: the open console comes to the front; a new one starts only when there is none.`,
+    `$shell = New-Object -ComObject WScript.Shell`,
+    `$open = {`,
+    `  foreach ($title in ${WINDOW_TITLES.map(psq).join(', ')}) { if ($shell.AppActivate($title)) { return } }`,
+    `  Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden`,
+    `}`,
+    `if (-not $created) { if (-not $Background) { & $open }; exit }`,
     `$startArgs = if ($Background) { @('ui', '--no-window') } else { @('ui') }`,
     `$script:server = Start-Process -FilePath $exe -ArgumentList $startArgs -WindowStyle Hidden -PassThru`,
     `$n = New-Object System.Windows.Forms.NotifyIcon`,
     `$n.Icon = if (Test-Path -LiteralPath $ico) { New-Object System.Drawing.Icon($ico) } else { [System.Drawing.Icon]::ExtractAssociatedIcon($exe) }`,
     `$n.Text = 'ABAP ADT MCP'`,
     `$n.Visible = $true`,
-    `$open = { Start-Process -FilePath $exe -ArgumentList 'ui' -WindowStyle Hidden }`,
     `$quit = {`,
     `  $n.Visible = $false`,
     `  try { if ($script:server -and -not $script:server.HasExited) { $script:server.Kill() } } catch { }`,
