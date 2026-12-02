@@ -74,7 +74,9 @@ describe('console server', () => {
     expect(icon.status).toBe(200);
     expect(String(icon.body)).toMatch(/^<svg /);
     const page = await call(h, 'GET', '/', undefined, { 'X-Console-Token': '' });
-    expect(String(page.body)).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
+    // The window icon is the .ico, which has a drawing made for each small size; the vector one would be shrunk as it is.
+    expect(String(page.body)).toContain('<link rel="icon" href="/favicon.ico" sizes="any">');
+    expect(String(page.body)).not.toContain('<link rel="icon" href="/favicon.svg"');
     expect(String(page.body)).toContain('<link rel="icon" href="/favicon.ico" sizes="any">');
     expect((await call(h, 'GET', '/favicon.ico', undefined, { 'X-Console-Token': '' })).status).toBe(200);
     expect((await call(h, 'GET', '/api/state', undefined, { 'X-Console-Token': '' })).status).toBe(401);

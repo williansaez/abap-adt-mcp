@@ -35,6 +35,10 @@ if (!browser) { console.error('gen-icons: no Chrome or Edge found'); process.exi
 
   // .ico: ICONDIR, one ICONDIRENTRY per image, then the images. 256 px is a PNG; the small sizes are
   // 32-bit bitmaps, the form every Windows shell reads (shortcuts and the icon inside the .exe).
+  // Up to 48 px (taskbar, notification area, lists) the three layers are drawn 30% larger, lines included:
+  // at the size of the large icon they are one pixel wide and the drawing fills half of the square.
+  const small = svg.replace('<g fill="none"', '<g transform="translate(256 258) scale(1.3) translate(-256 -258)" fill="none"');
+  if (small === svg) throw new Error('icon.svg changed: the group of the layers was not found');
   const rgba = (size) => page.evaluate(async (text, n) => {
     const img = new Image();
     img.src = 'data:image/svg+xml;base64,' + btoa(text);
@@ -44,7 +48,7 @@ if (!browser) { console.error('gen-icons: no Chrome or Edge found'); process.exi
     const g = c.getContext('2d');
     g.drawImage(img, 0, 0, n, n);
     return Array.from(g.getImageData(0, 0, n, n).data);
-  }, svg, size);
+  }, size <= 48 ? small : svg, size);
   const bitmap = async (n) => {
     const px = await rgba(n);
     const maskRow = Math.ceil(n / 32) * 4;
@@ -61,7 +65,7 @@ if (!browser) { console.error('gen-icons: no Chrome or Edge found'); process.exi
     }
     return out;
   };
-  const sizes = [16, 32, 48, 256];
+  const sizes = [16, 20, 24, 32, 40, 48, 64, 256]; // 20, 24 and 40: the taskbar and lists at 125% and 150% scaling
   const images = [];
   for (const s of sizes) images.push(s === 256 ? Buffer.from(await png(s)) : await bitmap(s));
   const head = Buffer.alloc(6 + 16 * sizes.length);
