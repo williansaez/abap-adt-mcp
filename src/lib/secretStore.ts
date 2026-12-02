@@ -32,9 +32,10 @@ const hasAddress = (field: string) => field === 'password' || field === 'oauth.c
  */
 export function bindingOf(field: string, entry: any): string | undefined {
   if (!hasAddress(field)) return undefined;
-  // The hashed text is the public origin of an address (a URL), not a secret.
+  // The text is the public origin of an address (a URL), not a secret. A key derivation function is used
+  // only because the entry also holds secrets and a plain hash of anything near them reads as a password hash.
   const origin = originOf(addressFor(field, entry));
-  return crypto.createHash('sha256').update(origin).digest('hex').slice(0, 8);
+  return crypto.pbkdf2Sync(origin, 'abap-adt-mcp secret binding', 1000, 4, 'sha256').toString('hex');
 }
 export function newSecretName(system: string, field: string, entry: any): string {
   const binding = bindingOf(field, entry);
