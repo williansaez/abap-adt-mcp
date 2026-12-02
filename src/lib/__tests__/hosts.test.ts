@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { hostStates, setHost, codexWith, codexWithout, HOST_ENTRY } from '../hosts';
+import { hostStates, setHost, codexWith, codexWithout, claudeSkillDir, HOST_ENTRY } from '../hosts';
 import { Runner } from '../shortcuts';
 
 const self = { command: '/Apps/ABAP ADT MCP.app/Contents/Resources/abap-adt-mcp', args: ['connect'] };
@@ -63,5 +63,25 @@ describe('connected tools', () => {
     const run: Runner = async (cmd, args) => { calls.push([cmd, ...args]); return { code: 0, stdout: '', stderr: '' }; };
     await setHost('claude-code', true, { home, platform: 'darwin', self, run, find: () => '/bin/claude', env: {} });
     expect(calls).toEqual([['/bin/claude', 'mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', self.command, 'connect']]);
+  });
+
+  it('Claude Code: the skill comes with the connection and leaves with it, and a skill the user made is left alone', async () => {
+    const home = tmp();
+    const run: Runner = async () => ({ code: 0, stdout: '', stderr: '' });
+    const o = { home, platform: 'darwin' as const, self, run, find: () => '/bin/claude', env: {}, skill: () => '# the skill' };
+    const dir = claudeSkillDir(home);
+    await setHost('claude-code', true, o);
+    expect(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')).toBe('# the skill');
+    // Disconnecting asks Claude Code to remove the entry; the state file is read to know it was connected.
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { [HOST_ENTRY]: { command: self.command, args: self.args } } }));
+    await setHost('claude-code', false, o);
+    expect(fs.existsSync(dir)).toBe(false);
+
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# mine');
+    await setHost('claude-code', true, o);
+    expect(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')).toBe('# mine');
+    await setHost('claude-code', false, o);
+    expect(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')).toBe('# mine');
   });
 });

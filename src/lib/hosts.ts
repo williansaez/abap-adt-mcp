@@ -4,7 +4,8 @@
  *
  * - Claude Desktop: the `mcpServers` object of claude_desktop_config.json.
  * - Claude Code: its own command, `claude mcp add --scope user` (its file is rewritten by Claude Code
- *   itself, so it is only read here).
+ *   itself, so it is only read here), plus the skill that teaches the agent how to use the tools, as a
+ *   personal skill in ~/.claude/skills.
  * - Codex: a `[mcp_servers.<name>]` table in ~/.codex/config.toml.
  *
  * An entry that was there before (the npx registration of 2.x) is kept aside and put back when the
@@ -19,7 +20,7 @@ export const HOST_ENTRY = 'abap-adt-mcp';
 export type HostId = 'claude-desktop' | 'claude-code' | 'codex';
 export interface HostState { id: HostId; name: string; installed: boolean; connected: boolean; /** registered another way (an older setup) */ other: boolean }
 export interface HostCommand { command: string; args: string[] }
-export interface HostOpts { home?: string; platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; run?: Runner; self?: HostCommand; find?: (candidates: string[]) => string | undefined }
+export interface HostOpts { home?: string; platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; run?: Runner; self?: HostCommand; find?: (candidates: string[]) => string | undefined; skill?: () => string }
 
 const NAMES: Record<HostId, string> = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', codex: 'Codex' };
 export const HOST_IDS = Object.keys(NAMES) as HostId[];
@@ -31,9 +32,15 @@ export function selfCommand(): HostCommand {
     : { command: process.execPath, args: [process.argv[1], 'connect'] };
 }
 
+/** The skill text: an asset of the standalone executable, a file of the npm package. */
+const defaultSkill = (): string =>
+  (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true
+    ? Buffer.from(require('node:sea').getAsset('SKILL.md')).toString('utf8')
+    : fs.readFileSync(path.join(__dirname, '..', '..', 'skills', HOST_ENTRY, 'SKILL.md'), 'utf8');
+
 const ctx = (o: HostOpts) => ({
   home: o.home ?? os.homedir(), platform: o.platform ?? process.platform, env: o.env ?? process.env,
-  run: o.run ?? defaultRun, self: o.self ?? selfCommand(), find: o.find ?? ((c: string[]) => c.find((p) => fs.existsSync(p))),
+  run: o.run ?? defaultRun, self: o.self ?? selfCommand(), find: o.find ?? ((c: string[]) => c.find((p) => fs.existsSync(p))), skill: o.skill ?? defaultSkill,
 });
 type Ctx = ReturnType<typeof ctx>;
 
@@ -54,6 +61,24 @@ function claudeCli(c: Ctx): string | undefined {
     path.join(c.env.APPDATA || '', 'npm'),
   ];
   return c.find(dirs.flatMap((d) => names.map((n) => path.join(d, n))));
+}
+
+// The personal skill of Claude Code. A marker file says this application wrote it: a skill of the same name the
+// user made is never overwritten or removed.
+export const claudeSkillDir = (home: string) => path.join(home, '.claude', 'skills', HOST_ENTRY);
+const SKILL_MARK = '.written-by-abap-adt-mcp';
+function writeClaudeSkill(c: Ctx): void {
+  const dir = claudeSkillDir(c.home);
+  try {
+    if (fs.existsSync(dir) && !fs.existsSync(path.join(dir, SKILL_MARK))) return;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), c.skill());
+    fs.writeFileSync(path.join(dir, SKILL_MARK), '');
+  } catch { /* the connection works without the skill */ }
+}
+function removeClaudeSkill(c: Ctx): void {
+  const dir = claudeSkillDir(c.home);
+  try { if (fs.existsSync(path.join(dir, SKILL_MARK))) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to undo */ }
 }
 
 const isOurs = (e: any, c: Ctx) => !!e && e.command === c.self.command && JSON.stringify(e.args || []) === JSON.stringify(c.self.args);
@@ -159,6 +184,9 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     if (on) {
       const r = await c.run(cli, ['mcp', 'add', '--transport', 'stdio', '--scope', 'user', HOST_ENTRY, '--', c.self.command, ...c.self.args]);
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
+      writeClaudeSkill(c);
+    } else {
+      removeClaudeSkill(c);
     }
   } else {
     const file = codexFile(c);

@@ -11,7 +11,8 @@
     "!dist/**/__tests__",
     "assets/icon.svg",
     "assets/icon.icns",
-    "assets/icon.ico"
+    "assets/icon.ico",
+    "skills/abap-adt-mcp/SKILL.md"
   ],
   "scripts": {
     "test": "jest",

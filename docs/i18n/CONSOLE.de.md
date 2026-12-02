@@ -58,7 +58,7 @@ Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom
 
 ## Werkzeuge verbinden
 
-Öffnen Sie in der Konsole **Settings**. Unter **Connected tools** steht je ein Schalter für Claude Desktop, Claude Code und Codex, sofern das Werkzeug auf diesem Computer vorhanden ist. Schalten Sie einen ein und starten Sie das Werkzeug neu. Es nutzt dann den MCP-Server, den die Anwendung laufen lässt; der Server startet und aktualisiert sich mit der Anwendung. Beim Ausschalten wird der frühere Eintrag des Werkzeugs wiederhergestellt.
+Öffnen Sie in der Konsole **Settings**. Unter **Connected tools** steht je ein Schalter für Claude Desktop, Claude Code und Codex, sofern das Werkzeug auf diesem Computer vorhanden ist. Schalten Sie einen ein und starten Sie das Werkzeug neu. Es nutzt dann den MCP-Server, den die Anwendung laufen lässt; der Server startet und aktualisiert sich mit der Anwendung. Beim Ausschalten wird der frühere Eintrag des Werkzeugs wiederhergestellt. Bei Claude Code installiert der Schalter auch den Skill `abap-adt-mcp`, der dem Agenten den Umgang mit den Werkzeugen erklärt.
 
 ## Als Nächstes
 

@@ -78,7 +78,12 @@ function macApp() {
     ...(process.platform === 'win32' ? { executable: await nodeWithIcon() } : {}),
     disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false,
     // shortcuts.ts reads these with node:sea getAsset
-    assets: { ...Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])), ...nativeLauncher() },
+    assets: {
+      ...Object.fromEntries(['icon.icns', 'icon.ico'].map((f) => [f, path.join(__dirname, '..', 'assets', f)])),
+      // lib/hosts.ts writes it as a personal skill when Claude Code is connected
+      'SKILL.md': path.join(__dirname, '..', 'skills', 'abap-adt-mcp', 'SKILL.md'),
+      ...nativeLauncher(),
+    },
   }, null, 2));
 
   const r = spawnSync(process.execPath, ['--build-sea', config], { stdio: 'inherit' });
