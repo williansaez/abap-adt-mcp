@@ -200,8 +200,14 @@ func offerMoveToApplications() {
                              "O ABAP ADT MCP funciona melhor na pasta Aplicativos. Ele é movido para lá e abre de novo.")
   alert.addButton(withTitle: tr("Move", "Mover"))
   alert.addButton(withTitle: tr("Not now", "Agora não"))
+  // "Not now" holds for this opening only: the question stops for good only when the user ticks the box.
+  alert.showsSuppressionButton = true
+  alert.suppressionButton?.title = tr("Do not ask again", "Não perguntar de novo")
   NSApp.activate(ignoringOtherApps: true)
-  if alert.runModal() != .alertFirstButtonReturn { UserDefaults.standard.set(true, forKey: "moveDeclined"); return }
+  if alert.runModal() != .alertFirstButtonReturn {
+    if alert.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: "moveDeclined") }
+    return
+  }
   let fm = FileManager.default
   let name = here.lastPathComponent
   // /Applications when this user may write there, else the user's own Applications folder.
