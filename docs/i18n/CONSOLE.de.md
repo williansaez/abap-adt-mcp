@@ -18,6 +18,8 @@ Die Konsole ist eine Seite im Browser, auf der Sie Ihre SAP-Systeme hinzufügen,
 
 Der laufende Server prüft die Datei alle paar Sekunden. Ist sie geändert und gültig, nutzt er sofort die neuen Systeme; ein geändertes oder entferntes System wird geschlossen, sobald die laufenden Aufrufe darauf enden, die anderen behalten ihre Sitzungen. Eine ungültige Datei wird nicht übernommen: Der Server behält die vorige Konfiguration und protokolliert den Grund.
 
+Die Policy ist in einer Richtung die Ausnahme. Eine Einschränkung, die Sie hinzufügen, gilt sofort. Eine Einschränkung, die die Datei entfernt (Nur-Lesen, ein gesperrtes Tool oder eine gesperrte Tabelle, eine Liste erlaubter Pakete oder Transporte, geschlossener Datenzugriff), bleibt in Kraft, bis der Server neu startet oder bis Sie in einer selbst geöffneten Konsole speichern; in der Anwendung ist das das Konsolenfenster. So lockert nichts, was die Datei schreiben kann, die Policy eines laufenden Servers. `listSystems` zeigt den Unterschied als `policyPending`.
+
 Server, die vor dieser Version gestartet wurden, brauchen nach einer Änderung weiterhin einen Neustart des MCP-Servers.
 
 ## Sicherheit

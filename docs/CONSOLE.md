@@ -18,6 +18,8 @@ The console is a page in your browser where you add, edit and test your SAP syst
 
 The running server checks the file every few seconds. When it changes and is valid, the server uses the new systems at once; a system you changed or removed is closed after the calls that are running on it end, and the others keep their sessions. An invalid file is not applied: the server keeps the previous configuration and logs why.
 
+Policy is the exception in one direction. A restriction you add applies at once. A restriction the file drops (read-only, a denied tool or table, an allowed package or transport list, closed data access) stays in force until the server restarts, or until you save in a console you opened yourself; in the application that is the console window. So nothing that can write the file loosens the policy of a running server. `listSystems` reports the difference as `policyPending`.
+
 Servers started before this version still need a restart of the MCP server after the file changes.
 
 ## Security

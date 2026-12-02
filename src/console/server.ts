@@ -62,6 +62,8 @@ export interface ConsoleOptions {
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
   onAlive?: () => void;
+  /** Called after the user saved systems or settings in a console they opened themselves (never when policyEditable is false). */
+  onSaved?: () => void;
   /** Called when the first-run setup (which tools use this application) is answered. */
   onSetupDone?: () => void;
 }
@@ -294,6 +296,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     }
     if (current === undefined) raw[name] = next;
       const result = state(writeStore(file, raw, String(body.version)));
+      if (opts.policyEditable) opts.onSaved?.();
       if (secrets) {
         // The file points at the new items now: the ones it used to point at can go, unless another entry still uses them.
         const names = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter(isKeychainRef).map((v) => refName(v as string));
@@ -317,6 +320,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     }
     const { [name]: _gone, ...raw } = snap.raw;
     const result = state(writeStore(file, raw, version));
+    if (opts.policyEditable) opts.onSaved?.();
     // The secrets this entry kept in the store go with it, unless another entry still points at them.
     if (secrets) {
       const refs = (e: any) => SECRET_FIELDS.map((k) => getField(e, k)).filter(isKeychainRef).map((v) => (v as string).slice('${keychain:'.length, -1));
@@ -473,6 +477,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       const fixed = settingsState(env, home).filter((s) => s.source === 'env' && Object.prototype.hasOwnProperty.call(body.values, s.key));
       if (fixed.length) throw new HttpError(409, `${fixed.map((s) => s.key).join(', ')}: fixed by the server configuration, so it cannot be changed here.`);
       writeSettings(home, { ...readSettings(home).values, ...body.values });
+      opts.onSaved?.();
       return settingsView();
     }
     if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {

@@ -25,6 +25,7 @@ import { browserLogin } from './lib/browserLogin.js';
 import { getSso2Cookies } from './lib/sso2TicketProvider.js';
 import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
 import { watchSystemsFile } from './lib/systemsWatch.js';
+import { holdPolicies, policyHeld } from './lib/policyFloor.js';
 import { startupMode } from './lib/startupMode.js';
 import { applySettings, settingsFile } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
@@ -261,7 +262,7 @@ export class AbapAdtServer extends Server {
     );
 
     try {
-      this.systems = readSystems();
+      this.systems = holdPolicies(readSystems());
     } catch (e) {
       if (!(e instanceof NoSystemsConfiguredError)) throw e;
       this.systems = new Map();
@@ -360,7 +361,12 @@ export class AbapAdtServer extends Server {
     let next: Map<string, SystemConfig>;
     let setup: string | undefined;
     try {
-      next = readSystems();
+      // A reload tightens policy at once and never loosens it (src/lib/policyFloor.ts).
+      next = holdPolicies(readSystems());
+      for (const name of next.keys()) {
+        const kept = policyHeld(name);
+        if (kept.length) console.error(`[abap-adt-mcp] ${name}: the systems file asks for a looser policy (${kept.join(', ')}); it applies after a restart of this server, or after saving in a console you opened yourself`);
+      }
     } catch (e: any) {
       // No file, or a file with no entries: back to setup mode, like a fresh start.
       if (e instanceof NoSystemsConfiguredError || /systems map is empty/.test(String(e?.message))) {
@@ -966,6 +972,7 @@ export class AbapAdtServer extends Server {
           } : {}),
           ...(s.policy ? { policy: summarizePolicy(s.policy) } : {}),
           dataAccess: dataAccess(s.policy),
+          ...(policyHeld(s.name).length ? { policyPending: `The systems file asks for a looser policy (${policyHeld(s.name).join(', ')}). It is not in force: a running server only takes restrictions. The user restarts the server, or saves the system in a console they opened themselves.` } : {}),
           ...(describeTls(s.tls, s.insecureTls) ? { tls: describeTls(s.tls, s.insecureTls) } : {}),
           ...(profile ? { platform: profile.platform, unavailableToolsets: profile.unavailableToolsets } : {}),
         };
@@ -1240,6 +1247,8 @@ async function runConsole(): Promise<void> {
   };
   const h = await startConsole({
     systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
+    // What the user saves here is theirs: it becomes the policy in force, looser or not. The servers pick it up from the file.
+    onSaved: () => { try { applySettings(process.env, os.homedir()); holdPolicies(readSystems(), true); } catch { /* an unreadable file is reported by the reload */ } },
     about: { version: PACKAGE_VERSION, build: build.split(':')[1] ?? '', program: isSea() ? process.execPath : '' },
     // Windows, the installed program: Settings offers to uninstall it. The page says so for a moment, then its window closes and the process ends.
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()

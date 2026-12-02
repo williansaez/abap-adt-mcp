@@ -45,10 +45,15 @@ describe('settings reload', () => {
     expect(server.sendToolListChanged).toHaveBeenCalled();
   });
 
-  it('takes them back when the settings are cleared', async () => {
+  it('takes them back when the settings are cleared, read-only only once the user saved it in their console', async () => {
     save({});
     await server.reloadSettings();
     expect(process.env.MCP_READ_ONLY).toBeUndefined();
+    // The file alone does not lift a restriction of a running server (src/lib/policyFloor.ts).
+    expect(server.systems.get('DEV').policy.readOnly).toBe(true);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('../lib/policyFloor').holdPolicies(require('../lib/systems').readSystems(), true);
+    await server.reloadSystems();
     expect(server.systems.get('DEV').policy?.readOnly ?? false).toBe(false);
     expect(server.audit.enabled).toBe(true);
     expect(server.toolsets.active).toContain('git');

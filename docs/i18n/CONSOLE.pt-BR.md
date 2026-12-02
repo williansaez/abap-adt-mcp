@@ -18,6 +18,8 @@ O console é uma página no navegador onde você adiciona, edita e testa seus si
 
 O servidor em execução verifica o arquivo a cada poucos segundos. Quando ele muda e é válido, o servidor passa a usar os sistemas novos; um sistema alterado ou removido é fechado depois que terminam as chamadas em andamento nele, e os outros mantêm suas sessões. Um arquivo inválido não é aplicado: o servidor mantém a configuração anterior e registra o motivo.
 
+A política é a exceção, em um sentido. Uma restrição que você adiciona vale na hora. Uma restrição que o arquivo retira (somente leitura, ferramenta ou tabela negada, lista de pacotes ou de ordens permitidas, acesso a dados fechado) continua valendo até o servidor reiniciar, ou até você salvar em um console aberto por você; no aplicativo, é a janela do console. Assim, nada que consiga gravar o arquivo afrouxa a política de um servidor em execução. O `listSystems` mostra a diferença em `policyPending`.
+
 Servidores iniciados antes desta versão ainda precisam reiniciar o servidor MCP depois que o arquivo muda.
 
 ## Segurança
