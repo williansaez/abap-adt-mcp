@@ -714,6 +714,10 @@ Clear:
 
 Message: `logsFooter` (idle), or `exportDone` / `clearDone` (done state). Right: `updatedAt`.
 
+## 7b. Settings screen (`#/settings`)
+
+A **Settings** (pt-BR: Configurações) button sits in the top bar immediately left of the language select, with the gear icon `i-gear` and its text, and is marked `aria-current="page"` on this route like the navigation links. The screen holds the server-wide options that used to exist only as environment variables, in four cards, each with a title and one plain line on the left and its controls on the right: **Safety** (read-only on all systems, audit), **Diagnostics** (the HTTP trace switch, the same component as on the Trace tab, acting at once), **Tools** (one switch per toolset, on meaning enabled) and **Advanced** (request time limit, export folder, browser program, text boxes with "e.g." placeholders). No visible text names an environment variable. The data comes from `GET /api/settings` and goes back in one `PUT /api/settings`; the single **Save settings** button sits in the status bar, disabled until something changed, and a successful save shows the notice that the values apply the next time the server starts. A setting fixed by the server configuration is shown disabled with "Fixed by the server configuration". In a console opened by the agent every control is disabled under the usual "open the console yourself" banner. Leaving the screen with unsaved changes shows the same question strip as the system dialog (Discard changes? Keep editing, Discard). A refused field is explained under that field.
+
 ## 8. Motion and micro-interactions
 
 | What | Property | Duration | Easing | Reduced motion |

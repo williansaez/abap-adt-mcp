@@ -1,14 +1,14 @@
 /**
  * Read, filter, export and clear the server's JSONL logs for the console:
- * the audit trail (MCP_AUDIT_FILE) and the ADT HTTP trace (MCP_ADT_TRACE_FILE).
- * Both are opt-in; the console also looks for them in ~/.abap-adt-mcp. Large
+ * the audit trail (MCP_AUDIT_FILE) and the ADT HTTP trace (MCP_ADT_TRACE_FILE
+ * or the console's switch). The console looks for them in ~/.abap-adt-mcp. Large
  * files are read from the end only. The export is meant to be sent to someone
  * for help, so it keeps metadata only and hides SAP users and hosts.
  */
 import fs from 'fs';
-import path from 'path';
 import { redactSecrets } from './redact.js';
 import { auditFilePath } from './audit.js';
+import { traceState } from './adtTrace.js';
 
 export type LogKind = 'audit' | 'trace';
 
@@ -39,11 +39,10 @@ export interface LogPage {
 export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 
 export function logFiles(env: NodeJS.ProcessEnv, home: string): Record<LogKind, string> {
-  const dir = path.join(home, '.abap-adt-mcp');
   return {
     // MCP_AUDIT_FILE=off means no audit file at all: an empty path reads as "no file".
     audit: auditFilePath(env, home) ?? '',
-    trace: env.MCP_ADT_TRACE_FILE || path.join(dir, 'trace.jsonl'),
+    trace: traceState(env, home).file,
   };
 }
 

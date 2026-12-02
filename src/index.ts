@@ -26,6 +26,7 @@ import { getSso2Cookies } from './lib/sso2TicketProvider.js';
 import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
 import { watchSystemsFile } from './lib/systemsWatch.js';
 import { startupMode } from './lib/startupMode.js';
+import { applySettings } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
@@ -1170,6 +1171,8 @@ async function runConsole(): Promise<void> {
 
 // The single executable is bundled from an entry file that sets this flag, so the bundle is not require.main.
 if (require.main === module || (globalThis as any).__ABAP_ADT_MCP_BUNDLED__ === true) {
+  // Before anything reads an option: the values saved in the console's Settings screen fill the variables nobody set from outside.
+  applySettings(process.env, os.homedir(), (m) => console.error(`[abap-adt-mcp] ${m}`));
   switch (startupMode(process.argv, Boolean(process.stdin.isTTY))) {
     case 'version':
       process.stdout.write(PACKAGE_VERSION + '\n');

@@ -16,7 +16,11 @@ import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychain
 import { MAX_SECRET_BYTES, newSecretName, secretNameFits, secretStore, SecretStore } from '../lib/secretStore.js';
 import { landscapeFiles, proposeEntries, readSapLogon } from '../lib/sapLogon.js';
 import os from 'os';
+import path from 'path';
 import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
+import { setTraceSwitch, traceState } from '../lib/adtTrace.js';
+import { readSettings, settableToolsets, settingsState, SettingsValidationError, writeSettings } from '../lib/settings.js';
+import { TOOLSETS } from '../toolManifest.js';
 
 export interface ConsoleOptions {
   systemsFile: string;
@@ -29,6 +33,8 @@ export interface ConsoleOptions {
   logFiles?: Record<LogKind, string>;
   /** The secret store; null for none. Default: the one of this machine. */
   secrets?: SecretStore | null;
+  /** Home directory for settings.json, the logs and the SAP Logon file; default: the user's. Tests and the demo pass a scratch folder. */
+  home?: string;
   /** Fixed port (development preview); default: any free port. */
   port?: number;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
@@ -117,6 +123,7 @@ function readBody(req: http.IncomingMessage): Promise<any> {
 
 export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const env = opts.env ?? process.env;
+  const home = opts.home ?? os.homedir();
   const probeFn = opts.probeFn ?? probe;
   const token = crypto.randomBytes(24).toString('base64url');
   const tokenBuf = Buffer.from(token);
@@ -288,6 +295,28 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     return probeFn(cfg);
   }
 
+  // The flag file lives next to the trace file in use, so a console given its own log files never touches the home directory.
+  const traceNow = () => {
+    const files = opts.logFiles ?? logFiles(env, home);
+    const dir = path.dirname(files.trace);
+    const { on, source } = traceState(env, home, dir);
+    return { dir, on, source };
+  };
+
+  // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
+  const settingsView = () => {
+    const { warning } = readSettings(home);
+    const { on, source } = traceNow();
+    return {
+      settings: settingsState(env, home),
+      toolsets: settableToolsets(),
+      toolsetInfo: Object.fromEntries(settableToolsets().map((n) => [n, { title: TOOLSETS[n].title, description: TOOLSETS[n].description }])),
+      trace: { on, source },
+      editable: opts.policyEditable,
+      ...(warning ? { warning } : {}),
+    };
+  };
+
   async function route(req: http.IncomingMessage): Promise<unknown> {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const m = url.pathname.match(/^\/api\/systems\/([^/]+)(\/test)?$/);
@@ -299,10 +328,30 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
     if (m && m[2] && req.method === 'POST') return test(name);
+    if (url.pathname === '/api/trace' && req.method === 'PUT') {
+      const body = await readBody(req);
+      if (!opts.policyEditable) throw new HttpError(403, 'The HTTP trace can only be switched from a console you open yourself (npx abap-adt-mcp ui).');
+      if (typeof body.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
+      const now = traceNow();
+      if (now.source === 'env' && !body.on) throw new HttpError(409, 'The trace is fixed on by the server configuration (MCP_ADT_TRACE_FILE).');
+      if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
+      const { on, source } = traceNow();
+      return { on, source };
+    }
+    if (url.pathname === '/api/settings' && req.method === 'GET') return settingsView();
+    if (url.pathname === '/api/settings' && req.method === 'PUT') {
+      const body = await readBody(req);
+      if (!opts.policyEditable) throw new HttpError(403, 'Settings can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
+      if (!body || typeof body.values !== 'object' || body.values === null || Array.isArray(body.values)) throw new HttpError(400, 'Missing "values"');
+      const fixed = settingsState(env, home).filter((s) => s.source === 'env' && Object.prototype.hasOwnProperty.call(body.values, s.key));
+      if (fixed.length) throw new HttpError(409, `${fixed.map((s) => s.key).join(', ')}: fixed by the server configuration, so it cannot be changed here.`);
+      writeSettings(home, { ...readSettings(home).values, ...body.values });
+      return settingsView();
+    }
     if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {
       const kind = url.searchParams.get('kind');
       if (kind !== 'audit' && kind !== 'trace') throw new HttpError(400, 'kind must be "audit" or "trace"');
-      const files = opts.logFiles ?? logFiles(env, os.homedir());
+      const files = opts.logFiles ?? logFiles(env, home);
       const q = url.searchParams;
       const filter: LogFilter = {
         destination: q.get('destination') || undefined,
@@ -316,7 +365,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
         return { filename: `abap-adt-mcp-${kind}-${stamp}.jsonl`, content: exportLog(kind, page.entries) };
       }
-      if (req.method === 'GET') return { kind, ...readLog(files[kind], filter) };
+      if (req.method === 'GET') {
+        const { on, source } = traceNow();
+        return { kind, ...readLog(files[kind], filter), ...(kind === 'trace' ? { trace: { on, source } } : {}) };
+      }
       if (req.method === 'DELETE') {
         // The audit trail records what the agent did: an agent-opened console cannot erase it.
         if (!opts.policyEditable) throw new HttpError(403, 'Logs can only be cleared from a console you open yourself (npx abap-adt-mcp ui).');
@@ -326,7 +378,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     }
     if (url.pathname === '/api/saplogon' && req.method === 'GET') {
       // Read-only proposals; saving goes through PUT /api/systems like any entry.
-      const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, os.homedir()));
+      const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, home));
       return { files: found.files, proposals: proposeEntries(found.services, Object.keys(readStore(file).raw)) };
     }
     throw new HttpError(url.pathname.startsWith('/api/') ? 405 : 404, 'Not found');
@@ -363,6 +415,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     } catch (e: any) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
       if (e instanceof StoreConflictError) return send(409, { error: e.message });
+      if (e instanceof SettingsValidationError) return send(422, { error: e.message, fields: e.problems });
       if (e instanceof StoreValidationError) {
         // Validation runs over the whole file: say which system is wrong, it may not be the one being saved.
         const system = e.message.match(/^System "([^"]+)"/)?.[1];

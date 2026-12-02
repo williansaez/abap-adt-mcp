@@ -1,8 +1,12 @@
 /**
  * Opt-in HTTP trace of the ADT traffic of every destination, for diagnosing
  * a backend that behaves differently from the others (an old release, a
- * reverse proxy, a session that does not stick). Set MCP_ADT_TRACE_FILE to a
- * path and one JSON line per request is appended there.
+ * reverse proxy, a session that does not stick). It is on while
+ * MCP_ADT_TRACE_FILE names a file (one JSON line per request is appended
+ * there) or while the console's switch keeps the flag file
+ * ~/.abap-adt-mcp/trace.on (the file is then ~/.abap-adt-mcp/trace.jsonl).
+ * The switch needs no restart: the callback looks at the flag every 2 seconds.
+ * The file moves to <file>.1 past 10 MB.
  *
  * Secrets never reach the file: cookie, set-cookie, authorization and CSRF
  * token values are replaced by their name and length, no response body is
@@ -12,7 +16,10 @@
  */
 
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { redactSecrets } from './redact.js';
+import { appendCapped } from './audit.js';
 
 const SECRET_HEADER = /^(cookie|set-cookie|authorization|x-csrf-token|sap-contextid)$/i;
 
@@ -45,12 +52,37 @@ export function redactHeaders(headers: Record<string, unknown> | undefined): Rec
   return out;
 }
 
-/** Build the debugCallback abap-adt-api accepts, or undefined when tracing is off. */
-export function adtTraceCallback(destination: string, env: NodeJS.ProcessEnv = process.env): ((data: any) => void) | undefined {
-  const file = env.MCP_ADT_TRACE_FILE;
-  if (!file) return undefined;
+export interface TraceState { on: boolean; source: 'env' | 'switch' | 'off'; file: string }
+
+const FLAG = 'trace.on';
+const dataDir = (home: string) => path.join(home, '.abap-adt-mcp');
+
+/** Whether the trace is on and why: the environment variable wins over the console's flag file in `dir`. */
+export function traceState(env: NodeJS.ProcessEnv, home: string, dir: string = dataDir(home)): TraceState {
+  const fixed = env.MCP_ADT_TRACE_FILE;
+  if (fixed) return { on: true, source: 'env', file: fixed };
+  const file = path.join(dir, 'trace.jsonl');
+  return fs.existsSync(path.join(dir, FLAG)) ? { on: true, source: 'switch', file } : { on: false, source: 'off', file };
+}
+
+/** Turn the console's switch on (create the flag file) or off (delete it). */
+export function setTraceSwitch(on: boolean, dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (on) fs.writeFileSync(path.join(dir, FLAG), '', { mode: 0o600 });
+  else fs.rmSync(path.join(dir, FLAG), { force: true });
+}
+
+const STATE_TTL_MS = 2000;
+
+/** The debugCallback abap-adt-api accepts; it decides on every request (state cached for 2 s) whether to write. */
+export function adtTraceCallback(destination: string, env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): (data: any) => void {
+  let state: TraceState = { on: false, source: 'off', file: '' };
+  let checked = -Infinity;
   return (data: any) => {
     try {
+      const now = Date.now();
+      if (now - checked >= STATE_TTL_MS || now < checked) { state = traceState(env, home); checked = now; }
+      if (!state.on) return;
       const req = data?.request || {};
       const res = data?.response || {};
       const line = {
@@ -73,7 +105,7 @@ export function adtTraceCallback(destination: string, env: NodeJS.ProcessEnv = p
           : undefined,
         durationMs: data?.duration,
       };
-      fs.appendFileSync(file, JSON.stringify(line) + '\n', { mode: 0o600 });
+      appendCapped(state.file, JSON.stringify(line) + '\n');
     } catch { /* tracing never breaks a request */ }
   };
 }

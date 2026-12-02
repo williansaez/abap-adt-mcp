@@ -37,6 +37,8 @@ startConsole({
   // An in-memory store: the demo never touches the real Keychain.
   secrets: (() => { const m = new Map(); return { label: 'Keychain (demo)', set: (n, v) => { m.set(n, v); }, get: (n) => m.get(n), remove: (n) => { m.delete(n); } }; })(),
   env: { SAP_SYSTEMS_FILE: file },
+  // The Settings screen writes its file here, never into the real home folder.
+  home: path.join(dir, 'home'),
   sapLogonFiles: [path.join(__dirname, '..', 'src', 'lib', '__tests__', 'fixtures', 'SAPUILandscape.xml')],
   logFiles: { audit, trace },
   port: Number(process.env.PORT) || 4317,

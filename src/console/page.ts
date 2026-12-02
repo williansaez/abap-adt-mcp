@@ -179,6 +179,8 @@ legend{margin-bottom:6px}
 .locked{display:flex;gap:8px;margin-top:6px;color:var(--muted);font-size:13px;line-height:18px}
 .gbody>.locked,.fgroup>.locked{margin-top:0}
 .locked .ic{margin-top:1px}
+.trsw{margin-top:16px;padding:12px 16px;border:1px solid var(--rule);border-radius:var(--r-ctl);max-width:720px}
+.trsw .locked{margin-top:8px}
 .form .acts{display:flex;flex-wrap:wrap;gap:8px}
 .form .banner{margin:0}
 
@@ -346,6 +348,18 @@ legend{margin-bottom:6px}
 /* ===== CONSOLE CSS: END ===== */
 /* additions beyond the mockup: wrappers that take no box of their own */
 .sbody,.sbelow{display:contents}
+/* the Settings button in the top bar, and the Settings screen: a title column and a column of controls per section */
+.gear{display:inline-flex;align-items:center;gap:6px;flex:none;height:32px;padding:0 12px;border-radius:var(--r-ctl);color:var(--muted);font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .12s ease-out,color .12s ease-out}
+.gear:hover,.gear[aria-current=page]{color:var(--text);background:var(--raised)}
+.setsec{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px 48px;padding:20px 24px}
+.sethead .sub{margin-top:4px}
+.setbody{display:grid;gap:20px;align-content:start;min-width:0}
+.setbody .switches{gap:20px 32px}
+.setitem .locked{margin-top:6px}
+.setfield{max-width:640px}
+.setbody .trsw{margin-top:0;padding:0;border:0;max-width:none}
+.setbody .trsw+.hint{margin-top:-8px}
+.confirm.top{margin-top:16px}
 .field .lbl .ic{margin-left:4px;vertical-align:-2px;color:var(--muted)}
 .btn .lamp{width:16px;height:16px}
 `;
@@ -360,6 +374,7 @@ const SPRITE = `<svg class="sprite" aria-hidden="true">
   <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.67"/><path d="M13 2.5V5h-2.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.75 7.5L8 10.75l3.25-3.25M3 13.5h10"/></symbol>
   <symbol id="i-import" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.75 9.5v2.25a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V9.5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="2"/><path d="M8 3V1.25M8 13v1.75M3 8H1.25M13 8h1.75M4.46 4.46L3.23 3.23M11.54 4.46l1.23-1.23M4.46 11.54l-1.23 1.23M11.54 11.54l1.23 1.23"/></symbol>
   <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5"/></symbol>
   <symbol id="i-idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/></symbol>
@@ -407,21 +422,22 @@ async function api(method, path, body) {
   const res = await fetch(path, { method, headers: { 'X-Console-Token': token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) { unauth = true; render(); }
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, system: data.system });
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, system: data.system, fields: data.fields });
   return data;
 }
 // Heartbeat: the launcher exits a while after the last one (--exit-when-closed).
 if (token) { const beat = () => api('POST', '/api/alive').catch(() => {}); beat(); setInterval(beat, 5000); }
 
-// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace.
+// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/settings.
 function route() {
   const parts = location.hash.replace(/^#[/]?/, '').split('/');
   if (parts[0] === 'import') return { name: 'import' };
+  if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'logs') return { name: 'logs', kind: parts[1] === 'trace' ? 'trace' : 'audit' };
   return { name: 'systems' };
 }
 
-const main = document.getElementById('m'), nav = document.getElementById('nav'), sel = document.getElementById('lang');
+const main = document.getElementById('m'), nav = document.getElementById('nav'), sel = document.getElementById('lang'), gear = document.getElementById('settings');
 const foot = document.getElementById('f'), fmsg = document.getElementById('fm');
 
 // Status bar: the standing note, or a done note until the next change.
@@ -1472,7 +1488,7 @@ const LIMITS = [200, 500, 1000, 2000, 5000];
 const newLog = () => ({ f: { problems: true, dest: '', period: 'day', q: '' }, limit: 200, page: null, loading: false, err: null, updatedAt: null, open: new Set(), seq: 0, focusRow: null });
 const L = { audit: newLog(), trace: newLog() };
 let lu = null; // the nodes of the open Logs screen, updated in place
-let lgExport = false, lgClearAsk = false, lgBusy = false, lgTimer = null;
+let lgExport = false, lgClearAsk = false, lgBusy = false, lgTimer = null, trBusy = false;
 
 const fmtNum = (n, d) => new Intl.NumberFormat(lang, { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(n);
 function fmtTime(ts) {
@@ -1567,6 +1583,7 @@ function lgBody(kind) {
   const lg = L[kind], p = lg.page, f = lg.f;
   lu.more = null;
   if (!p) return lg.loading ? [$('div', { class: 'card' }, $('p', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('logsLoading')))] : [];
+  if (!p.exists && kind === 'trace' && p.trace && p.trace.on) return [lgFrame('logsEmptyTitle', 'logsEmpty')]; // recording, nothing sent to SAP yet
   if (!p.exists) return [lgFrame(kind === 'audit' ? 'logsOffAuditTitle' : 'logsOffTraceTitle', kind === 'audit' ? 'logsOffAudit' : 'logsOffTrace', $('p', { class: 'path', translate: 'no' }, p.file))];
   if (!p.entries.length) {
     const plain = !f.problems && !f.dest && f.period === 'ever' && !f.q.trim();
@@ -1626,8 +1643,42 @@ function paintLog(kind) {
     if (lu.more && lg.loading) lu.more.setAttribute('aria-disabled', 'true');
   }
   if (lu.expGo) syncExport();
+  if (kind === 'trace' && p && p.trace) trSt = p.trace;
+  paintTrace();
   lu.updated.textContent = lg.updatedAt ? tf('updatedAt', { time: fmtClock(lg.updatedAt) }) : '';
   paintStatus('logsFooter');
+}
+
+// The trace switch, on the Trace tab and on the Settings screen: one switch, one state { on, source } (GET /api/logs?kind=trace or GET /api/settings).
+let trSt = null, trw = null; // the state, and the switch and note on screen
+function traceSwitch() {
+  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', 'aria-describedby': 'tr-sw-d', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')) };
+  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch')), trw.sw, $('span', { class: 'sd', id: 'tr-sw-d' }, t('traceHelp'))), trw.note);
+}
+function paintTrace() {
+  if (!trw) return;
+  const tr = trSt, fixed = !!tr && tr.source === 'env', agent = !(lu ? state && state.policyEditable : ST.data && ST.data.editable);
+  trw.sw.checked = !!(tr && tr.on);
+  trw.sw.disabled = !tr || fixed || agent || trBusy;
+  const note = fixed ? 'traceFixed' : tr && agent ? 'traceLocked' : null;
+  trw.note.hidden = !note;
+  if (note) trw.note.lastChild.textContent = t(note);
+}
+async function trToggle(ev) {
+  const sw = ev.target, want = sw.checked;
+  if (trBusy) { sw.checked = !want; return; }
+  trBusy = true; L.trace.err = null; clearDone(); sw.disabled = true;
+  try {
+    const r = await api('PUT', '/api/trace', { on: want });
+    trSt = r;
+    if (L.trace.page) L.trace.page.trace = r;
+    if (ST.data) ST.data.trace = r;
+    trBusy = false; // before the refresh below, which repaints the switch
+    if (lu && lu.kind === 'trace') lgFetch('trace');
+  } catch (e) {
+    sw.checked = !want;
+    if (lu && lu.kind === 'trace') lgFailed('trace', e); else stFailed(e);
+  } finally { trBusy = false; paintTrace(); }
 }
 
 // ---- Export for support and Clear (section 7.5) ---------------------------
@@ -1741,15 +1792,136 @@ function logsScreen(page, r) {
   lu.fileline = $('p', { class: 'fileline' }, $('span', {}, t('file')), lu.path, lu.size, lu.clear);
   lu.locked = $('p', { class: 'locked' }, icon('lock'), $('span', {}, t('clearLocked')));
   lu.filters = lgFilters(kind);
+  if (kind === 'trace') lu.swBox = traceSwitch();
   const tab = (k, key) => $('button', { type: 'button', 'aria-pressed': String(kind === k), 'data-k': 'lg-tab-' + k, onclick: () => { location.hash = k === 'trace' ? '#/logs/trace' : '#/logs'; } }, t(key));
   page.append(lu.banner, head(t('logsTitle'), lu.refresh, lu.exp), lu.exportSlot,
     $('div', { class: 'tabs', role: 'group', 'aria-label': t('logsKind') }, tab('audit', 'logsAudit'), tab('trace', 'logsTrace')),
-    $('p', { class: 'sub' }, t(kind === 'audit' ? 'logsAuditSub' : 'logsTraceSub')), lu.fileline, lu.clearSlot, lu.locked, lu.filters, lu.body);
+    $('p', { class: 'sub' }, t(kind === 'audit' ? 'logsAuditSub' : 'logsTraceSub')), ...(lu.swBox ? [lu.swBox] : []), lu.fileline, lu.clearSlot, lu.locked, lu.filters, lu.body);
   footExtra = [lu.updated];
   if (lgExport) lu.exportSlot.replaceChildren(exportPanel());
   if (lgClearAsk && lg.page) lu.clearSlot.replaceChildren(clearPanel());
   if (entering) lgFetch(kind); else paintLog(kind);
   return 'logsFooter';
+}
+
+// ---- Settings (#/settings) -----------------------------------------------------
+// ST: what GET /api/settings answered, what the user changed since (draft, by key), and the last answer to Save.
+const ST = { data: null, loading: false, err: null, draft: {}, fieldErr: {}, busy: false, saved: false, ask: null, save: null };
+const ST_KIND = { readOnly: 'switch', audit: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', exportRoot: 'text', browserPath: 'text' };
+const stRow = (key) => ST.data.settings.find((x) => x.key === key);
+const stFixed = (key) => stRow(key).source === 'env';
+const stEditable = () => !!(ST.data && ST.data.editable);
+// A text box starts empty while the setting is at its default; the example in it is only a placeholder.
+const stBase = (key) => { const r = stRow(key); return ST_KIND[key] === 'text' ? (r.source === 'default' ? '' : String(r.value)) : r.value; };
+const stCur = (key) => (key in ST.draft ? ST.draft[key] : stBase(key));
+const stDirty = () => Object.keys(ST.draft).length > 0;
+function stSet(key, value) {
+  clearDone(); ST.saved = false;
+  if (JSON.stringify(value) === JSON.stringify(stBase(key))) delete ST.draft[key]; else ST.draft[key] = value;
+  if (ST.fieldErr[key]) { // an error goes away on the next change of its field; the help line returns
+    delete ST.fieldErr[key];
+    const old = document.getElementById('st-' + key + '-d'), inp = document.getElementById('st-' + key);
+    if (inp) inp.removeAttribute('aria-invalid');
+    if (old && old.classList.contains('err')) old.replaceWith($('p', { class: 'hint', id: old.id }, t('sh_' + key)));
+  }
+  paintSettingsBar();
+}
+function paintSettingsBar() { if (ST.save) ST.save.disabled = !stEditable() || !stDirty() || ST.busy; }
+function stFailed(e) {
+  if (e.status === 401) return;
+  ST.err = e.message;
+  if (route().name === 'settings') render();
+}
+async function stFetch() {
+  ST.loading = true; ST.err = null;
+  try { ST.data = await api('GET', '/api/settings'); trSt = ST.data.trace; }
+  catch (e) { if (e.status === 401) return; ST.err = e.message; }
+  ST.loading = false;
+  if (route().name === 'settings') render();
+}
+async function stSave() {
+  if (ST.busy || !stDirty() || !stEditable()) return;
+  ST.busy = true; ST.err = null; ST.fieldErr = {}; ST.saved = false; clearDone(); paintSettingsBar();
+  let ok = false;
+  try {
+    const r = await api('PUT', '/api/settings', { values: ST.draft });
+    ST.data = r; trSt = r.trace; ST.draft = {}; ST.saved = ok = true;
+  } catch (e) {
+    if (e.status === 401) { ST.busy = false; paintSettingsBar(); return; }
+    ST.err = e.fields ? null : e.message; ST.fieldErr = e.fields || {}; // a refused field is explained under that field
+  }
+  ST.busy = false;
+  window.scrollTo(0, 0);
+  render();
+  const b = main.querySelector('.banner .txt');
+  if (b) b.focus();
+  else if (!ok) { const bad = main.querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); }
+}
+// Leaving with unsaved changes asks first, with the same strip as the system dialog.
+function stAsk() {
+  const keep = $('button', { class: 'btn', type: 'button', 'data-k': 'keep-editing', onclick: () => { ST.ask = null; render(); const s = document.querySelector('[data-k="st-save"]'); if (s) s.focus(); } }, t('keepEditing'));
+  const go = $('button', { class: 'btn danger solid', type: 'button', 'data-k': 'discard-go', onclick: () => { const to = ST.ask; ST.draft = {}; ST.ask = null; location.hash = to; } }, t('discard'));
+  return $('div', { class: 'confirm top', role: 'group', 'aria-label': t('discardAsk') }, $('p', {}, t('discardAsk'), $('span', {}, t('settingsDiscardNote'))), keep, go);
+}
+
+const stNote = (key) => (stFixed(key) ? $('p', { class: 'locked' }, icon('lock'), $('span', {}, t('settingsFixed'))) : null);
+function stSwitchEl(id, label, help, checked, off, onchange, key) {
+  return $('label', { class: 'sw', for: id, 'data-f': key }, $('span', { class: 'st' }, label),
+    $('input', { id, type: 'checkbox', role: 'switch', 'data-k': id, 'aria-describedby': id + '-d', checked, disabled: off, onchange }), $('span', { class: 'sd', id: id + '-d' }, help));
+}
+function stSwitch(key) {
+  return $('div', { class: 'setitem' }, stSwitchEl('st-' + key, t('st_' + key), t('sh_' + key), !!stCur(key), !stEditable() || stFixed(key), (ev) => stSet(key, ev.target.checked), key), stNote(key));
+}
+function stToolset(n) {
+  const off = !stEditable() || stFixed('disabledToolsets'), info = ST.data.toolsetInfo[n] || {};
+  const label = M.en['ts_' + n] ? t('ts_' + n) : info.title || n, help = M.en['tsd_' + n] ? t('tsd_' + n) : info.description || '';
+  return stSwitchEl('st-ts-' + n, label, help, !stCur('disabledToolsets').includes(n), off, (ev) => {
+    const gone = new Set(stCur('disabledToolsets'));
+    if (ev.target.checked) gone.delete(n); else gone.add(n);
+    stSet('disabledToolsets', ST.data.toolsets.filter((x) => gone.has(x)));
+  }, 'ts-' + n);
+}
+function stText(key, example) {
+  const id = 'st-' + key, err = ST.fieldErr[key];
+  const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': id, placeholder: eg(example), disabled: !stEditable() || stFixed(key),
+    'aria-describedby': id + '-d', 'aria-invalid': err ? 'true' : null, oninput: (ev) => stSet(key, ev.target.value) });
+  if (key === 'requestTimeoutSeconds') input.setAttribute('inputmode', 'numeric');
+  input.value = stCur(key);
+  return $('div', { class: 'field setfield' }, $('label', { for: id }, t('st_' + key)), input,
+    err ? $('p', { class: 'err', id: id + '-d' }, icon('fail'), $('span', {}, err)) : $('p', { class: 'hint', id: id + '-d' }, t('sh_' + key)), stNote(key));
+}
+const stSection = (title, text, ...body) => $('section', { class: 'card setsec' }, $('div', { class: 'sethead' }, $('h2', {}, t(title)), $('p', { class: 'sub' }, t(text))), $('div', { class: 'setbody' }, ...body));
+
+function settingsScreen(page) {
+  if (shown !== 'settings') { Object.assign(ST, { data: null, err: null, draft: {}, fieldErr: {}, saved: false, ask: null }); stFetch(); }
+  ST.save = null;
+  const d = ST.data;
+  if (!d) {
+    if (ST.err) page.append(bannerEl('fail', ST.err, null, $('button', { class: 'btn small', type: 'button', onclick: () => { ST.err = null; render(); } }, t('retry'))));
+    page.append(head(t('settingsTitle')));
+    if (!ST.err) page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('settingsLoading'))));
+    return 'settingsFooter';
+  }
+  const banners = [];
+  if (!d.editable) banners.push(bannerEl('', t('settingsLocked')));
+  if (ST.saved) banners.push(bannerEl('ok', t('settingsSaved')));
+  if (ST.err) banners.push(bannerEl('fail', ST.err));
+  if (d.warning) banners.push(bannerEl('warn', t('settingsWarn'), d.warning));
+  for (const b of banners) b.querySelector('.txt').setAttribute('tabindex', '-1');
+  const win = navigator.userAgent.includes('Windows'), bs = String.fromCharCode(92);
+  const exportEg = win ? 'C:' + bs + 'Users' + bs + 'me' + bs + 'sap-exports' : '/Users/me/sap-exports';
+  const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
+    stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
+    stSection('sDiag', 'sDiagText', traceSwitch(), $('p', { class: 'hint' }, t('settingsNow'))),
+    stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
+    stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg)));
+  ST.save = $('button', { class: 'btn primary', type: 'button', 'data-k': 'st-save', onclick: stSave }, ST.busy ? [icon('spin', 'lamp busy'), t('settingsSave')] : t('settingsSave'));
+  footExtra = [ST.save];
+  paintSettingsBar();
+  paintTrace();
+  if (ST.ask) { const k = main.querySelector('[data-k="keep-editing"]'); if (k) setTimeout(() => k.focus(), 0); } // the page is not in the document yet
+  return 'settingsFooter';
 }
 
 // Screens: each fills the page and returns the key of its standing status note.
@@ -1785,6 +1957,7 @@ const screens = {
   },
   import: importScreen,
   logs: logsScreen,
+  settings: settingsScreen,
 };
 
 let shown = null;
@@ -1796,7 +1969,9 @@ function render() {
   sel.setAttribute('aria-label', t('uiLanguage'));
   document.getElementById('skip').textContent = t('skip');
   nav.setAttribute('aria-label', t('navLabel'));
-  nav.hidden = unauth; foot.hidden = unauth;
+  nav.hidden = unauth; foot.hidden = unauth; gear.hidden = unauth;
+  gear.lastChild.textContent = t('navSettings');
+  if (r.name === 'settings') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   for (const a of nav.children) {
     a.textContent = t('nav' + a.dataset.nav.charAt(0).toUpperCase() + a.dataset.nav.slice(1));
     if (a.dataset.nav === r.name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -1804,7 +1979,7 @@ function render() {
   const active = document.activeElement, focusK = active && active.dataset ? active.dataset.k : null;
   main.replaceChildren();
   const page = $('div', { class: 'wrap page' });
-  iu = null; lu = null; footExtra = null;
+  iu = null; lu = null; trw = null; footExtra = null;
   if (unauth) {
     page.append($('div', { class: 'card dashed' }, $('div', { class: 'empty' }, $('h1', { tabindex: '-1' }, t('tokenMissingTitle')), $('p', {}, t('tokenMissing')))));
   } else {
@@ -1825,7 +2000,11 @@ function render() {
 
 sel.value = lang;
 sel.addEventListener('change', () => { lang = sel.value; render(); });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  // Leaving the Settings screen with unsaved changes: stay, and ask.
+  if (shown === 'settings' && route().name !== 'settings' && ST.data && stDirty()) { ST.ask = location.hash || '#/systems'; history.replaceState(null, '', '#/settings'); }
+  render();
+});
 document.getElementById('skip').addEventListener('click', (e) => { e.preventDefault(); main.focus(); });
 render();
 if (token) load();
@@ -1844,6 +2023,7 @@ ${SPRITE}
 <header class="bar"><div class="wrap">
   <span class="brand"><svg class="ic" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">ABAP ADT MCP</span></span>
   <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a></nav>
+  <a class="gear" id="settings" href="#/settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
   <span class="select"><select id="lang" aria-label="Display language"><option value="en">English</option><option value="pt-BR">Português</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
 </div></header>
 <main id="m" tabindex="-1"></main>

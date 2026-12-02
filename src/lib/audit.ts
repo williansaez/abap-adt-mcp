@@ -79,6 +79,13 @@ export function auditFilePath(env: NodeJS.ProcessEnv = process.env, home: string
 
 export const AUDIT_MAX_BYTES = 10 * 1024 * 1024;
 
+/** Append one line, creating the folder; past maxBytes the file moves to <file>.1 first (one previous generation). Throws on failure. */
+export function appendCapped(file: string, line: string, maxBytes: number = AUDIT_MAX_BYTES): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  try { if (fs.statSync(file).size > maxBytes) fs.renameSync(file, file + '.1'); } catch { /* not there yet */ }
+  fs.appendFileSync(file, line, { mode: 0o600 });
+}
+
 export class AuditLog {
   private warned = false;
   private seq = 0;
@@ -97,10 +104,7 @@ export class AuditLog {
       line = JSON.stringify({ ts: new Date().toISOString(), requestId: rec.requestId, tool: rec.tool, outcome: rec.outcome, note: 'record not serializable' }) + '\n';
     }
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      // One previous generation is kept; the console reads the current file.
-      try { if (fs.statSync(this.file).size > this.maxBytes) fs.renameSync(this.file, this.file + '.1'); } catch { /* not there yet */ }
-      fs.appendFileSync(this.file, line, { mode: 0o600 });
+      appendCapped(this.file, line, this.maxBytes);
     } catch (e: any) {
       if (!this.warned) {
         this.warned = true;

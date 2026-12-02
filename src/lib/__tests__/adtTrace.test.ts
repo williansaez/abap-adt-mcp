@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { adtTraceCallback, redactHeaders } from '../adtTrace';
+import { adtTraceCallback, redactHeaders, setTraceSwitch, traceState } from '../adtTrace';
 
 describe('adtTrace', () => {
   it('keeps header names and lengths but never secret values', () => {
@@ -19,7 +19,9 @@ describe('adtTrace', () => {
   });
 
   it('is off without MCP_ADT_TRACE_FILE and appends one redacted line per request with it', () => {
-    expect(adtTraceCallback('DEV', {})).toBeUndefined();
+    const idle = fs.mkdtempSync(path.join(os.tmpdir(), 'adt-trace-home-'));
+    adtTraceCallback('DEV', {}, idle)({ request: { method: 'GET', uri: '/x' }, response: { statusCode: 200 } });
+    expect(fs.readdirSync(idle)).toEqual([]);
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'adt-trace-')), 'trace.jsonl');
     const cb = adtTraceCallback('DEV', { MCP_ADT_TRACE_FILE: file })!;
     cb({
@@ -48,5 +50,59 @@ describe('adtTrace', () => {
     expect(last.error).toMatch(/^Resource ZX does not exist/);
     expect(last.error).not.toMatch(/abc\.def\.ghi/);
     expect(lines[0]).not.toMatch(/secret|XYZ/);
+  });
+
+  describe('console switch', () => {
+    const ev = { id: 1, request: { method: 'GET', uri: '/sap/bc/adt/x', headers: {} }, response: { statusCode: 200, headers: {} } };
+    const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'adt-trace-home-'));
+    const dirOf = (h: string) => path.join(h, '.abap-adt-mcp');
+    afterEach(() => jest.useRealTimers());
+
+    it('reports where the state comes from', () => {
+      const h = home();
+      expect(traceState({}, h)).toEqual({ on: false, source: 'off', file: path.join(dirOf(h), 'trace.jsonl') });
+      setTraceSwitch(true, dirOf(h));
+      expect(traceState({}, h)).toEqual({ on: true, source: 'switch', file: path.join(dirOf(h), 'trace.jsonl') });
+      expect(fs.statSync(path.join(dirOf(h), 'trace.on')).mode & 0o777).toBe(0o600);
+      // the variable wins over the flag file
+      expect(traceState({ MCP_ADT_TRACE_FILE: '/x/t.jsonl' }, h)).toEqual({ on: true, source: 'env', file: '/x/t.jsonl' });
+      setTraceSwitch(false, dirOf(h));
+      expect(traceState({}, h).on).toBe(false);
+      setTraceSwitch(false, dirOf(h)); // already off: no error
+    });
+
+    it('follows the flag file without rebuilding the callback', () => {
+      jest.useFakeTimers({ now: new Date('2026-12-01T10:00:00Z') });
+      const h = home(), file = path.join(dirOf(h), 'trace.jsonl');
+      const cb = adtTraceCallback('DEV', {}, h);
+      const lines = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').length : 0);
+      cb(ev);
+      expect(lines()).toBe(0);
+      setTraceSwitch(true, dirOf(h));
+      cb(ev); // the answer is cached for 2 seconds
+      expect(lines()).toBe(0);
+      jest.setSystemTime(Date.now() + 2100);
+      cb(ev);
+      expect(lines()).toBe(1);
+      setTraceSwitch(false, dirOf(h));
+      jest.setSystemTime(Date.now() + 2100);
+      cb(ev);
+      expect(lines()).toBe(1);
+    });
+
+    it('moves the file to .1 past 10 MB', () => {
+      const h = home(), file = path.join(dirOf(h), 'trace.jsonl');
+      setTraceSwitch(true, dirOf(h));
+      fs.writeFileSync(file, 'x'.repeat(10 * 1024 * 1024 + 1));
+      adtTraceCallback('DEV', {}, h)(ev);
+      expect(fs.statSync(file + '.1').size).toBe(10 * 1024 * 1024 + 1);
+      expect(fs.readFileSync(file, 'utf8').trim().split('\n')).toHaveLength(1);
+    });
+
+    it('never throws when the file cannot be written', () => {
+      const h = home(), blocker = path.join(h, 'file');
+      fs.writeFileSync(blocker, '');
+      expect(() => adtTraceCallback('DEV', { MCP_ADT_TRACE_FILE: path.join(blocker, 'sub', 't.jsonl') }, h)(ev)).not.toThrow();
+    });
   });
 });

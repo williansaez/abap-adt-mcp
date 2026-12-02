@@ -447,6 +447,37 @@ describe('console server', () => {
       expect((await call(user, 'DELETE', '/api/logs?kind=audit')).status).toBe(200);
       expect(fs.statSync(files.audit).size).toBe(0);
     });
+
+    it('switches the HTTP trace from a console the user opened, next to the trace file', async () => {
+      const files = logs();
+      const flag = path.join(path.dirname(files.trace), 'trace.on');
+      const h = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: true, env: {} });
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toEqual({ on: false, source: 'off' });
+      expect((await call(h, 'GET', '/api/logs?kind=audit')).body.trace).toBeUndefined();
+      expect((await call(h, 'PUT', '/api/trace', { on: true })).body).toEqual({ on: true, source: 'switch' });
+      expect(fs.existsSync(flag)).toBe(true);
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toEqual({ on: true, source: 'switch' });
+      expect((await call(h, 'PUT', '/api/trace', { on: false })).body).toEqual({ on: false, source: 'off' });
+      expect(fs.existsSync(flag)).toBe(false);
+      expect((await call(h, 'PUT', '/api/trace', { on: 'yes' })).status).toBe(400);
+    });
+
+    it('refuses the trace switch in an agent-opened console, and turning off what the server configuration fixes', async () => {
+      const files = logs();
+      const flag = path.join(path.dirname(files.trace), 'trace.on');
+      const agent = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: false, env: {} });
+      const denied = await call(agent, 'PUT', '/api/trace', { on: true });
+      expect(denied.status).toBe(403);
+      expect(denied.body.error).toMatch(/npx abap-adt-mcp ui/);
+      expect(fs.existsSync(flag)).toBe(false);
+      const fixed = await start({ systemsFile: tmpFile(), logFiles: files, policyEditable: true, env: { MCP_ADT_TRACE_FILE: files.trace } });
+      expect((await call(fixed, 'GET', '/api/logs?kind=trace')).body.trace).toEqual({ on: true, source: 'env' });
+      const off = await call(fixed, 'PUT', '/api/trace', { on: false });
+      expect(off.status).toBe(409);
+      expect(off.body.error).toMatch(/MCP_ADT_TRACE_FILE/);
+      expect((await call(fixed, 'PUT', '/api/trace', { on: true })).body).toEqual({ on: true, source: 'env' });
+      expect(fs.existsSync(flag)).toBe(false);
+    });
   });
 
   it('agent console: a masked protected secret does not count as a change', async () => {
@@ -509,5 +540,99 @@ describe('console server: launcher routes', () => {
       expect((await call(h, 'GET', path)).status).toBe(302);
       expect((await call(h, 'GET', path)).status).toBe(404);
     } finally { await h.close(); }
+  });
+});
+
+describe('console server: settings', () => {
+  const open: ConsoleHandle[] = [];
+  const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-home-'));
+  const start = async (home: string, opts: Partial<Parameters<typeof startConsole>[0]> = {}) => {
+    const dir = scratch();
+    const h = await startConsole({
+      policyEditable: true, secrets: null, systemsFile: tmpFile(), env: {}, home,
+      logFiles: { audit: path.join(dir, 'audit.jsonl'), trace: path.join(dir, 'trace.jsonl') }, ...opts,
+    });
+    open.push(h);
+    return h;
+  };
+  afterAll(async () => { for (const h of open) await h.close(); });
+  const fileOf = (home: string) => path.join(home, '.abap-adt-mcp', 'settings.json');
+
+  it('answers with every setting, the toolsets that can be switched off, the trace and whether it may be changed', async () => {
+    const h = await start(scratch());
+    const res = await call(h, 'GET', '/api/settings');
+    expect(res.status).toBe(200);
+    expect(res.body.settings.map((s: any) => s.key)).toEqual(['readOnly', 'audit', 'disabledToolsets', 'requestTimeoutSeconds', 'exportRoot', 'browserPath']);
+    expect(res.body.settings.every((s: any) => s.source === 'default')).toBe(true);
+    expect(res.body.toolsets).toContain('debugger');
+    expect(res.body.toolsets).not.toContain('core');
+    expect(res.body.toolsetInfo.git).toMatchObject({ title: expect.any(String), description: expect.any(String) });
+    expect(res.body.trace).toEqual({ on: false, source: 'off' });
+    expect(res.body.editable).toBe(true);
+    expect((await call(h, 'GET', '/api/settings', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
+  });
+
+  it('saves into the injected home folder, merges with what is there, and returns the new state', async () => {
+    const home = scratch();
+    const h = await start(home);
+    const first = await call(h, 'PUT', '/api/settings', { values: { readOnly: true, requestTimeoutSeconds: '120' } });
+    expect(first.status).toBe(200);
+    expect(first.body.settings.find((s: any) => s.key === 'readOnly')).toEqual({ key: 'readOnly', value: true, source: 'file' });
+    expect(first.body.settings.find((s: any) => s.key === 'requestTimeoutSeconds')).toEqual({ key: 'requestTimeoutSeconds', value: 120, source: 'file' });
+    const second = await call(h, 'PUT', '/api/settings', { values: { disabledToolsets: ['git'], readOnly: false } });
+    expect(second.body.settings.find((s: any) => s.key === 'disabledToolsets')).toMatchObject({ value: ['git'], source: 'file' });
+    expect(JSON.parse(fs.readFileSync(fileOf(home), 'utf8'))).toEqual({ readOnly: false, disabledToolsets: ['git'], requestTimeoutSeconds: 120 });
+    expect((await call(h, 'PUT', '/api/settings', { values: { requestTimeoutSeconds: '' } })).body.settings.find((s: any) => s.key === 'requestTimeoutSeconds').source).toBe('default');
+  });
+
+  it('refuses an invalid value with the reason per field, and writes nothing', async () => {
+    const home = scratch();
+    const h = await start(home);
+    const bad = await call(h, 'PUT', '/api/settings', { values: { requestTimeoutSeconds: 5, exportRoot: 'relative' } });
+    expect(bad.status).toBe(422);
+    expect(Object.keys(bad.body.fields)).toEqual(['requestTimeoutSeconds', 'exportRoot']);
+    expect(fs.existsSync(fileOf(home))).toBe(false);
+    expect((await call(h, 'PUT', '/api/settings', {})).status).toBe(400);
+    expect((await call(h, 'PUT', '/api/settings', { values: [] })).status).toBe(400);
+  });
+
+  it('refuses a save from a console the agent opened, and writes nothing', async () => {
+    const home = scratch();
+    const agent = await start(home, { policyEditable: false });
+    expect((await call(agent, 'GET', '/api/settings')).body.editable).toBe(false);
+    const denied = await call(agent, 'PUT', '/api/settings', { values: { readOnly: true } });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toMatch(/npx abap-adt-mcp ui/);
+    expect(fs.existsSync(fileOf(home))).toBe(false);
+  });
+
+  it('refuses a change to a setting the server configuration fixes, and says which', async () => {
+    const home = scratch();
+    const h = await start(home, { env: { MCP_READ_ONLY: 'true' } });
+    const state = await call(h, 'GET', '/api/settings');
+    expect(state.body.settings.find((s: any) => s.key === 'readOnly')).toEqual({ key: 'readOnly', value: true, source: 'env' });
+    const res = await call(h, 'PUT', '/api/settings', { values: { readOnly: false, audit: false } });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/readOnly/);
+    expect(res.body.error).not.toMatch(/audit/);
+    expect(fs.existsSync(fileOf(home))).toBe(false);
+    expect((await call(h, 'PUT', '/api/settings', { values: { audit: false } })).status).toBe(200);
+  });
+
+  it('reports a broken settings file as a warning instead of failing', async () => {
+    const home = scratch();
+    fs.mkdirSync(path.dirname(fileOf(home)), { recursive: true });
+    fs.writeFileSync(fileOf(home), '{ nope');
+    const h = await start(home);
+    const res = await call(h, 'GET', '/api/settings');
+    expect(res.status).toBe(200);
+    expect(res.body.warning).toMatch(/not valid JSON/);
+  });
+
+  it('shows the trace of the same switch the Logs page uses', async () => {
+    const h = await start(scratch());
+    await call(h, 'PUT', '/api/trace', { on: true });
+    expect((await call(h, 'GET', '/api/settings')).body.trace).toEqual({ on: true, source: 'switch' });
+    await call(h, 'PUT', '/api/trace', { on: false });
   });
 });

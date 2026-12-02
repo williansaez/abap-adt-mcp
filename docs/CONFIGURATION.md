@@ -622,7 +622,7 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | Variable | Default | Effect |
 |---|---|---|
 | `MCP_AUDIT_FILE` | `~/.abap-adt-mcp/audit.jsonl` | `off` (or `0`, `false`, `none`) turns it off. Path of the JSONL audit trail, one record per tool call ([section 7](#7-audit-log-record-format)). The parent directory must be creatable or writable by the user running the server; in a container that user is `node` (section 6). |
-| `MCP_ADT_TRACE_FILE` | unset (off) | Diagnostics only: path of a JSONL file with one line per ADT request of every destination (method, URI, query, status, request and response headers, duration), for a backend that behaves differently from the others. Cookie, Set-Cookie, Authorization, CSRF token and `sap-contextid` values are reduced to their name and length. No response body is kept; for a status of 400 and above the line carries the first 300 characters of the error text (the SAP message), after the same redaction as error messages. A status of 501 marks a failure that got no SAP answer at all (a connection or RFC error). The file is created readable by its owner only. Turn it off again when done: it records every URI the server calls. |
+| `MCP_ADT_TRACE_FILE` | unset (off) | Diagnostics only: path of a JSONL file with one line per ADT request of every destination (method, URI, query, status, request and response headers, duration), for a backend that behaves differently from the others. Cookie, Set-Cookie, Authorization, CSRF token and `sap-contextid` values are reduced to their name and length. No response body is kept; for a status of 400 and above the line carries the first 300 characters of the error text (the SAP message), after the same redaction as error messages. A status of 501 marks a failure that got no SAP answer at all (a connection or RFC error). The file is created readable by its owner only. Turn it off again when done: it records every URI the server calls. Without this variable the console turns the same trace on and off with the **Record requests to SAP** switch on its Logs page (HTTP trace tab, a console you open yourself with `npx abap-adt-mcp ui`): the switch keeps the flag file `~/.abap-adt-mcp/trace.on` and the lines go to `~/.abap-adt-mcp/trace.jsonl`, with no restart (the server looks at the flag every 2 seconds). When this variable is set it wins and the switch shows as turned on by the server configuration. Either way the file is capped at 10 MB: past that it moves to `<file>.1` (one previous copy) and a new file starts. |
 
 **HTTP transport**
 
@@ -670,6 +670,26 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | `SAP_OAUTH_TOKEN_URL`, `SAP_OAUTH_CLIENT_ID`, `SAP_OAUTH_CLIENT_SECRET`, `SAP_OAUTH_SCOPE` | OAuth2 client. Read when `SAP_AUTH_TYPE=oauth`, or when `SAP_AUTH_TYPE` is unset and the first three are all present; a missing one under `oauth` fails with `OAuth mode requires environment variables: ...`. |
 
 Legacy mode has no `policy`, `tls` or `gitUser` equivalents (only `MCP_READ_ONLY`, `MCP_ALLOW_DATA_PREVIEW` and `MCP_ALLOW_FREE_SQL` apply); moving to `systems.json` is the way to get them.
+
+### Settings from the console (`settings.json`)
+
+For people who do not work with environment variables, the console has a **Settings** button next to the language selector (`npx abap-adt-mcp ui`). It covers six options and keeps them in `~/.abap-adt-mcp/settings.json` (written atomically, mode `0600`, folder `0700`):
+
+| Setting in the console | Key in the file | Variable it stands for |
+|---|---|---|
+| Read-only on all systems | `readOnly` (true or false) | `MCP_READ_ONLY` (set to `true` when on) |
+| Record what the agent does (audit) | `audit` (true or false, default true) | `MCP_AUDIT_FILE` (set to `off` when off) |
+| One switch per toolset | `disabledToolsets` (list of toolset names, never `core`) | `MCP_DISABLED_TOOLSETS` |
+| Time limit for a request to SAP | `requestTimeoutSeconds` (10 to 3600) | `SAP_REQUEST_TIMEOUT_SECONDS` |
+| Folder for exported packages | `exportRoot` (full path) | `MCP_EXPORT_ROOT` |
+| Browser program for sign-in | `browserPath` (full path) | `SAP_BROWSER_PATH` |
+
+The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
+
+- **A variable set from outside wins.** At startup the server copies a value from the file into its environment only when that variable is not already set (by the host configuration, the shell or a `.env` file). The console shows such a setting as "Fixed by the server configuration" and refuses to change it.
+- **It applies at the next start.** There is no live reload: close and reopen the assistant (or restart the server) after saving.
+- **Only from a console you open yourself.** A console opened by the agent (`openConsole`) shows the settings and cannot change them.
+- **A broken file never stops the server.** A file that is not valid JSON, or a value that is not allowed, is ignored and reported once on stderr and as a warning on the Settings screen. Unknown keys are ignored and dropped at the next save.
 
 ## 6. HTTP transport
 
@@ -953,6 +973,7 @@ Everything the server writes lives under `~/.abap-adt-mcp/` unless a variable re
 | `~/.abap-adt-mcp/sso/<host>/` | first SSO login to that host | `0700` (and the parent) | The Chromium user-data directory of the login window: identity-provider cookies and local storage set when you tick "stay signed in", nothing the server adds. The harvested SAP session cookie is kept in memory only. Delete the directory to log out of a tenant completely or when a login loops; the next `login` opens a fresh window. `SAP_BROWSER_PROFILE_DIR` replaces it with a profile of your own (created without a mode change). |
 | `~/.abap-adt-mcp/http-token` | HTTP transport without `MCP_HTTP_TOKEN` | `0600` | The bearer token; rewritten at every start, so a plain restart already rotates it and nothing has to be deleted first. |
 | `~/.abap-adt-mcp/cache/` | `apiReleaseState` | dir `0700`, file `0600` | One JSON file per edition of SAP's cloudification repository (`raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc`), refreshed after 24 hours, reused when the download fails. Delete to force a download; seed it by hand on an air-gapped host. `MCP_CACHE_DIR` relocates it. |
+| `~/.abap-adt-mcp/settings.json` | the console's Settings screen | file `0600`, dir `0700` | The options saved from the console, read once at every start (an environment variable set from outside wins). Delete it to return to the defaults. See [Settings from the console](#settings-from-the-console-settingsjson). |
 | `~/.abap-adt-mcp/exports/` | `exportPackageSources` | root `0700` | One sub-folder per exported package in abapGit layout plus an `EXPORT.json` manifest. Plain files: delete what you no longer need. `MCP_EXPORT_ROOT` relocates the root. |
 | `MCP_AUDIT_FILE` (default `~/.abap-adt-mcp/audit.jsonl`) | audit | dir `0700`, file `0600` | Rotated to `.1` past 10 MB; one previous generation is kept. |
 
