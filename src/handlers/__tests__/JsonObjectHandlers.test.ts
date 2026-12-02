@@ -121,6 +121,14 @@ describe('JsonObjectHandlers', () => {
         expect(out).toMatchObject({ created: true, url: `${CAT}/zjob_cat`, transport: 'DEVK900001', changed: ['generalInformation.className', 'parameters[name=S_DELIV].title'] });
     });
 
+    it('sends the creation outside the stateful session and locks inside it', async () => {
+        const seen: Record<string, any> = {};
+        const made: any = make((url, opts) => { if (opts.method === 'POST') seen.post = made.client.stateful; return sajcRoute()(url, opts); });
+        made.client.lock = jest.fn(async () => { seen.lock = made.client.stateful; return { LOCK_HANDLE: 'LH1', CORRNR: '' }; });
+        await made.handler.handle('createJsonObject', { type: 'SAJC', name: 'ZJOB_CAT', description: 'Job', packageName: 'ZPKG' });
+        expect(seen).toEqual({ post: 'stateless', lock: 'stateful' });
+    });
+
     it('names the request the system generated even when no content is written', async () => {
         const { handler, client, calls } = make(sajcRoute(), { LOCK_HANDLE: 'LH1', CORRNR: 'DEVK900001' });
         const out = parse(await handler.handle('createJsonObject', { type: 'sajc', name: 'zjob_cat', description: 'Job', packageName: 'zpkg' }));

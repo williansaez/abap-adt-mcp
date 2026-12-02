@@ -31,3 +31,13 @@ export async function activateReferences(http: { request: (url: string, opts: an
     }
     return { messages, success, inactive };
 }
+
+/**
+ * A failed activation whose message has a hole where a name belongs ("Report or class  is invalid"):
+ * seen for an application job catalog entry created and activated in one stateful session, although
+ * its content named the class. The same activation from another session (Eclipse) worked.
+ */
+export function withStaleSessionHint<T extends { success?: boolean; messages?: any[] }>(result: T): T & { hint?: string } {
+    if (!result || result.success !== false || !(result.messages || []).some(m => /\S {2}\S/.test(String(m?.shortText ?? '')))) return result;
+    return { ...result, hint: 'A message names nothing where an object name belongs. Seen when the object was created earlier in this session: if its content is right (getObjectSource), call dropSession and activate again.' };
+}

@@ -1,6 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { writeObjectSource } from '../lib/sourceWrite.js';
 import { applyJsonEdits } from '../lib/jsonEdit.js';
+import { withStaleSessionHint } from '../lib/activation.js';
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
 import { session_types } from "abap-adt-api";
@@ -408,7 +409,7 @@ export class ObjectSourceHandlers extends BaseHandler {
     const objectUrl = objectUrlOf(args.objectSourceUrl);
     try {
       const result: any = await this.adtclient.activate(objectNameFromUrl(objectUrl), objectUrl);
-      return { success: result?.success !== false, ...result };
+      return withStaleSessionHint({ success: result?.success !== false, ...result });
     } catch (error: any) {
       const failed: any = { success: false, error: this.formatAdtError(error) };
       // With a lock the caller keeps across writes, SAP refuses the activation

@@ -5,6 +5,7 @@ import type { ToolDefinition } from '../types/tools.js';
 import { withLock, recordLock, forgetLock } from '../lib/lockLedger.js';
 import { applyJsonEdits, parseJsonSource } from '../lib/jsonEdit.js';
 import { writeObjectSource } from '../lib/sourceWrite.js';
+import { createOutsideStatefulContext } from '../lib/createFresh.js';
 import { sapLanguageKey } from '../lib/objectLanguage.js';
 import { SCHEMA_ACCEPT } from '../lib/jsonSchemaCheck.js';
 import {
@@ -150,15 +151,17 @@ export class JsonObjectHandlers extends BaseHandler {
         const body = blueCreateBody({ type: c.type, name, description: String(args.description || name), packageName: pkg, language, responsible });
         const transport = args.transport ? String(args.transport) : undefined;
 
-        this.adtclient.stateful = session_types.stateful;
+        // Outside the stateful context: an entry created inside it activates there with an empty class name
+        // ("Report or class  is invalid") although its content is right (src/lib/createFresh.ts).
         // The parameter must be present even for a local package ("Parameter corrNr could not be found" otherwise).
-        await this.http.request(c.collectionUrl, {
+        const creation = await createOutsideStatefulContext(this.adtclient, () => this.http.request(c.collectionUrl, {
             method: 'POST', body, qs: { corrNr: transport ?? '' },
             headers: { 'Content-Type': BLUES_V2, Accept: BLUES_ACCEPT }
-        });
+        }));
+        this.adtclient.stateful = session_types.stateful;
         const url = jsonObjectUrl(c.collectionUrl, name);
         const sourceUrl = `${url}/source/main`;
-        const out: any = { created: true, type: c.type, name, url, sourceUrl };
+        const out: any = { created: true, type: c.type, name, url, sourceUrl, ...(creation.note ? { note: `${creation.note} If the activation reports an empty class or program name, call dropSession and activate again.` } : {}) };
         const hasSet = !!set && Object.keys(set).length > 0;
         // Past this point the object exists: a failure reports that, so the caller edits instead of creating again.
         try {
