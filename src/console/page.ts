@@ -180,6 +180,11 @@ legend{margin-bottom:6px}
 .locked .ic{margin-top:1px}
 .trsw{margin-top:16px;padding:12px 16px;border:1px solid var(--rule);border-radius:var(--r-ctl);max-width:720px}
 .trsw .locked{margin-top:8px}
+.trrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 16px;align-items:center}
+.trrow .sw{display:contents}
+.trrow .sw input{grid-column:3;grid-row:1}
+.trp{grid-column:2;grid-row:1;display:inline-flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer}
+.trp[hidden]{display:none}
 .trt{margin-left:10px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted)}
 .form .acts{display:flex;flex-wrap:wrap;gap:8px}
 .form .banner{margin:0}
@@ -1653,6 +1658,7 @@ function detEl(kind, e) {
     if (has(e.error)) add('outError', String(e.error));
     if (hdrs(e.requestHeaders)) add('detReqHeaders', pre(hdrs(e.requestHeaders)));
     if (hdrs(e.responseHeaders)) add('detResHeaders', pre(hdrs(e.responseHeaders)));
+    if (has(e.responseBody)) add('detResBody', pre(String(e.responseBody)));
   }
   return $('div', { class: 'ldet' }, rows.length ? $('dl', {}, rows) : $('p', { class: 'hint' }, t('detNone')));
 }
@@ -1750,14 +1756,18 @@ function paintLog(kind) {
 // The trace switch, on the Trace tab and on the Settings screen: one switch, one state { on, source } (GET /api/logs?kind=trace or GET /api/settings).
 let trSt = null, trw = null; // the state, and the switch and note on screen
 function traceSwitch() {
-  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', disabled: true, onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')), timer: $('span', { class: 'trt', hidden: true }) };
-  return $('div', { class: 'trsw' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch'), trw.timer), trw.sw), trw.note);
+  trw = { sw: $('input', { id: 'tr-sw', type: 'checkbox', role: 'switch', 'data-k': 'tr-in', disabled: true, onchange: trToggle }), pay: $('input', { id: 'tr-pay', type: 'checkbox', 'data-k': 'tr-pay', onchange: trToggle }), note: $('p', { class: 'locked', hidden: true }, icon('lock'), $('span')), timer: $('span', { class: 'trt', hidden: true }) };
+  trw.payBox = $('label', { class: 'trp', for: 'tr-pay', hidden: true }, trw.pay, t('tracePayload'));
+  return $('div', { class: 'trsw' }, $('div', { class: 'trrow' }, $('label', { class: 'sw', for: 'tr-sw', 'data-f': 'trace' }, $('span', { class: 'st' }, t('traceSwitch'), trw.timer), trw.sw), trw.payBox), trw.note);
 }
 function paintTrace() {
   if (!trw) return;
   const tr = trSt, fixed = !!tr && tr.source === 'env', agent = !(lu ? state && state.policyEditable : ST.data && ST.data.editable);
   trw.sw.checked = !!(tr && tr.on);
   trw.sw.disabled = !tr || fixed || agent || trBusy;
+  trw.payBox.hidden = !(tr && tr.on && !fixed); // the box belongs to the switch: a trace fixed by the configuration records no bodies
+  trw.pay.checked = !!(tr && tr.payload);
+  trw.pay.disabled = agent || trBusy;
   const note = fixed ? 'traceFixed' : tr && agent ? 'traceLocked' : null;
   trw.note.hidden = !note;
   if (note) trw.note.lastChild.textContent = t(note);
@@ -1783,7 +1793,7 @@ async function trToggle(ev) {
   if (trBusy) { sw.checked = !want; return; }
   trBusy = true; L.trace.err = null; clearDone(); sw.disabled = true;
   try {
-    const r = await api('PUT', '/api/trace', { on: want });
+    const r = await api('PUT', '/api/trace', sw === trw.pay ? { on: true, payload: want } : { on: want });
     trSt = r;
     if (L.trace.page) L.trace.page.trace = r;
     if (ST.data) ST.data.trace = r;

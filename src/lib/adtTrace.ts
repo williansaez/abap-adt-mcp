@@ -9,10 +9,12 @@
  * The file moves to <file>.1 past 10 MB.
  *
  * Secrets never reach the file: cookie, set-cookie, authorization and CSRF
- * token values are replaced by their name and length, no response body is
- * kept, and an error (status 400 and above) keeps only the first 300
- * characters of its redacted text. The trace is still about the user's SAP
- * traffic, so the file is created private (0600).
+ * token values are replaced by their name and length, and an error (status
+ * 400 and above) keeps only the first 300 characters of its redacted text.
+ * A response body is kept only while the console's "record payload" box is
+ * ticked: it is what SAP answered (source code, table data), redacted the
+ * same way and cut at 100 000 characters. The trace is still about the
+ * user's SAP traffic, so the file is created private (0600).
  */
 
 import fs from 'fs';
@@ -53,9 +55,12 @@ export function redactHeaders(headers: Record<string, unknown> | undefined): Rec
 }
 
 /** `offAt`: when the console's switch turns itself off unless another request is recorded first (epoch ms). */
-export interface TraceState { on: boolean; source: 'env' | 'switch' | 'off'; file: string; offAt?: number }
+export interface TraceState { on: boolean; source: 'env' | 'switch' | 'off'; file: string; offAt?: number; payload?: boolean }
 
 const FLAG = 'trace.on';
+/** What the flag file holds while response bodies are recorded too; empty otherwise. */
+const PAYLOAD = 'payload';
+const BODY_MAX = 100_000;
 /** The console's switch turns itself off after this long without a recorded request (or since it was turned on). */
 export const TRACE_IDLE_MS = 10 * 60 * 1000;
 const dataDir = (home: string) => path.join(home, '.abap-adt-mcp');
@@ -75,13 +80,15 @@ export function traceState(env: NodeJS.ProcessEnv, home: string, dir: string = d
     fs.rmSync(flag, { force: true });
     return { on: false, source: 'off', file };
   }
-  return { on: true, source: 'switch', file, offAt };
+  let payload = false;
+  try { payload = fs.readFileSync(flag, 'utf8').trim() === PAYLOAD; } catch { /* gone meanwhile: no bodies */ }
+  return { on: true, source: 'switch', file, offAt, ...(payload ? { payload } : {}) };
 }
 
-/** Turn the console's switch on (create the flag file) or off (delete it). */
-export function setTraceSwitch(on: boolean, dir: string): void {
+/** Turn the console's switch on (create the flag file) or off (delete it). `payload`: record response bodies too. */
+export function setTraceSwitch(on: boolean, dir: string, payload = false): void {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (on) fs.writeFileSync(path.join(dir, FLAG), '', { mode: 0o600 });
+  if (on) fs.writeFileSync(path.join(dir, FLAG), payload ? PAYLOAD : '', { mode: 0o600 });
   else fs.rmSync(path.join(dir, FLAG), { force: true });
 }
 
@@ -115,6 +122,9 @@ export function adtTraceCallback(destination: string, env: NodeJS.ProcessEnv = p
         // failure that got no SAP answer at all (a transport or RFC error).
         error: Number(res.statusCode) >= 400
           ? redactSecrets(String(typeof res.body === 'string' && res.body ? res.body : res.statusMessage ?? '')).slice(0, 300) || undefined
+          : undefined,
+        responseBody: state.payload && typeof res.body === 'string' && res.body
+          ? redactSecrets(res.body).slice(0, BODY_MAX)
           : undefined,
         durationMs: data?.duration,
       };

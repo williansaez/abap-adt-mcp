@@ -338,8 +338,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const traceNow = () => {
     const files = opts.logFiles ?? logFiles(env, home);
     const dir = path.dirname(files.trace);
-    const { on, source, offAt } = traceState(env, home, dir);
-    return { dir, on, source, offAt };
+    const { on, source, offAt, payload } = traceState(env, home, dir);
+    return { dir, on, source, offAt, payload };
   };
 
   // The options of the Settings screen. The trace switch acts at once; the rest applies at the next server start.
@@ -348,12 +348,12 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const hostsAskedFile = path.join(home, '.abap-adt-mcp', 'hosts-asked');
   const settingsView = async () => {
     const { warning } = readSettings(home);
-    const { on, source, offAt } = traceNow();
+    const { on, source, offAt, payload } = traceNow();
     return {
       settings: settingsState(env, home),
       toolsets: settableToolsets(),
       toolsetInfo: Object.fromEntries(settableToolsets().map((n) => [n, { title: TOOLSETS[n].title, description: TOOLSETS[n].description }])),
-      trace: { on, source, offAt },
+      trace: { on, source, offAt, payload },
       autostart: await autostart.state().catch(() => ({ supported: false, on: false })),
       hosts: await hosts.states().catch(() => []),
       // The first-run offer to connect the tools was answered (connected or declined): it is not shown again.
@@ -421,9 +421,10 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       if (typeof body.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
       const now = traceNow();
       if (now.source === 'env' && !body.on) throw new HttpError(409, 'The trace is fixed on by the server configuration (MCP_ADT_TRACE_FILE).');
-      if (now.source !== 'env') setTraceSwitch(body.on, now.dir);
-      const { on, source, offAt } = traceNow();
-      return { on, source, offAt };
+      if (body.payload !== undefined && typeof body.payload !== 'boolean') throw new HttpError(400, 'payload must be true or false');
+      if (now.source !== 'env') setTraceSwitch(body.on, now.dir, body.payload === true);
+      const { on, source, offAt, payload } = traceNow();
+      return { on, source, offAt, payload };
     }
     if (url.pathname === '/api/hosts/asked' && req.method === 'PUT') {
       if (!opts.policyEditable) throw new HttpError(403, 'Connected tools can only be changed from a console you open yourself (npx abap-adt-mcp ui).');
@@ -492,8 +493,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         return { filename: `abap-adt-mcp-${kind}-${stamp}.jsonl`, content: exportLog(kind, page.entries) };
       }
       if (req.method === 'GET') {
-        const { on, source, offAt } = traceNow();
-        return { kind, ...readLog(files[kind], filter), ...(kind === 'trace' ? { trace: { on, source, offAt } } : {}) };
+        const { on, source, offAt, payload } = traceNow();
+        return { kind, ...readLog(files[kind], filter), ...(kind === 'trace' ? { trace: { on, source, offAt, payload } } : {}) };
       }
       if (req.method === 'DELETE') {
         // The audit trail records what the agent did: an agent-opened console cannot erase it.

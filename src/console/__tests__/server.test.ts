@@ -471,6 +471,10 @@ describe('console server', () => {
       expect((await call(h, 'PUT', '/api/trace', { on: true })).body).toMatchObject({ on: true, source: 'switch' });
       expect(fs.existsSync(flag)).toBe(true);
       expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace).toMatchObject({ on: true, source: 'switch' });
+      expect((await call(h, 'PUT', '/api/trace', { on: true, payload: true })).body).toMatchObject({ on: true, payload: true });
+      expect((await call(h, 'GET', '/api/logs?kind=trace')).body.trace.payload).toBe(true);
+      expect((await call(h, 'PUT', '/api/trace', { on: true })).body.payload).toBeUndefined(); // the switch alone records no bodies
+      expect((await call(h, 'PUT', '/api/trace', { on: true, payload: 'yes' })).status).toBe(400);
       expect((await call(h, 'PUT', '/api/trace', { on: false })).body).toEqual({ on: false, source: 'off' });
       expect(fs.existsSync(flag)).toBe(false);
       expect((await call(h, 'PUT', '/api/trace', { on: 'yes' })).status).toBe(400);

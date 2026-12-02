@@ -26,7 +26,7 @@ fs.writeFileSync(audit, jsonl([
   { ts: iso(5), tool: 'setObjectSource', destination: 'S4D', outcome: 'error', durationMs: 1840, errorKind: 'lock', retried: false, message: 'Object ZCL_ORDER_API is locked in request S4DK900123', args: { objectUrl: '/sap/bc/adt/oo/classes/zcl_order_api', activate: true } },
 ]));
 fs.writeFileSync(trace, jsonl([
-  { ts: iso(6), destination: 'S4D', method: 'GET', uri: '/sap/bc/adt/oo/classes/zcl_order_api/source/main', status: 200, durationMs: 298, requestHeaders: { accept: 'text/plain' }, responseHeaders: { 'content-type': 'text/plain' } },
+  { ts: iso(6), destination: 'S4D', method: 'GET', uri: '/sap/bc/adt/oo/classes/zcl_order_api/source/main', status: 200, durationMs: 298, responseBody: 'CLASS zcl_order_api DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    METHODS confirm IMPORTING order TYPE vbeln.\nENDCLASS.', requestHeaders: { accept: 'text/plain' }, responseHeaders: { 'content-type': 'text/plain' } },
   { ts: iso(5), destination: 'S4D', method: 'POST', uri: '/sap/bc/adt/oo/classes/zcl_order_api?_action=LOCK', status: 403, durationMs: 1210, error: 'Object ZCL_ORDER_API is locked', requestHeaders: {}, responseHeaders: {} },
 ]));
 

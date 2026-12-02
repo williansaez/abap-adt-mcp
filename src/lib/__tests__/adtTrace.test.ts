@@ -106,6 +106,26 @@ describe('adtTrace', () => {
     });
   });
 
+  it('keeps the response body only while the switch asks for the payload, redacted and cut', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adttrace-pay-'));
+    const dir = path.join(home, '.abap-adt-mcp'), file = path.join(dir, 'trace.jsonl');
+    const ok = { request: { method: 'GET', uri: '/sap/bc/adt/x' }, response: { statusCode: 200, body: 'CLASS zcl. password=hunter2 ' + 'x'.repeat(200_000) } };
+    const last = () => JSON.parse(fs.readFileSync(file, 'utf8').trim().split('\n').pop()!);
+    setTraceSwitch(true, dir);
+    adtTraceCallback('DEV', {}, home)(ok);
+    expect(traceState({}, home).payload).toBeUndefined();
+    expect(last().responseBody).toBeUndefined();
+    setTraceSwitch(true, dir, true);
+    expect(traceState({}, home).payload).toBe(true);
+    adtTraceCallback('DEV', {}, home)(ok);
+    expect(last().responseBody).toHaveLength(100_000);
+    expect(last().responseBody).toContain('CLASS zcl. password=[REDACTED]');
+    // The variable fixes the trace on without bodies, whatever the flag file says.
+    const fixed = path.join(home, 'fixed.jsonl');
+    adtTraceCallback('DEV', { MCP_ADT_TRACE_FILE: fixed }, home)(ok);
+    expect(JSON.parse(fs.readFileSync(fixed, 'utf8')).responseBody).toBeUndefined();
+  });
+
   it('the switch turns itself off after 10 minutes without a recorded request', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adttrace-idle-'));
     const dir = path.join(home, '.abap-adt-mcp');
