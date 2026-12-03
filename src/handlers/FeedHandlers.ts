@@ -1,7 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
+import { shrinkToFit } from '../lib/responseSizing.js';
 import { summarizeDump, normalizeDumpId, toCompactTimestamp } from '../lib/dumpParsing.js';
 
 export class FeedHandlers extends BaseHandler {

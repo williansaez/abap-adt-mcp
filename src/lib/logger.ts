@@ -32,4 +32,3 @@ function log(level: LogLevel, name: string, message: string, meta?: Record<strin
   process.stderr.write(logString + '\n');
 }
 
-export type Logger = ReturnType<typeof createLogger>;

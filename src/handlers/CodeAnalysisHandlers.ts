@@ -1,7 +1,6 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient } from 'abap-adt-api';
 import { sourceCache } from '../lib/sourceCache.js';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 import { htmlToText, stripAbapDocChrome } from '../lib/htmlText.js';

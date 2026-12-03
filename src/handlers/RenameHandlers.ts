@@ -1,7 +1,6 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient, RenameRefactoringProposal, RenameRefactoring } from 'abap-adt-api';
 
 export class RenameHandlers extends BaseHandler {
     getTools(): ToolDefinition[] {

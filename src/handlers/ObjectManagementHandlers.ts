@@ -14,21 +14,6 @@ interface InactiveObject {
   "adtcore:parentUri": string;
 }
 
-interface ActivationResultMessage {
-  objDescr: string;
-  type: string;
-  line: number;
-  href: string;
-  forceSupported: boolean;
-  shortText: string;
-}
-
-interface ActivationResult {
-  success: boolean;
-  messages: ActivationResultMessage[];
-  inactive: InactiveObjectRecord[];
-}
-
 interface InactiveObjectElement extends InactiveObject {
   user: string;
   deleted: boolean;

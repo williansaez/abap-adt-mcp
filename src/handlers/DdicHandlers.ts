@@ -1,7 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient, PackageValueHelpType, session_types } from 'abap-adt-api';
+import { session_types } from 'abap-adt-api';
 import { setDomainProperties } from 'abap-adt-api/build/api/objectcontents';
 import { SAFE_OUTPUT_CHARS, shrinkToFit, hardTruncateJson } from '../lib/responseSizing.js';
 

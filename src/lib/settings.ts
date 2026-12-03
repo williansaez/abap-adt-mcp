@@ -92,8 +92,6 @@ const DEFS: Def[] = [
   { key: 'browserPath', env: 'SAP_BROWSER_PATH', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
 ];
 
-export const SETTING_KEYS: SettingKey[] = DEFS.map((d) => d.key);
-
 export const settingsFile = (home: string) => path.join(home, '.abap-adt-mcp', 'settings.json');
 
 export class SettingsValidationError extends Error {

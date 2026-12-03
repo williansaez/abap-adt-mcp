@@ -87,11 +87,6 @@ export const fieldByKey = (key: string): Field | undefined => FIELDS.find((f) =>
 
 const get = (obj: any, key: string) => key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
 
-/** Keys (dotted) whose values differ between two raw entries. */
-export function changedKeys(a: any, b: any): string[] {
-  return FIELDS.map((f) => f.key).filter((k) => JSON.stringify(get(a, k)) !== JSON.stringify(get(b, k)));
-}
-
 export const SECRET_FIELDS = FIELDS.filter((f) => f.secret).map((f) => f.key);
 export const PROTECTED_FIELDS = FIELDS.filter((f) => f.protected).map((f) => f.key);
 export const isEnvRef = (v: unknown) => typeof v === 'string' && /^\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}$/.test(v);

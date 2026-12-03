@@ -1,7 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient, ServiceBinding, parseServiceBinding, servicePreviewUrl } from "abap-adt-api";
+import { ServiceBinding, parseServiceBinding, servicePreviewUrl } from "abap-adt-api";
 
 const V4_GROUP_ACCEPT = 'application/vnd.sap.adt.businessservices.odatav4.v2+xml, application/xml;q=0.8';
 const FEAP_V4 = '/sap/bc/adt/businessservices/odatav4/feap';
