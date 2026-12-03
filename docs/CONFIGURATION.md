@@ -528,28 +528,28 @@ Snippets and class runs can read any table the SAP user may read, which is why t
 
 ## 4. Toolsets
 
-Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (191 tools in total):
+Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (194 tools in total):
 
 | Toolset | Tools | Contents | In `focused` |
 |---|---|---|---|
-| `core` | 6 | `listSystems`, `healthcheck`, `systemProfile`, `login`, `logout`, `dropSession` | always |
+| `core` | 8 | `listSystems`, `healthcheck`, `systemProfile`, `compareSystems`, `openConsole`, `login`, `logout`, `dropSession` | always |
 | `source` | 16 | read, write, edit source, lock and unlock, pretty printer, revisions, text elements | yes |
-| `objects` | 27 | search by name and content, structure, create, delete, activate, navigation, export | yes |
-| `transports` | 18 | transport requests, details, diffs, release | yes |
+| `objects` | 31 | search by name and content, structure, create, delete, activate, navigation, export | yes |
+| `transports` | 21 | transport requests, details, diffs, release | yes |
 | `analysis` | 16 | syntax check, completion, where-used, fixes, ABAP documentation, `runClass`, `runSnippet`, `apiReleaseState` | yes |
 | `tests` | 4 | ABAP Unit runs and evaluation | yes |
 | `atc` | 14 | ATC runs, findings, exemptions, quickfixes | yes |
 | `data` | 10 | table contents, SQL, DDIC elements, domains, data elements | yes |
-| `runtime` | 3 | feeds, short dumps and dump details | yes |
+| `runtime` | 7 | feeds, short dumps and dump details, dynamic logpoints | yes |
 | `discovery` | 7 | ADT discovery, object types, feature details | no |
 | `refactoring` | 8 | rename, extract method, change package | no |
-| `rap` | 8 | RAP generator | no |
-| `services` | 4 | OData service bindings | no |
+| `rap` | 10 | RAP generator | no |
+| `services` | 10 | OData service bindings, IAM apps and business catalogs (S/4HANA Cloud) | no |
 | `git` | 10 | abapGit repositories | no |
 | `debugger` | 13 | ADT debugger | no |
 | `traces` | 9 | ABAP runtime traces | no |
 
-Presets: `all` (default, 191 tools) and `focused` (`core` plus the eight toolsets marked yes, 124 tools).
+Presets: `all` (default, 194 tools) and `focused` (`core` plus the eight toolsets marked yes, 127 tools).
 
 `MCP_TOOLSETS` takes either one preset name or a comma-separated list of toolset names; a preset mixed into a list is an error, because `all` and `focused` are not toolset names. `MCP_DISABLED_TOOLSETS` removes toolsets from whatever was selected. `core` is always on: listing it in `MCP_DISABLED_TOOLSETS` has no effect. Unknown names fail at startup with `MCP_TOOLSETS names unknown toolset(s): debuger. Valid: core, source, ...; presets: all, focused`, so a typo cannot silently hide tools. When fewer than all toolsets are active the server logs `Active toolsets: ... (N tools)` on stderr, and `healthcheck` and `listSystems` report `activeToolsets`.
 

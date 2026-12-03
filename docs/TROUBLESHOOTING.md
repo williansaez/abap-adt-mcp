@@ -209,7 +209,7 @@ The npm package and `npx` need Node 22.12 or newer. Without Node on Windows or m
 
 ## SmartScreen or Gatekeeper blocks the executable
 
-- **Windows:** the executable is not signed yet. At "Windows protected your PC" click **More info**, then **Run anyway**. No administrator rights are needed.
+- **Windows:** the executable carries no code signature. At "Windows protected your PC" click **More info**, then **Run anyway**. No administrator rights are needed.
 - **Mac:** the executable from a release is notarized and opens normally. A local build (`npm run sea:build`) is not notarized: open System Settings, Privacy & Security, scroll to the blocked app and click **Open Anyway**. Do this only for a build you made yourself.
 
 ## Where the logs are

@@ -38,7 +38,7 @@ The server writes an audit trail by default in `~/.abap-adt-mcp/audit.jsonl` (`M
 The [latest release](https://github.com/williansaez/abap-adt-mcp/releases/latest) has three downloads; `SHA256SUMS` lists their checksums:
 
 - **Mac:** [`abap-adt-mcp-mac-arm64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-arm64.dmg) for Apple silicon, [`abap-adt-mcp-mac-x64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-x64.dmg) for Intel. Open the disk image, drag **ABAP ADT MCP** to Applications and open it. The application is signed and notarized by Apple, so Gatekeeper opens it without a warning.
-- **Windows:** [`abap-adt-mcp-win-x64.zip`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Extract it and run the setup program inside. It installs for your user, without administrator rights. It is not signed yet: SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
+- **Windows:** [`abap-adt-mcp-win-x64.zip`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Extract it and run the setup program inside. It installs for your user, without administrator rights. It carries no code signature: SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
 
 The application carries its own Node and works as the MCP server too. To update, install the newer download over the old one. Transport `rfc` is not included; use the npm package for it.
 

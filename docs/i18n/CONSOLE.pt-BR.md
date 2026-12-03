@@ -38,7 +38,7 @@ O servidor grava uma trilha de auditoria por padrão em `~/.abap-adt-mcp/audit.j
 A [última versão](https://github.com/williansaez/abap-adt-mcp/releases/latest) tem três arquivos para baixar; o `SHA256SUMS` lista os checksums:
 
 - **Mac:** [`abap-adt-mcp-mac-arm64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-arm64.dmg) para Apple silicon, [`abap-adt-mcp-mac-x64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-x64.dmg) para Intel. Abra a imagem de disco, arraste **ABAP ADT MCP** para Aplicativos e abra. O aplicativo é assinado e autenticado pela Apple, então o Gatekeeper o abre sem aviso.
-- **Windows:** [`abap-adt-mcp-win-x64.zip`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Extraia e execute o programa de instalação que está dentro. Ele instala para o seu usuário, sem direitos de administrador. Ainda não é assinado: o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
+- **Windows:** [`abap-adt-mcp-win-x64.zip`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Extraia e execute o programa de instalação que está dentro. Ele instala para o seu usuário, sem direitos de administrador. Não tem assinatura digital: o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
 
 O aplicativo traz o próprio Node e também funciona como servidor MCP. Para atualizar, instale o arquivo mais novo por cima do antigo. O transporte `rfc` não está incluído; para ele, use o pacote npm.
 
