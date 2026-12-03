@@ -185,7 +185,7 @@ jobs:
         working-directory: release-files
         run: sha256sum abap-adt-mcp-* | tee SHA256SUMS
       - name: Publish the GitHub Release with its files
-        # The one-line installers read releases/latest/download, so "latest" must never exist without
+        # The download links of the README and the site read releases/latest/download, so "latest" must never exist without
         # the binaries: create it as a draft, upload, then publish. Do not create the release by hand first.
         run: |
           VERSION="${GITHUB_REF_NAME#v}"

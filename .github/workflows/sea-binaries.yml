@@ -1,7 +1,7 @@
 name: Standalone binaries
 
 # Reusable: release.yml calls it on a tag. The other triggers are a dry run (build, ad hoc
-# signature, smoke test of the installers) that publishes nothing and never sees the signing
+# signature, smoke test of the downloads) that publishes nothing and never sees the signing
 # secrets: those are only read on a tag.
 on:
   workflow_call:
@@ -15,8 +15,6 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - install.sh
-      - install.ps1
       - scripts/build-sea.js
       - scripts/secret-probe.js
       - src/lib/secretStore.ts
@@ -70,7 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           BIN=build/sea/abap-adt-mcp
-          ZIP="abap-adt-mcp-$TARGET.zip"
+          # Only notarization reads the zip: the release carries the disk image.
+          ZIP="$RUNNER_TEMP/abap-adt-mcp-$TARGET.zip"
           ENT=packaging/macos/entitlements.plist
           # The application people download: the server goes inside it once it is signed.
           APP="build/sea/ABAP ADT MCP.app"
@@ -110,8 +109,7 @@ jobs:
 
           mkdir -p release
           [ "$("$APP/Contents/Resources/abap-adt-mcp" --version)" = "$WANT" ] || { echo "the application's server reports another version" >&2; exit 1; }
-          # The zip holds the application folder itself: unzip, drag to Applications.
-          ditto -c -k --keepParent "$APP" "release/$ZIP"
+          ditto -c -k --keepParent "$APP" "$ZIP"
           # The disk image people download: the application next to a shortcut to Applications, to drag it there.
           DMG="abap-adt-mcp-$TARGET.dmg"
           STAGE="$RUNNER_TEMP/dmg"
@@ -122,7 +120,7 @@ jobs:
 
           if [ "$NOTARIZE" = 1 ]; then
             echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
-            RES="$(xcrun notarytool submit "release/$ZIP" --key "$RUNNER_TEMP/AuthKey.p8" \
+            RES="$(xcrun notarytool submit "$ZIP" --key "$RUNNER_TEMP/AuthKey.p8" \
               --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --output-format json)"
             echo "$RES"
             # notarytool exits 0 for a rejected submission, so read the status.
@@ -151,7 +149,6 @@ jobs:
           GOT="$(./build/sea/abap-adt-mcp.exe --version)"
           [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
           mkdir -p release
-          cp build/sea/abap-adt-mcp.exe release/abap-adt-mcp-win-x64.exe
 
       - name: Windows setup program
         if: runner.os == 'Windows'
@@ -176,26 +173,28 @@ jobs:
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk'))) { throw 'the setup program created no shortcut' }
           & $exe uninstall
           if ($LASTEXITCODE -ne 0) { throw 'uninstall after setup failed' }
+          # The release carries the setup program inside a zip; the smoke test below runs the same program.
+          Compress-Archive -Path $setup -DestinationPath 'release\abap-adt-mcp-win-x64.zip'
+          Move-Item $setup (Join-Path $env:RUNNER_TEMP 'setup.exe')
 
-      # End to end: the real one-line installers against a local copy of the release.
+      # End to end: what a person does with the download, then the console and the uninstall.
       - name: Installer smoke test (macOS)
         if: runner.os == 'macOS'
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          (cd release && shasum -a 256 abap-adt-mcp-* > "$RUNNER_TEMP/SHA256SUMS")
-          mkdir -p "$RUNNER_TEMP/rel"
-          cp release/abap-adt-mcp-* "$RUNNER_TEMP/SHA256SUMS" "$RUNNER_TEMP/rel/"
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/rel" >/dev/null 2>&1 &
-          SERVER=$!
-          sleep 2
+          VOL="$RUNNER_TEMP/vol"
+          hdiutil attach "release/abap-adt-mcp-$TARGET.dmg" -nobrowse -readonly -mountpoint "$VOL"
+          SERVER="$VOL/ABAP ADT MCP.app/Contents/Resources/abap-adt-mcp"
           # Twice: the second run is the update path.
-          ABAP_ADT_MCP_BASE_URL=http://127.0.0.1:8765 sh < install.sh
-          ABAP_ADT_MCP_BASE_URL=http://127.0.0.1:8765 sh < install.sh
+          "$SERVER" install
+          "$SERVER" install
+          hdiutil detach "$VOL"
           EXE="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
           [ "$("$EXE" --version)" = "$(node -p "require('./package.json').version")" ]
           test -x "$HOME/Applications/ABAP ADT MCP.app/Contents/MacOS/launcher"
           test -e "$HOME/Desktop/ABAP ADT MCP"
+          open "$HOME/Applications/ABAP ADT MCP.app" 2>/dev/null || nohup "$EXE" ui --exit-when-closed >/dev/null 2>&1 &
           for i in $(seq 1 30); do [ -f "$HOME/.abap-adt-mcp/console.lock" ] && break; sleep 1; done
           PORT="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.abap-adt-mcp/console.lock","utf8")).port')"
           curl -sS -o /dev/null "http://127.0.0.1:$PORT/"
@@ -205,7 +204,6 @@ jobs:
           test ! -e "$HOME/Applications/ABAP ADT MCP.app"
           pkill -f "$EXE ui" || true
           pkill -f "ABAP ADT MCP.app" || true
-          kill "$SERVER"
 
       - name: Installer smoke test (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
@@ -213,20 +211,17 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $rel = Join-Path $env:RUNNER_TEMP 'rel'
-          New-Item -ItemType Directory -Path $rel | Out-Null
-          Copy-Item release\abap-adt-mcp-win-x64.exe $rel
-          $hash = (Get-FileHash "$rel\abap-adt-mcp-win-x64.exe" -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path "$rel\SHA256SUMS" -Value "$hash  abap-adt-mcp-win-x64.exe" -Encoding ascii
-          $server = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','--directory',$rel -PassThru -WindowStyle Hidden
-          Start-Sleep 3
-          $env:ABAP_ADT_MCP_BASE_URL = 'http://127.0.0.1:8765'
+          $setup = Join-Path $env:RUNNER_TEMP 'setup.exe'
           $lock = Join-Path $HOME '.abap-adt-mcp\console.lock'
           $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
           # Twice: the second run is the update path, over a running executable.
-          Get-Content -Raw install.ps1 | Invoke-Expression
-          for ($i = 0; $i -lt 30 -and -not (Test-Path $lock); $i++) { Start-Sleep 1 }
-          Get-Content -Raw install.ps1 | Invoke-Expression
+          foreach ($run in 1, 2) {
+            $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the setup program ended with code $($p.ExitCode)" }
+            # What the shortcut runs: the notification area icon, which starts the console.
+            Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + (Join-Path $HOME '.abap-adt-mcp\bin\launch.vbs') + '"')
+            for ($i = 0; $i -lt 30 -and -not (Test-Path $lock); $i++) { Start-Sleep 1 }
+          }
           if (-not (Test-Path $exe)) { throw 'executable not installed' }
           foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
             if (-not (Test-Path (Join-Path $d 'ABAP ADT MCP.lnk'))) { throw "shortcut missing in $d" }
@@ -239,11 +234,6 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile($trayFile, [ref]$null, [ref]$errs) | Out-Null
           if ($errs.Count) { throw "tray.ps1 does not parse: $($errs[0].Message)" }
           if (-not (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' })) { throw 'the tray script is not running' }
-          # A wrong checksum must install nothing and must not close the session.
-          Set-Content -Path "$rel\SHA256SUMS" -Value "0000  abap-adt-mcp-win-x64.exe" -Encoding ascii
-          $refused = $false
-          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*checksum mismatch*' }
-          if (-not $refused) { throw 'a wrong checksum was accepted' }
           # Windows protected storage (DPAPI) must round-trip a secret with awkward characters.
           node scripts/secret-probe.js
           if ($LASTEXITCODE -ne 0) { throw 'the secret store did not round-trip' }
@@ -251,7 +241,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk')) { throw 'shortcut left behind' }
           Get-Process abap-adt-mcp -ErrorAction SilentlyContinue | Stop-Process -Force
-          Stop-Process -Id $server.Id -Force
 
       - uses: actions/upload-artifact@v7
         with:
