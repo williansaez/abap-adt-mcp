@@ -2,9 +2,9 @@ name: Prerelease
 
 # Alpha, beta and release candidate tags (v3.0.0-alpha.1). A prerelease replaces nothing:
 # it publishes the standalone binaries to a GitHub prerelease and stops there. npm "latest",
-# the GHCR ":latest" image, the MCP registry and releases/latest (which the one-line
-# installers read) stay on the last final release. To install one, point the installer at it:
-#   ABAP_ADT_MCP_BASE_URL=https://github.com/<owner>/<repo>/releases/download/<tag>
+# the GHCR ":latest" image, the MCP registry and releases/latest (which the download links
+# in the docs point at) stay on the last final release. To install one, download its files
+# from the prerelease page.
 on:
   push:
     tags:
@@ -74,9 +74,9 @@ jobs:
           BASE="${GITHUB_REF_NAME#v}"
           BASE="${BASE%%-*}"
           {
-            echo "This is a prerelease. \`npx abap-adt-mcp\`, the container image and the one-line installers continue to serve the latest stable version."
+            echo "This is a prerelease. \`npx abap-adt-mcp\`, the container image and the download links in the docs continue to serve the latest stable version."
             echo
-            echo "To install this build, set \`ABAP_ADT_MCP_BASE_URL\` to \`https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME\` before running the installer."
+            echo "To install this build, download the disk image or the Windows setup zip from the files below and compare it with \`SHA256SUMS\`."
             echo
             # The section of this version, without its heading line.
             awk -v v="$BASE" '/^## \[/ { p = (index($0, "[" v "]") > 0); next } p' CHANGELOG.md
