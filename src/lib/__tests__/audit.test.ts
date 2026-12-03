@@ -21,7 +21,7 @@ describe('audit log', () => {
   it('appends JSONL records with sequential ids and stays silent when disabled', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-'));
     const file = path.join(dir, 'sub', 'audit.jsonl');
-    const log = new AuditLog(file, redact);
+    const log = new AuditLog(file);
     expect(log.enabled).toBe(true);
     const id1 = log.nextId(); const id2 = log.nextId();
     log.write({ requestId: id1, tool: 'getObjectSource', destination: 'DEV', durationMs: 12, outcome: 'ok' });
@@ -31,7 +31,7 @@ describe('audit log', () => {
     expect(lines[0]).toMatchObject({ requestId: 1, tool: 'getObjectSource', outcome: 'ok' });
     expect(lines[1]).toMatchObject({ requestId: 2, outcome: 'denied', gate: 'readOnly' });
     expect(typeof lines[0].ts).toBe('string');
-    const off = new AuditLog(undefined, redact);
+    const off = new AuditLog(undefined);
     expect(off.enabled).toBe(false);
     expect(() => off.write({ requestId: 1, tool: 'x', durationMs: 0, outcome: 'ok' })).not.toThrow();
   });
@@ -55,7 +55,7 @@ describe('audit log', () => {
   it('rotates to .1 past the size limit', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'audit-rot-')), 'audit.jsonl');
     fs.writeFileSync(file, 'x'.repeat(2000), { mode: 0o600 });
-    const log = new AuditLog(file, redact, 1000);
+    const log = new AuditLog(file, 1000);
     log.write({ requestId: 1, tool: 'getObjectSource', durationMs: 1, outcome: 'ok' });
     expect(fs.readFileSync(file + '.1', 'utf8')).toBe('x'.repeat(2000));
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).tool).toBe('getObjectSource');

@@ -229,7 +229,7 @@ export class AbapAdtServer extends Server {
   private toolSchemas?: Map<string, any>;
   private schemaHandlers: HandlerSet;
   private toolsets: ToolsetSelection;
-  private audit = new AuditLog(auditFilePath(), redactSecrets);
+  private audit = new AuditLog(auditFilePath());
   private requestTimeoutMs = requestTimeoutMs();
   private stopResumeWatch?: () => void;
   private stopSystemsWatch?: () => void;
@@ -319,7 +319,7 @@ export class AbapAdtServer extends Server {
   reloadSettings(): Promise<void> {
     const run = this.reloading.then(async () => {
       applySettings(process.env, this.home, (m) => console.error(`[abap-adt-mcp] ${m}`));
-      this.audit = new AuditLog(auditFilePath(), redactSecrets);
+      this.audit = new AuditLog(auditFilePath());
       const before = this.toolsets.active.join(',');
       this.toolsets = resolveToolsets();
       this.toolSchemas = undefined;

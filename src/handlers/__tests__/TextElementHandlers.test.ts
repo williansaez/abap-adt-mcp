@@ -34,7 +34,7 @@ describe('textElementsBaseUrl', () => {
 
 describe('setTextElements', () => {
   it('writes to the text element resource, not to the program', async () => {
-    // On P03 (SAP_BASIS 7.40) a PUT to .../programs/programs/<name>/source/symbols replaced the program code.
+    // On E74 (SAP_BASIS 7.40) a PUT to .../programs/programs/<name>/source/symbols replaced the program code.
     const { client, handler } = makeHandler();
     expect(parse(await handler.handle('setTextElements', SET_ARGS))).toMatchObject({ updated: true, url: '/sap/bc/adt/textelements/programs/zdemo' });
     expect(client.setTextElements).toHaveBeenCalledWith('/sap/bc/adt/textelements/programs/zdemo', 'symbols', [{ id: '001', text: 'Hello' }], 'H', undefined);

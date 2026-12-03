@@ -413,7 +413,7 @@ export class ObjectSourceHandlers extends BaseHandler {
     } catch (error: any) {
       const failed: any = { success: false, error: this.formatAdtError(error) };
       // With a lock the caller keeps across writes, SAP refuses the activation
-      // as "user X is already editing" (seen on P03, also in the locking
+      // as "user X is already editing" (seen on E74, also in the locking
       // session): it activates only unlocked objects, which is why Eclipse
       // unlocks on save.
       if (lockMode && lockMode !== 'auto') {

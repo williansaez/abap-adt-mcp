@@ -81,6 +81,7 @@ export async function runBridge(options: BridgeOpts = {}): Promise<void> {
         waiting.set(id, resolve);
         setTimeout(() => reject(new Error('the server did not answer the initialization')), 15_000).unref();
       });
+      answered.catch(() => undefined); // when the send below fails nobody awaits it, and its timeout would end the process
       await t.send({ ...(init as any), id });
       await answered;
       if (initialized) await t.send(initialized);

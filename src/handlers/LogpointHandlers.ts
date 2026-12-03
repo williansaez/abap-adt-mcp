@@ -2,6 +2,7 @@ import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
 
+const SESSION_PLACEHOLDERS = ['SSO', 'SSO2', 'OAUTH', 'BROWSER'];
 const LOGPOINT_TYPES = ['SimpleVariable', 'StackTrace', 'SqlTrace', 'TableBufferTrace', 'UserDefined'] as const;
 
 /**
@@ -71,14 +72,18 @@ export class LogpointHandlers extends BaseHandler {
         try {
             let result: any;
             switch (toolName) {
-                case 'logpoints':
-                    result = { status: 'success', logpoints: await this.adtclient.logpoints(String(args.user || this.adtclient.username || '').toUpperCase()) };
+                case 'logpoints': {
+                    const user = String(args.user || this.adtclient.username || '').toUpperCase();
+                    // SSO sessions carry a placeholder name: SAP would answer an empty list for it.
+                    if (!args.user && (!user || SESSION_PLACEHOLDERS.includes(user))) throw new McpError(ErrorCode.InvalidParams, 'user is required: this session has no SAP user name of its own (pass your SAP user)');
+                    result = { status: 'success', logpoints: await this.adtclient.logpoints(user) };
                     break;
+                }
                 case 'logpointCreate':
                     result = await this.create(args);
                     break;
                 case 'logpointLogs':
-                    result = await this.logs(String(args.location), Math.max(1, Number(args.maxKeys ?? 10)));
+                    result = await this.logs(String(args.location), Math.max(1, Number(args.maxKeys) || 10));
                     break;
                 case 'logpointDelete':
                     await this.adtclient.deleteLogpoint(String(args.location));
@@ -103,7 +108,7 @@ export class LogpointHandlers extends BaseHandler {
         if (!LOGPOINT_TYPES.includes(type)) throw new McpError(ErrorCode.InvalidParams, `type must be one of ${LOGPOINT_TYPES.join(', ')}`);
         if ((type === 'SimpleVariable' || type === 'UserDefined') && !args.subKey) throw new McpError(ErrorCode.InvalidParams, `${type} needs subKey`);
         if (type === 'UserDefined' && !args.fields) throw new McpError(ErrorCode.InvalidParams, 'UserDefined needs fields');
-        const hours = Math.min(168, Math.max(1, Number(args.activeHours ?? 24)));
+        const hours = Math.min(168, Math.max(1, Number(args.activeHours) || 24));
 
         const sourceUrl = String(args.objectSourceUrl).split('#')[0];
         // Classes are their own main program; mainPrograms answers for program and function group includes.
@@ -119,7 +124,7 @@ export class LogpointHandlers extends BaseHandler {
         let users = String(args.users || '').split(',').map((u: string) => u.trim().toUpperCase()).filter(Boolean);
         if (!users.length) {
             const me = String((this.adtclient as any).username || '').toUpperCase();
-            if (!me || ['SSO', 'SSO2', 'OAUTH', 'BROWSER'].includes(me)) throw new McpError(ErrorCode.InvalidParams, 'users is required: a logpoint without a user filter would record every user\'s values (pass your SAP user, comma separated for several)');
+            if (!me || SESSION_PLACEHOLDERS.includes(me)) throw new McpError(ErrorCode.InvalidParams, 'users is required: a logpoint without a user filter would record every user\'s values (pass your SAP user, comma separated for several)');
             users = [me];
         }
         const definition = this.adtclient.createLogPointDefinition({

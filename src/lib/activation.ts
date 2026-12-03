@@ -6,7 +6,7 @@ const attr = (v: unknown) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&qu
  * Activation of several objects, as abap-adt-api's activate(objects) but
  * without adtcore:parentUri when an object has no parent. The library always
  * writes the attribute: an empty one makes SAP_BASIS 7.40 answer
- * "Verificação da condição fracassou" (seen on P03 for a program), and a
+ * "Verificação da condição fracassou" (seen on E74 for a program), and a
  * missing one becomes the text "undefined".
  */
 export async function activateReferences(http: { request: (url: string, opts: any) => Promise<{ body?: string }> }, objects: any[], preauditRequested = true) {

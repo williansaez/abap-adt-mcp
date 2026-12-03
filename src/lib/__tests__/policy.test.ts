@@ -225,7 +225,7 @@ describe('systems.json policy parsing', () => {
 
 describe('objectUrlOf and program includes', () => {
   it('keeps a program include as the object and still cuts class includes and sources', () => {
-    // deleteObject of /sap/bc/adt/programs/includes/zmcp_rfc_x_inc locked /sap/bc/adt/programs on P03.
+    // deleteObject of /sap/bc/adt/programs/includes/zmcp_rfc_x_inc locked /sap/bc/adt/programs on E74.
     expect(objectUrlOf('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc')).toBe('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc');
     expect(objectUrlOf('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc/source/main')).toBe('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc');
     expect(objectUrlOf('/sap/bc/adt/oo/classes/zcl_x/includes/testclasses')).toBe('/sap/bc/adt/oo/classes/zcl_x');

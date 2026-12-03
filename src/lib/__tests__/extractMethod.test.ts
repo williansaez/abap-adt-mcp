@@ -1,6 +1,6 @@
 import { extractMethodBody, extractMethodPreview } from '../extractMethod';
 
-// Evaluation result for line 29 of ZCL_MCP_RFC_X on P03 (SAP_BASIS 7.40), trimmed.
+// Evaluation result for line 29 of ZCL_MCP_RFC_X on E74 (SAP_BASIS 7.40), trimmed.
 const PROPOSAL = {
   name: 'count_values', isStatic: false, visibility: 'private', classBasedExceptions: false,
   genericRefactoring: {
@@ -17,7 +17,7 @@ const PROPOSAL = {
 
 describe('extract method preview body', () => {
   it('names the real class and always writes textReplaceDeltas, before userContent', () => {
-    // abap-adt-api 8.4.3 sent ZAPIADT_TESTCASE_CLASS1[object Object] and no textReplaceDeltas; P03 refused it.
+    // abap-adt-api 8.4.3 sent ZAPIADT_TESTCASE_CLASS1[object Object] and no textReplaceDeltas; E74 refused it.
     const body = extractMethodBody(PROPOSAL);
     expect(body).toContain('<extractmethod:className>ZCL_MCP_RFC_X</extractmethod:className>');
     expect(body).not.toMatch(/ZAPIADT_TESTCASE_CLASS1|\[object Object\]/);

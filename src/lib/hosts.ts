@@ -201,7 +201,8 @@ export async function setHost(id: HostId, on: boolean, opts: HostOpts = {}): Pro
     writeWithBackup(file, JSON.stringify(json, null, 2) + '\n');
   } else if (id === 'claude-code') {
     const cli = claudeCli(c)!;
-    if (now.connected || now.other) {
+    // Disconnecting leaves a registration that is not ours where it is.
+    if (now.connected || (on && now.other)) {
       const r = await c.run(cli, ['mcp', 'remove', '--scope', 'user', HOST_ENTRY]);
       if (r.code !== 0) throw new Error(`Claude Code refused the change: ${r.stderr.trim() || r.stdout.trim()}`);
     }

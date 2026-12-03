@@ -11,7 +11,7 @@ function make(meta: any) {
   };
   return { sent, handler: new RefactorHandlers(client) };
 }
-const ARGS = { objectUrl: '/sap/bc/adt/programs/programs/zmcp_rfc_prog', oldPackage: '$TMP', newPackage: 'ZMCP_RFC_PROG', transport: 'P03K901865' };
+const ARGS = { objectUrl: '/sap/bc/adt/programs/programs/zmcp_rfc_prog', oldPackage: '$TMP', newPackage: 'ZMCP_RFC_PROG', transport: 'E74K901865' };
 
 describe('changePackagePreview', () => {
   beforeAll(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
@@ -23,7 +23,7 @@ describe('changePackagePreview', () => {
     expect(sent[0].body).toContain('adtcore:name="ZMCP_RFC_PROG"');
     expect(sent[0].body).toContain('adtcore:type="PROG/P"');
     expect(sent[0].body).toContain('<generic:newPackage>ZMCP_RFC_PROG</generic:newPackage>');
-    expect(sent[0].body).toContain('<generic:transport>P03K901865</generic:transport>');
+    expect(sent[0].body).toContain('<generic:transport>E74K901865</generic:transport>');
   });
 
   it('refuses a URL whose metadata has no name or type', async () => {

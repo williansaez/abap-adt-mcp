@@ -6,7 +6,7 @@ import { parseUri, rangeToString } from 'abap-adt-api/build/api/urlparser';
  * request body SAP accepts. abap-adt-api 8.4.3 sends
  * <extractmethod:className>ZAPIADT_TESTCASE_CLASS1[object Object]</...> (a
  * leftover of its own test class) and leaves out generic:textReplaceDeltas
- * when an affected object has none, which is always the case at preview: P03
+ * when an affected object has none, which is always the case at preview: E74
  * answered "Elem. '{...genericrefactoring}textReplaceDeltas' esperado". The
  * affected objects are written the way the library writes them for rename,
  * which SAP accepts. The answer is read into the same shape, so the library's

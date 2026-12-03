@@ -85,12 +85,12 @@ describe('sdkStatus', () => {
 });
 
 describe('checkRfcSdk (--check)', () => {
-  const sys: any = { name: 'P03', transport: 'rfc', rfc: { sdkPath: '~/sap/nwrfcsdk' } };
+  const sys: any = { name: 'E74', transport: 'rfc', rfc: { sdkPath: '~/sap/nwrfcsdk' } };
   it('passes with the library path and fails with the advice', () => {
     expect(checkRfcSdk(sys, {}, () => ({ found: true, libraryPath: '/x/lib/libsapnwrfc.dylib', source: 'rfc.sdkPath', lookedFor: [] })))
-      .toEqual({ level: 'ok', text: 'P03: RFC SDK found at /x/lib/libsapnwrfc.dylib (from rfc.sdkPath)' });
+      .toEqual({ level: 'ok', text: 'E74: RFC SDK found at /x/lib/libsapnwrfc.dylib (from rfc.sdkPath)' });
     const fail = checkRfcSdk(sys, {}, () => ({ found: false, source: 'rfc.sdkPath', lookedFor: ['/x/lib/libsapnwrfc.dylib'], elsewhere: '/opt/sap/nwrfcsdk' }));
     expect(fail.level).toBe('fail');
-    expect(fail.text).toMatch(/^P03 uses transport "rfc" and the SAP NetWeaver RFC SDK is missing: looked for \/x\/lib\/libsapnwrfc.dylib.*unpacked at \/opt\/sap\/nwrfcsdk/);
+    expect(fail.text).toMatch(/^E74 uses transport "rfc" and the SAP NetWeaver RFC SDK is missing: looked for \/x\/lib\/libsapnwrfc.dylib.*unpacked at \/opt\/sap\/nwrfcsdk/);
   });
 });

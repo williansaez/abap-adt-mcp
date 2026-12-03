@@ -27,7 +27,11 @@ function writeIcon(read: IconReader, name: IconName, target: string): boolean {
 
 export const defaultRun: Runner = (cmd, args) =>
   new Promise((resolve) => {
-    execFile(cmd, args, { windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    // Windows starts a .cmd or .bat only through the shell (Node refuses it otherwise, EINVAL): claude.cmd of an npm install.
+    // shortcut: arguments are only wrapped in quotes, enough for paths and plain words; a value with " or % needs real escaping.
+    const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
+    const q = (v: string) => (shell ? `"${v}"` : v);
+    execFile(q(cmd), args.map(q), { windowsHide: true, maxBuffer: 1 << 20, shell }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? ((err as unknown as { code: number }).code) : 1) : 0;
       resolve({ code, stdout: String(stdout), stderr: String(stderr) });
     });

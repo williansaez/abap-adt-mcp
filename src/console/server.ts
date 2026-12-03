@@ -260,41 +260,41 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
           throw new HttpError(500, `The ${secrets.label} refused the secret. Check that it is unlocked, or write an environment reference instead.`);
         }
       }
-    if (!opts.policyEditable) {
-      const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
-      if (!isDeepStrictEqual(protectedView(next), protectedView(current))) throw new HttpError(403, locked);
-      if (from && isProtected(current)) throw new HttpError(403, locked);
-      if (from && SECRET_FIELDS.some((k) => getField(current, k))) throw new HttpError(403, 'A system that holds a secret cannot be renamed in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui).');
-      // A second entry for the same system would bypass the restrictions of the first.
-      const origin = originOf(next.url);
-      const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
-      if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
-      // Credentials stay where they are: an agent could otherwise point a secret at its own host, or read the
-      // server's environment by writing ${env:NAME} into an address.
-      const before = current ?? {};
-      if (SECRET_FIELDS.some((k) => getField(next, k) !== getField(before, k))) {
-        throw new HttpError(403, 'Secret references are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
-      }
-      for (const [path, value] of stringLeaves(next)) {
-        if ((value.includes('${env:') || value.includes('${keychain:')) && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
-          throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
+      if (!opts.policyEditable) {
+        const locked = 'Policy and TLS settings are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.';
+        if (!isDeepStrictEqual(protectedView(next), protectedView(current))) throw new HttpError(403, locked);
+        if (from && isProtected(current)) throw new HttpError(403, locked);
+        if (from && SECRET_FIELDS.some((k) => getField(current, k))) throw new HttpError(403, 'A system that holds a secret cannot be renamed in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui).');
+        // A second entry for the same system would bypass the restrictions of the first.
+        const origin = originOf(next.url);
+        const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
+        if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
+        // Credentials stay where they are: an agent could otherwise point a secret at its own host, or read the
+        // server's environment by writing ${env:NAME} into an address.
+        const before = current ?? {};
+        if (SECRET_FIELDS.some((k) => getField(next, k) !== getField(before, k))) {
+          throw new HttpError(403, 'Secret references are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
         }
+        for (const [path, value] of stringLeaves(next)) {
+          if ((value.includes('${env:') || value.includes('${keychain:')) && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
+            throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
+          }
+        }
+        // Whatever the spelling of authType, an entry that holds any secret keeps its addresses.
+        if (current !== undefined && ['url', 'oauth.tokenUrl'].some((k) => getField(next, k) !== getField(before, k))
+          && SECRET_FIELDS.some((k) => getField(before, k) || getField(next, k))) {
+          throw new HttpError(403, 'The address of an entry that holds a password or secret cannot be changed in a console opened by the agent.');
+        }
+        // A system the agent adds starts read-only; the user widens it from their own console.
+        if (current === undefined && !next.policy) next.policy = { readOnly: true };
       }
-      // Whatever the spelling of authType, an entry that holds any secret keeps its addresses.
-      if (current !== undefined && ['url', 'oauth.tokenUrl'].some((k) => getField(next, k) !== getField(before, k))
-        && SECRET_FIELDS.some((k) => getField(before, k) || getField(next, k))) {
-        throw new HttpError(403, 'The address of an entry that holds a password or secret cannot be changed in a console opened by the agent.');
+      const raw: Record<string, any> = {};
+      for (const [k, v] of Object.entries(snap.raw)) {
+        if (k === currentName) raw[name] = next;
+        // Any spelling the server accepts as a default ("yes", "1", true) gives way to the new default.
+        else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
       }
-      // A system the agent adds starts read-only; the user widens it from their own console.
-      if (current === undefined && !next.policy) next.policy = { readOnly: true };
-    }
-    const raw: Record<string, any> = {};
-    for (const [k, v] of Object.entries(snap.raw)) {
-      if (k === currentName) raw[name] = next;
-      // Any spelling the server accepts as a default ("yes", "1", true) gives way to the new default.
-      else raw[k] = next.default === true && v && typeof v === 'object' ? (({ default: _d, ...rest }) => rest)(v as any) : v;
-    }
-    if (current === undefined) raw[name] = next;
+      if (current === undefined) raw[name] = next;
       const result = state(writeStore(file, raw, String(body.version)));
       if (opts.policyEditable) opts.onSaved?.();
       if (secrets) {
@@ -317,6 +317,9 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     if (existing === undefined) throw new HttpError(404, `No system named "${name}"`);
     if (!opts.policyEditable && isProtected(existing)) {
       throw new HttpError(403, 'This system has policy or TLS settings; delete it from a console you open yourself (npx abap-adt-mcp ui).');
+    }
+    if (!opts.policyEditable && SECRET_FIELDS.some((k) => getField(existing, k))) {
+      throw new HttpError(403, 'A system that holds a secret cannot be deleted in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui).');
     }
     const { [name]: _gone, ...raw } = snap.raw;
     const result = state(writeStore(file, raw, version));

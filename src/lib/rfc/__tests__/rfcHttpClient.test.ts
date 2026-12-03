@@ -292,12 +292,12 @@ describe('RfcHttpClient', () => {
     const client = makeClient(connector);
     const first = await client.request({ url: '/sap/bc/adt/cts/transportchecks', method: 'POST', headers: {}, body: '<x/>' });
     expect(first.status).toBe(200);
-    const second = await client.request(GET('/sap/bc/adt/cts/transportrequests', { qs: { user: 'MLS_BC' } }));
+    const second = await client.request(GET('/sap/bc/adt/cts/transportrequests', { qs: { user: 'DEVELOPER' } }));
     expect(second.status).toBe(200);
     expect(seen).toEqual([
       'POST /sap/bc/adt/cts/transportchecks',
       'POST /sap/bc/cts/transportchecks',
-      'GET /sap/bc/cts/transportrequests?user=MLS_BC',
+      'GET /sap/bc/cts/transportrequests?user=DEVELOPER',
     ]);
     // a 404 outside the CTS paths is SAP's answer and is returned as is
     const other = makeClient(new FakeConnector(async () => ({ version: 'HTTP/1.1', statusCode: '404', reasonPhrase: 'Not Found', headers: [], body: Buffer.alloc(0) })));
@@ -564,7 +564,7 @@ describe('server wiring of transport rfc', () => {
 });
 
 describe('RfcHttpClient logon cut off by SAP', () => {
-  // P03, 2026-10-09: right after SM04 ended every session of the user, RfcOpenConnection
+  // E74, 2026-10-09: right after SM04 ended every session of the user, RfcOpenConnection
   // failed with RFC_CLOSED / CM_NO_DATA_RECEIVED; 90 seconds later the same ticket logged on.
   const cutOff = () => new RfcError('connection closed without message (CM_NO_DATA_RECEIVED)', RFC_RC.RFC_CLOSED, 'RFC_CLOSED');
 

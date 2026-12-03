@@ -631,8 +631,8 @@ function systemRow(s, i) {
   if (isOn(e.default)) chips.push($('span', { class: 'chip' }, t('default')));
   if (isOn(p.readOnly)) chips.push($('span', { class: 'chip' }, icon('lock'), t('readOnlyChip')));
   const readOnly = state.source === 'env';
-  // A system with a protected value cannot be deleted from a window the agent opened.
-  const lockedDelete = !state.policyEditable && hasProtected(e);
+  // A system with a protected value or a secret cannot be deleted from a window the agent opened.
+  const lockedDelete = !state.policyEditable && (hasProtected(e) || hasSecret(e));
   const lamp = icon('idle', 'lamp idle');
   const test = button('', 'test-' + i, t('test'), t('test') + ': ' + s.name, () => runTest(s.name));
   const result = $('div', { class: 'result', 'aria-live': 'polite' });
@@ -721,9 +721,10 @@ const storeName = () => (state && state.keychain && state.keychain.label) || 'ke
 const getPath = (o, key) => key.split('.').reduce((a, k) => (a && typeof a === 'object' ? a[k] : undefined), o);
 // In a window the agent opened, the protected fields are read-only (section 5.4.7).
 const hasProtected = (e) => !!schema && schema.some((f) => f.protected && getPath(e, f.key) !== undefined);
+const hasSecret = (e) => !!schema && schema.some((f) => f.secret && getPath(e, f.key));
 const locked = (f) => !state.policyEditable && !!f.protected;
 const groupLocked = (g) => !state.policyEditable && schema.filter((f) => f.group === g).every((f) => f.protected);
-const nameLocked = () => !state.policyEditable && !editing.create && hasProtected(editing.entry);
+const nameLocked = () => !state.policyEditable && !editing.create && (hasProtected(editing.entry) || hasSecret(editing.entry));
 const isLocked = (f) => (f.key === 'name' ? nameLocked() : locked(f));
 function setPath(o, key, v) {
   const p = key.split('.'); let a = o;

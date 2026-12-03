@@ -89,7 +89,7 @@ export function appendCapped(file: string, line: string, maxBytes: number = AUDI
 export class AuditLog {
   private warned = false;
   private seq = 0;
-  constructor(private file: string | undefined, private redact: (s: string) => string, private maxBytes = AUDIT_MAX_BYTES) {}
+  constructor(private file: string | undefined, private maxBytes = AUDIT_MAX_BYTES) {}
 
   get enabled(): boolean { return !!this.file; }
   nextId(): number { return ++this.seq; }

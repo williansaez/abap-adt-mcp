@@ -317,7 +317,7 @@ export class RapGeneratorHandlers extends BaseHandler {
           () => this.adtclient.rapGenGetContent(args.genId, args.refObjectUri, args.packageName)), 'get generator content proposal');
       case 'rapGenValidateInitial':
         return this.run(() => this.viaFeed(args, 'validation',
-          (e) => this.get(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName, checks: 'package,referencedobject,authorization' }).then(parseValidation),
+          (e) => this.get(e, 'validation', { referencedObject: args.refObjectUri, package: args.packageName, checks: args.checks || 'package,referencedobject,authorization' }).then(parseValidation),
           () => this.adtclient.rapGenValidateInitial(args.genId, args.refObjectUri, args.packageName, args.checks)), 'validate generation start');
       case 'rapGenValidateContent': {
         const content = this.parseContent(args.content);
@@ -418,7 +418,6 @@ export class RapGeneratorHandlers extends BaseHandler {
     };
   }
 
-  /** Content as SAP's generators take it: metadata first, with the target package and master language. */
   /**
    * Content as Eclipse sends it: metadata first (target package, master language), keys in the order of
    * the generator's schema and missing arrays as [] (Eclipse's smbc body, captured on S/4HANA Cloud).

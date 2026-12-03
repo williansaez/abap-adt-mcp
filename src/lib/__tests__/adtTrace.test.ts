@@ -6,14 +6,14 @@ import { adtTraceCallback, redactHeaders, setTraceSwitch, traceIdle, traceState 
 describe('adtTrace', () => {
   it('keeps header names and lengths but never secret values', () => {
     const out = redactHeaders({
-      Cookie: 'SAP_SESSIONID_P03_900=abcdef; sap-contextid=SID%3aANON%3a123',
+      Cookie: 'SAP_SESSIONID_E74_900=abcdef; sap-contextid=SID%3aANON%3a123',
       'set-cookie': ['sap-contextid=SID%3aANON%3a123; path=/sap/bc/adt; HttpOnly', 'sap-usercontext=sap-client=900; path=/'],
       authorization: 'Basic dXNlcjpwdw==',
       'x-csrf-token': 'TOKEN123',
       'content-type': 'text/plain',
     });
     expect(JSON.stringify(out)).not.toMatch(/abcdef|ANON|dXNlcjpwdw|TOKEN123/);
-    expect(out.Cookie).toBe('SAP_SESSIONID_P03_900(6) sap-contextid(16)');
+    expect(out.Cookie).toBe('SAP_SESSIONID_E74_900(6) sap-contextid(16)');
     expect(out['set-cookie']).toEqual(['sap-contextid(16); path=/sap/bc/adt; HttpOnly', 'sap-usercontext(14); path=/']);
     expect(out['content-type']).toBe('text/plain');
   });

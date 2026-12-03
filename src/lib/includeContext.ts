@@ -3,7 +3,7 @@ import { fullParse, xmlArray, xmlNodeAttr } from 'abap-adt-api/build/utilities';
 /**
  * Main programs of a program include, read from the include's own metadata
  * (include:contextRef). SAP_BASIS 7.40 has no .../mainprograms resource (404 on
- * P03) but names the main program there, which is also what the activation of
+ * E74) but names the main program there, which is also what the activation of
  * an include needs as its context.
  */
 export function contextRefsFromIncludeXml(xml: string): Array<Record<string, string>> {

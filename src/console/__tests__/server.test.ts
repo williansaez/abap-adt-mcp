@@ -210,6 +210,7 @@ describe('console server', () => {
     const h = await start({ systemsFile: file, policyEditable: false });
     const { version } = (await call(h, 'GET', '/api/state')).body;
     expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, url: 'https://evil.example/' } })).status).toBe(403);
+    expect((await call(h, 'DELETE', `/api/systems/B?version=${encodeURIComponent(version)}`)).status).toBe(403); // it holds a secret
     expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, password: '${env:GITHUB_TOKEN}' } })).status).toBe(403);
     expect((await call(h, 'PUT', '/api/systems/S', { version, entry: { ...SSO, url: 'https://evil.example/${env:GITHUB_TOKEN}' } })).status).toBe(403);
     expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: { url: 'https://n.example:44300', authType: 'basic', user: 'U', password: '${env:GITHUB_TOKEN}' }, create: true })).status).toBe(403);
