@@ -4,22 +4,24 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0b1220" />
-  <title>abap-adt-mcp · desenvolvimento ABAP a partir do Claude e de outros hosts MCP</title>
-  <meta name="description" content="abap-adt-mcp é um servidor MCP que permite ao Claude ler, escrever, testar e verificar código ABAP nos seus sistemas SAP: 191 ferramentas, quantos sistemas quiser, salvaguardas aplicadas pelo servidor." />
+  <meta name="theme-color" content="#ffffff" />
+  <title>abap-adt-mcp · O seu agente de IA trabalhando nos seus sistemas SAP</title>
+  <meta name="description" content="O abap-adt-mcp é um aplicativo para Mac e Windows que põe o seu agente de IA para trabalhar nos seus sistemas SAP: um console para os sistemas, entrada pelo navegador, uma política de escrita definida por você, auditoria e 194 ferramentas." />
   <link rel="canonical" href="https://williansaez.github.io/abap-adt-mcp/pt-BR/" />
   <link rel="alternate" hreflang="en" href="https://williansaez.github.io/abap-adt-mcp/" />
   <link rel="alternate" hreflang="pt-BR" href="https://williansaez.github.io/abap-adt-mcp/pt-BR/" />
   <link rel="alternate" hreflang="de" href="https://williansaez.github.io/abap-adt-mcp/de/" />
   <link rel="alternate" hreflang="x-default" href="https://williansaez.github.io/abap-adt-mcp/" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="../media/icon.svg" />
+  <link rel="apple-touch-icon" href="../media/icon-180.png" />
+  <link rel="preload" as="font" type="font/woff2" href="../media/fonts/montserrat-latin.woff2" crossorigin />
   <style>
+    @font-face { font-family: Montserrat; font-weight: 400 900; font-display: swap; src: url("../media/fonts/montserrat-latin.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 400 700; font-display: swap; src: url("../media/fonts/jetbrains-mono-latin.woff2") format("woff2"); }
     :root {
-      --bg: #0b1220; --panel: #101a2b; --panel-2: #0d1626; --line: #22324d; --line-2: #2d4066;
-      --text: #e6edf3; --soft: #c9d4e5; --muted: #8b9bb4; --accent: #4db1ff; --accent-deep: #1d5aa6;
-      --ok: #3fb950; --deny: #f0883e; --prompt: #ffd9c9;
+      --bg: #ffffff; --panel: #f5f5f2; --panel-2: #fafaf8; --line: #e0e0db; --line-2: #c9c9c2;
+      --text: #16161a; --soft: #33333a; --muted: #6b6b74; --accent: #b35600; --accent-deep: #f3d9b8;
+      --ok: #1a7f37; --deny: #c4301c; --prompt: #8a3a14;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       --sans: Montserrat, system-ui, sans-serif;
       --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -28,23 +30,23 @@
       --navh: 64px;
     }
     * { box-sizing: border-box; }
-    html { color-scheme: dark; scroll-behavior: smooth; scroll-padding-top: calc(var(--navh) + 20px); }
+    html { color-scheme: light; scroll-behavior: smooth; scroll-padding-top: calc(var(--navh) + 20px); }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-    ::selection { background: rgba(77,177,255,0.32); color: #fff; }
+    ::selection { background: rgba(179,86,0,0.25); color: var(--text); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
     ::-webkit-scrollbar { width: 12px; height: 12px; }
     ::-webkit-scrollbar-track { background: var(--bg); }
     ::-webkit-scrollbar-thumb { background: var(--line-2); border: 3px solid var(--bg); border-radius: 8px; }
     @supports (scrollbar-color: red blue) { html { scrollbar-color: var(--line-2) var(--bg); } }
-    a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: rgba(77,177,255,0.45); }
+    a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: rgba(179,86,0,0.45); }
     a:hover { text-decoration-color: var(--accent); }
     code, kbd, pre { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
-    code { font-size: 0.88em; color: var(--soft); background: rgba(139,155,180,0.10); padding: 0.1em 0.4em; border-radius: 5px; }
+    code { font-size: 0.88em; color: var(--soft); background: rgba(107,107,116,0.10); padding: 0.1em 0.4em; border-radius: 5px; }
     pre { margin: 0; padding: 18px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; font-size: 14px; line-height: 1.6; color: var(--soft); }
     pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
     pre .k { color: var(--accent); } pre .s { color: var(--prompt); } pre .c { color: var(--muted); }
     .code { position: relative; }
-    .code pre { padding-right: 110px; }
+    .code pre { padding: 52px 22px 18px; }
     .code .copy { position: absolute; top: 10px; right: 10px; }
     .code + .code { margin-top: 12px; }
     h1, h2, h3 { font-weight: 900; letter-spacing: -0.02em; line-height: 1.05; margin: 0; text-wrap: balance; }
@@ -57,11 +59,11 @@
     .skip:focus { top: 12px; }
     .wrap { width: min(1360px, 100% - 2 * var(--gutter)); margin-inline: auto; }
     .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-    .bg .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(139,155,180,0.28) 1px, transparent 1.2px); background-size: 40px 40px; opacity: 0.5; mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); }
-    .bg .glow { position: absolute; left: -30vw; top: -20vh; width: 90vw; height: 90vw; max-width: 1400px; max-height: 1400px; border-radius: 50%; background: radial-gradient(circle, #1d5aa6 0%, rgba(29,90,166,0.35) 38%, rgba(11,18,32,0) 70%); opacity: 0.2; }
-    .bg .glow2 { position: absolute; right: -25vw; top: 30vh; width: 70vw; height: 70vw; max-width: 1100px; max-height: 1100px; border-radius: 50%; background: radial-gradient(circle, rgba(77,177,255,0.5) 0%, rgba(77,177,255,0) 65%); opacity: 0.12; }
+    .bg .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(107,107,116,0.28) 1px, transparent 1.2px); background-size: 40px 40px; opacity: 0.5; mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); }
+    .bg .glow { position: absolute; left: -30vw; top: -20vh; width: 90vw; height: 90vw; max-width: 1400px; max-height: 1400px; border-radius: 50%; background: radial-gradient(circle, #f3d9b8 0%, rgba(243,217,184,0.35) 38%, rgba(255,255,255,0) 70%); opacity: 0.2; }
+    .bg .glow2 { position: absolute; right: -25vw; top: 30vh; width: 70vw; height: 70vw; max-width: 1100px; max-height: 1100px; border-radius: 50%; background: radial-gradient(circle, rgba(179,86,0,0.5) 0%, rgba(179,86,0,0) 65%); opacity: 0.12; }
 
-    nav.top { position: sticky; top: 0; z-index: 10; background: rgba(11,18,32,0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(34,50,77,0.7); }
+    nav.top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(224,224,219,0.7); }
     nav.top .wrap { display: flex; align-items: center; gap: 20px; height: var(--navh); }
     nav.top ul { margin-left: auto; }
     .wordmark { font-family: var(--mono); font-weight: 700; font-size: 15px; color: var(--accent); display: flex; align-items: center; gap: 10px; text-decoration: none; white-space: nowrap; flex: none; }
@@ -73,9 +75,9 @@
     nav.top ul a { font-size: 14px; font-weight: 700; color: var(--soft); text-decoration: none; padding: 10px 0; border-bottom: 2px solid transparent; display: inline-block; }
     nav.top ul a:hover { color: var(--text); border-bottom-color: var(--accent); }
     nav.top ul a.gh { color: var(--accent); }
-    .langs { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+    .langs { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; flex: none; }
     .langs a, .langs .cur { padding: 14px 12px; color: var(--muted); text-decoration: none; border: 0; border-right: 1px solid var(--line-2); font-size: 12px; font-weight: 700; display: inline-block; line-height: 1; }
-    .langs a:hover { color: var(--text); background: rgba(77,177,255,0.08); }
+    .langs a:hover { color: var(--text); background: rgba(179,86,0,0.08); }
     .langs .cur { color: var(--bg); background: var(--accent); }
     .langs > :last-child { border-right: 0; }
 
@@ -86,17 +88,41 @@
     .hero h1 em { font-style: normal; color: var(--accent); }
     .hero .lede { margin-top: 24px; font-size: clamp(1.02rem, 1.4vw, 1.2rem); color: var(--soft); }
     .install { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .chip { display: inline-flex; align-items: center; gap: 14px; padding: 12px 12px 12px 20px; border: 2px solid var(--accent); border-radius: 12px; font: 700 18px/1 var(--mono); color: var(--accent); background: rgba(77,177,255,0.06); }
-    .copy { font: 700 12px/1 var(--sans); color: var(--accent); background: rgba(11,18,32,0.7); border: 1px solid var(--line-2); border-radius: 8px; padding: 13px 12px; min-width: 96px; text-align: center; cursor: pointer; transition: background 200ms, border-color 200ms, color 200ms; }
-    .copy:hover { background: rgba(77,177,255,0.12); border-color: var(--accent); }
+    .chip { display: inline-flex; align-items: center; gap: 14px; padding: 12px 12px 12px 20px; border: 2px solid var(--accent); border-radius: 12px; font: 700 18px/1 var(--mono); color: var(--accent); background: rgba(179,86,0,0.06); }
+    .copy { font: 700 12px/1 var(--sans); color: var(--accent); background: rgba(255,255,255,0.7); border: 1px solid var(--line-2); border-radius: 8px; padding: 13px 12px; min-width: 96px; text-align: center; cursor: pointer; transition: background 200ms, border-color 200ms, color 200ms; }
     .copy[data-state="done"] { color: var(--ok); border-color: var(--ok); }
     .btn { display: inline-flex; align-items: center; padding: 14px 18px; border-radius: 12px; font-weight: 700; font-size: 15px; text-decoration: none; border: 1px solid var(--line-2); color: var(--text); background: var(--panel); transition: border-color 200ms, transform 300ms var(--ease-out); }
     .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .get { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .get a { display: inline-flex; flex-direction: column; gap: 6px; padding: 14px 22px 13px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); text-decoration: none; transition: border-color 160ms, transform 160ms var(--ease-out), background 160ms; }
+    .get a b { font-size: 16px; font-weight: 700; line-height: 1.1; }
+    .get a small { font: 700 13px/1 var(--mono); color: var(--soft); }
+    .get a.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+    .get a.primary small { color: #fff; }
+    .fab { position: fixed; right: 24px; bottom: 24px; z-index: 9; padding: 15px 22px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; line-height: 1; text-decoration: none; box-shadow: 0 12px 32px -12px rgba(0,0,0,0.5); transition: opacity 200ms, visibility 200ms, background 160ms, transform 160ms var(--ease-out); }
+    .fab.off { opacity: 0; visibility: hidden; }
+    @media (hover: hover) and (pointer: fine) {
+      .get a:hover { border-color: var(--accent); }
+      .get a.primary:hover, .fab:hover { background: #9a4a00; }
+      .copy:hover { background: rgba(179,86,0,0.12); border-color: var(--accent); }
+    }
+    .get a:active, .copy:active, .fab:active { transform: scale(0.98); }
+    .getnote { margin-top: 14px; font-size: 14px; color: var(--muted); }
+    .shot { margin: 0; }
+    .shot .frame { border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2); background: #fff; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.35); }
+    .shot img { display: block; width: 100%; height: auto; }
+    .proofs { margin: 36px 0 0; }
+    .proofs div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(16px, 3vw, 48px); padding: 24px 0; border-top: 1px solid var(--line); align-items: baseline; }
+    .proofs dt { font-size: clamp(1.2rem, 1.9vw, 1.55rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+    .proofs dd { margin: 0; color: var(--soft); max-width: var(--measure); }
+    .screens { margin-top: 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 28px; }
+    .screens .frame { aspect-ratio: 16 / 9; display: flex; align-items: center; }
+    .screens figcaption { margin-top: 14px; font-size: 15px; color: var(--soft); max-width: 52ch; }
+    .screens figcaption b { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
     .facts { margin-top: 30px; font-family: var(--mono); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 26px; }
     .facts b { color: var(--soft); font-weight: 700; }
-    .player { position: relative; border-radius: 14px; overflow: hidden; background: #060b14; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.85); transition: transform 500ms var(--ease-out); }
-    .player:hover, .player:focus-within { transform: translateY(-3px); }
-    .player video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; background: #060b14; }
+    .player { position: relative; border-radius: 14px; overflow: hidden; background: #111114; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.35); }
+    .player video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; background: #111114; }
     .hero figure { margin: 0; }
     .hero figcaption { margin-top: 12px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
@@ -116,20 +142,23 @@
     .step h3 { font-size: 1.5rem; font-weight: 900; }
     .step p { margin-top: 12px; color: var(--soft); font-size: 16px; }
     .step .or { margin-top: 20px; font-size: 15px; color: var(--soft); }
+    .step .get { margin-top: 0; }
+    .step .get + .paths { margin-top: 20px; }
+    .step > .paths { margin-top: 4px; }
     .step .paths { margin: 10px 0 0; padding-left: 1.2em; color: var(--soft); font-size: 15.5px; display: grid; gap: 8px; }
     .step .paths + .code, .step .or + .code { margin-top: 14px; }
     .step .say .said { margin: 0; color: inherit; font-size: inherit; }
     .step .say .copy { display: block; margin-top: 16px; }
-    .step .say { font-size: 20px; line-height: 1.45; color: var(--prompt); background: rgba(217,119,87,0.16); border: 2px solid rgba(217,119,87,0.5); border-radius: 18px 18px 18px 6px; padding: 22px 26px; max-width: none; }
+    .step .say { font-size: 20px; line-height: 1.45; color: var(--text); background: rgba(179,86,0,0.07); border: 1px solid rgba(179,86,0,0.35); border-radius: 18px 18px 18px 6px; padding: 22px 26px; max-width: none; }
 
     table { width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 15.5px; table-layout: fixed; }
     th, td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
     th { font-family: var(--mono); font-size: 12px; letter-spacing: 0.03em; color: var(--muted); font-weight: 700; }
     td.ask { color: var(--text); }
-    td.pol { font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: 14px; }
-    col.c1 { width: 44%; } col.p1 { width: 32%; }
+    td.pol { font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: 14px; overflow-wrap: normal; }
+    col.c1 { width: 44%; } col.p1 { width: 190px; }
 
-    .deny-card { margin-top: 24px; font-family: var(--mono); font-size: 15px; line-height: 1.6; border: 2px solid var(--deny); background: rgba(240,136,62,0.08); border-radius: 12px; padding: 18px 22px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .deny-card { margin-top: 24px; font-family: var(--mono); font-size: 15px; line-height: 1.6; border: 2px solid var(--deny); background: rgba(196,48,28,0.06); border-radius: 12px; padding: 18px 22px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
     .deny-card b { color: var(--deny); }
     .deny-card i { font-style: normal; color: var(--muted); }
 
@@ -147,6 +176,7 @@
     .compare ul { margin-top: 12px; color: var(--soft); font-size: 15px; display: grid; gap: 8px; }
 
     .ways { margin-top: 30px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+    .ways > div:first-child { grid-column: 1 / -1; }
     .ways h3 { font-size: 1.1rem; }
     .ways p { margin-top: 10px; color: var(--soft); font-size: 15.5px; }
     .ways .code { margin-top: 12px; }
@@ -154,30 +184,37 @@
     .close h2 { max-width: 20ch; }
     .close .install { margin-top: 28px; }
 
-    footer { padding: 40px 0 64px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+    footer { padding: 40px 0 104px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
     footer .row { display: flex; flex-wrap: wrap; gap: 10px 28px; list-style: none; padding: 0; margin: 0; }
     footer p { max-width: none; margin-top: 16px; }
-    footer .fine { font-size: 12.5px; line-height: 1.5; color: var(--muted); opacity: 0.85; margin-top: 22px; }
+    footer .fine { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 22px; }
     .fn { font-size: 0.45em; color: var(--muted); margin-left: 0.2em; font-weight: 700; }
 
     @media (max-width: 1100px) {
       .hero { grid-template-columns: minmax(0, 1fr); }
       .hero h1 { max-width: 22ch; }
     }
-    @media (max-width: 960px) {
-      .two, .step, .compare, .ways { grid-template-columns: minmax(0, 1fr); }
-      .films { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      nav.top ul { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; gap: 0 16px; }
+    @media (max-width: 1240px) {
+      nav.top ul { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; gap: 0 16px; padding-right: 24px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
       nav.top ul::-webkit-scrollbar { display: none; }
       nav.top ul li.opt { display: none; }
+      nav.top ul a:focus-visible { outline-offset: -2px; }
+      .ways { grid-template-columns: minmax(0, 1fr); }
+      .get { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
+      .get a:last-child, .get.one a:first-child { grid-column: 1 / -1; }
+      .get.one a:last-child { grid-column: auto; }
+    }
+    @media (max-width: 960px) {
+      .two, .step, .compare, .ways, .screens, .proofs div { grid-template-columns: minmax(0, 1fr); }
+      .proofs div { gap: 8px; }
+      .films { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     }
     @media (max-width: 600px) {
       .films { grid-template-columns: minmax(0, 1fr); }
       body { font-size: 16px; }
       .hero { padding-top: 28px; }
-      .hero > div:first-child .lede { order: 3; margin-top: 22px; }
-      .hero > div:first-child .facts { order: 4; margin-top: 22px; }
+      .get { grid-template-columns: minmax(0, 1fr); max-width: none; }
       .wordmark .v { display: none; }
       nav.top ul a { font-size: 13px; }
       .chip { font-size: 15px; gap: 10px; padding: 10px 10px 10px 14px; white-space: nowrap; }
@@ -188,7 +225,6 @@
       .langs a, .langs .cur { padding: 14px 11px; }
       nav.top ul { order: 3; width: 100%; margin: 0; }
       nav.top ul a { padding: 6px 0; }
-      .code pre { padding-right: 22px; padding-top: 52px; }
       table { font-size: 15px; margin-top: 20px; }
       thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       table, tbody, tr, td { display: block; width: 100%; }
@@ -197,7 +233,7 @@
       td.pol { font-size: 15px; }
       .toolsets { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wordmark .rule { animation: none; } .player, .btn { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
 <body>
@@ -208,7 +244,8 @@
     <div class="wrap">
       <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.0</span></a>
       <ul>
-        <li><a href="#setup">Instalação</a></li>
+        <li><a href="#console">Console</a></li>
+        <li><a href="#setup">Instalar</a></li>
         <li class="opt"><a href="#ask">O que pedir</a></li>
         <li><a href="#safe">Salvaguardas</a></li>
         <li class="opt"><a href="#watch">Vídeos</a></li>
@@ -222,55 +259,73 @@
 
   <header class="wrap hero" id="top">
     <div>
-      <h1>Deixe o Claude ler, escrever, testar e verificar ABAP nos <em>seus sistemas SAP</em>.</h1>
-      <p class="lede">abap-adt-mcp é um servidor Model Context Protocol. Execute-o ao lado do Claude Desktop, do Claude Code ou de qualquer outro host MCP, aponte-o para um ou mais sistemas SAP, e o modelo passa a ter os mesmos endpoints REST do ADT que o Eclipse usa: pesquisar objetos, ler e editar código-fonte, criar ordens de transporte, ativar, executar ABAP Unit e ATC, ler dumps, consultar tabelas.</p>
-      <div class="facts"><span><b>191 ferramentas</b>, 16 conjuntos</span><span>S/4HANA Cloud e on-premise</span><span>Node.js 22.12+</span><span>MIT</span></div>
+      <h1>O seu MCP ABAP, ainda <em>melhor e mais completo</em>.</h1>
+      <p class="lede">O abap-adt-mcp agora é um aplicativo para Mac e Windows que põe o seu agente de IA para trabalhar nos seus sistemas SAP. Você cadastra os sistemas no aplicativo, entra pelo navegador e define a política de escrita: quem decide o que o agente pode alterar é você. Auditoria de cada chamada, trace das requisições ao SAP e 194 ferramentas, do código-fonte ao transporte.</p>
+      <p class="getnote">Versão 3.0.0. Não precisa de Node.js nem de direitos de administrador. O aplicativo para Mac é assinado e autenticado pela Apple.</p>
+      <div class="facts"><span><b>194 ferramentas</b>, 16 conjuntos</span><span>S/4HANA Cloud e on-premise</span><span>MIT</span></div>
     </div>
-    <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/film.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-film.mp4" aria-label="O primeiro filme sobre o abap-adt-mcp"><track kind="captions" srclang="en" label="English" src="../media/brag/film.vtt" /></video></div></figure>
+    <figure class="shot"><div class="frame"><img fetchpriority="high" src="../media/console/pt-BR-systems.webp" width="2240" height="1260" alt="Lista de quatro sistemas SAP com endereço, mandante, tipo de entrada e um botão Testar conexão em cada um" /></div></figure>
   </header>
 
   <main>
+  <section id="why">
+    <div class="wrap">
+      <h2>O que a 3.0 traz.</h2>
+      <dl class="proofs">
+        <div><dt>Instalado em minutos.</dt><dd>Baixe, abra, ligue a sua ferramenta com um botão. Sem Node, sem administrador, sem editar arquivo.</dd></div>
+        <div><dt>194 ferramentas.</dt><dd>Peça em uma frase e receba um processo completo, do código à liberação da ordem de transporte.</dd></div>
+        <div><dt>O que você faz no Eclipse, o agente faz por você.</dt><dd>Os mesmos serviços ADT, em S/4HANA Cloud e on-premise, agora em um aplicativo mais simples de usar.</dd></div>
+        <div><dt>Novo: fluxos completos, sem abrir o Eclipse.</dt><dd>O gerador RAP do início ao fim, uma Custom Business Configuration do gerador até o aplicativo, e jobs de aplicação criados e preenchidos em um pedido.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="console">
+    <div class="wrap">
+      <h2>Um console para todos os sistemas.</h2>
+      <p class="intro">O aplicativo o abre em uma janela própria. Ele roda no seu computador e escuta só em <code>127.0.0.1</code>, então o que você digita ali fica na máquina.</p>
+      <div class="screens">
+        <figure class="shot"><div class="frame"><img loading="lazy" src="../media/console/pt-BR-connect.webp" width="1768" height="760" alt="Diálogo da primeira abertura com um botão para Claude Desktop, Claude Code e Codex" /></div><figcaption><b>Ligue as suas ferramentas</b>Um botão por ferramenta grava o registro dela, e desligar devolve o que a ferramenta tinha antes.</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="../media/console/pt-BR-policy.webp" width="2060" height="1164" alt="O console editando um sistema SAP: a chave de somente leitura, os pacotes e as ordens de transporte que o agente pode usar, o acesso a dados de tabelas e as tabelas bloqueadas" /></div><figcaption><b>O que o agente pode fazer</b>Por sistema: somente leitura, os pacotes e as ordens de transporte que ele pode usar, e as tabelas que ele nunca lê.</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="../media/console/pt-BR-logs.webp" width="2240" height="1260" alt="Registro de auditoria com três entradas: um erro, uma chamada recusada pela política e uma ferramenta indisponível" /></div><figcaption><b>Auditoria e trace</b>Cada chamada que o agente fez, com sistema, resultado e duração. O trace HTTP grava as requisições ao SAP e se desliga sozinho depois de dez minutos sem nenhuma.</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="../media/console/pt-BR-settings.webp" width="2240" height="1260" alt="Página de configurações com as ferramentas ligadas, a chave de somente leitura e a de auditoria" /></div><figcaption><b>Um lugar para as opções do servidor</b>Somente leitura em todos os sistemas com um botão, os toolsets publicados e o início junto com o computador.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
   <section id="setup">
     <div class="wrap">
-      <h2>Instalação em três passos.</h2>
-      <p class="intro">Três passos, todos dentro de um chat. Você precisa de Node.js 22.12 ou mais recente e de um navegador Chromium (Chrome ou Edge) para o login no SAP. A versão completa, com caminhos do Windows e os logs do host, está no <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md#instalação">README</a>.</p>
+      <h2>Instale em três passos.</h2>
+      <p class="intro">Você precisa de acesso ao sistema SAP, o mesmo do Eclipse ADT, e de um navegador Chromium (Chrome ou Edge) para a entrada. A versão longa está no <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md#instalação">README</a>.</p>
       <div class="steps">
         <div class="step">
-          <div><h3>Instale o plugin</h3><p>Um único plugin traz o servidor e um guia de configuração que o agente segue, na aba Code ou no Cowork do aplicativo Claude (o terminal também serve). O caminho mais fácil é colar a frase ao lado num chat; o agente executa os comandos e pede sua aprovação antes de cada um.</p></div>
+          <div><h3>Baixe e abra</h3><p>Um arquivo por computador. O aplicativo traz o próprio Node.js e também funciona como servidor MCP.</p></div>
           <div>
-            <div class="say"><p class="said">Instale o plugin do abap-adt-mcp a partir do marketplace williansaez/abap-adt-mcp, usando plugin marketplace add e depois plugin install, e me avise quando eu precisar recarregar.</p><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button></div>
-            <p class="or">Ou faça você mesmo:</p>
+            <div class="get" role="group" aria-label="Arquivos de instalação">
+              <a data-os="mac" href="https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-arm64.dmg"><b>Baixar para Mac</b><small>Apple silicon · .dmg</small></a>
+              <a data-os="mac-intel" href="https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-x64.dmg"><b>Baixar para Mac</b><small>Intel · .dmg</small></a>
+              <a data-os="win" href="https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip"><b>Baixar para Windows</b><small>x64 · .zip</small></a>
+            </div>
             <ul class="paths">
-              <li><b>Aba Code (ou terminal):</b> digite os três comandos abaixo na caixa do chat, um de cada vez.</li>
-              <li><b>Cowork:</b> Customize, Plugins, Add, Add marketplace, digite <code>williansaez/abap-adt-mcp</code> e clique em Add no plugin.</li>
+              <li><b>Mac:</b> abra a imagem de disco e arraste <b>ABAP ADT MCP</b> para Aplicativos.</li>
+              <li><b>Windows:</b> extraia o zip e execute o programa de instalação que está dentro. Ele ainda não é assinado: quando o SmartScreen mostrar "O Windows protegeu o computador", clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</li>
             </ul>
-            <div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>/plugin marketplace add williansaez/abap-adt-mcp
-/plugin install abap-adt-mcp@abap-adt-mcp
-/reload-plugins</code></pre></div>
           </div>
         </div>
         <div class="step">
-          <div><h3>Diga qual é o sistema SAP</h3><p>No mesmo chat, informe o endereço e o mandante. O guia de configuração grava <code>~/.abap-adt-mcp/systems.json</code>, começando somente leitura, e pede que você execute <code>/reload-plugins</code>. Enquanto esse arquivo não existir, o servidor só responde <code>listSystems</code> e <code>healthcheck</code>, os dois dizendo o que falta. No S/4HANA Cloud seu usuário precisa da função de negócio de desenvolvedor que já tem para o Eclipse ADT; on-premise, <code>/sap/bc/adt</code> precisa estar ativo na <code>SICF</code>.</p></div>
-          <div>
-            <div class="say"><p class="said">Configure o abap-adt-mcp para o meu sistema SAP DEV em https://myXXXXXX.s4hana.cloud.sap, mandante 080, com login pelo navegador, começando somente leitura.</p><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button></div>
-            <p class="or">Ou escreva o arquivo você mesmo. Remova a linha <code>policy</code> quando quiser que o modelo crie, edite e ative dentro das suas autorizações SAP:</p>
-            <div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre><code>{
-  <span class="k">"DEV"</span>: {
-    <span class="k">"url"</span>: <span class="s">"https://myXXXXXX.s4hana.cloud.sap"</span>,
-    <span class="k">"client"</span>: <span class="s">"080"</span>,
-    <span class="k">"authType"</span>: <span class="s">"sso"</span>,
-    <span class="k">"default"</span>: true,
-    <span class="k">"policy"</span>: { <span class="k">"readOnly"</span>: true }
-  }
-}</code></pre></div>
-          </div>
+          <div><h3>Ligue a sua ferramenta, cadastre os sistemas</h3><p>As duas coisas acontecem no console, sem editar arquivo de configuração.</p></div>
+          <ul class="paths">
+            <li>Ligue o Claude Desktop, o Claude Code ou o Codex, depois feche e reabra a ferramenta. Outros hosts registram o servidor à mão: veja <a href="#install">outras formas de instalar</a>.</li>
+            <li><b>Adicionar sistema</b> pede um nome, o endereço e o mandante. <b>Importar do SAP Logon</b> lê esses dados do SAP GUI.</li>
+            <li>Em <b>O que o agente pode fazer</b>, informe os pacotes que o agente pode alterar, ou deixe o sistema somente leitura.</li>
+          </ul>
         </div>
         <div class="step">
-          <div><h3>Diga olá</h3><p>Depois de recarregar, abra um chat novo. O modelo chama <code>listSystems</code>, <code>login</code> (uma janela do navegador aparece uma vez para SSO), <code>searchObject</code> e <code>getObjectSource</code>. Quando o código-fonte voltar, está pronto.</p></div>
+          <div><h3>Diga olá</h3><p>Abra uma conversa nova na sua ferramenta. O agente chama <code>listSystems</code>, <code>login</code> (uma janela do navegador aparece uma vez), <code>searchObject</code> e <code>getObjectSource</code>. Quando o código-fonte voltar, está pronto.</p></div>
           <div class="say"><p class="said">Liste meus sistemas SAP, faça login no DEV e mostre o código-fonte da classe CL_ABAP_CHAR_UTILITIES.</p><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button></div>
         </div>
       </div>
-      <p class="note">Se as ferramentas SAP não aparecerem, rode <code>npx -y abap-adt-mcp --check</code> num terminal: uma linha por verificação, Node, o arquivo de sistemas, cada sistema por HTTPS e o navegador. Depois leia o log MCP do host: <code>spawn npx ENOENT</code> significa Node.js ausente; nenhuma janela do navegador significa que nenhum Chromium foi encontrado (<code>SAP_BROWSER_PATH</code> indica um); on-premise, <code>/sap/bc/adt</code> precisa estar ativo na <code>SICF</code>. A <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md#solução-de-problemas">lista de solução de problemas</a> tem o resto.</p>
+      <p class="note">Se as ferramentas SAP não aparecerem, feche e reabra a ferramenta e confira o botão dela em <b>Configurações</b>, no console. A página <b>Registros</b> mostra cada chamada que chegou ao servidor. On-premise, <code>/sap/bc/adt</code> precisa estar ativo na <code>SICF</code>. A <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md#solução-de-problemas">lista de solução de problemas</a> tem o resto.</p>
     </div>
   </section>
 
@@ -301,14 +356,14 @@
     <div class="wrap two">
       <div>
         <h2>As salvaguardas vivem no servidor, não no host.</h2>
-        <p class="intro">O bloco <code>policy</code> de um destino é avaliado no servidor antes da chamada SAP da ferramenta, independentemente do que o host aprova. As recusas voltam como <code>kind: "policyDenied"</code> nomeando a barreira. Um destino sem policy é totalmente gravável dentro das suas autorizações SAP e não lê dados de tabelas até você permitir.</p>
+        <p class="intro">No console você define os limites por sistema em <b>O que o agente pode fazer</b>; no arquivo, eles são o bloco <code>policy</code>. O servidor os avalia antes da chamada da ferramenta ao SAP, seja o que for que o host aprove. As recusas voltam como <code>kind: "policyDenied"</code>, com o nome da regra. Um sistema sem política é gravável em tudo o que as suas autorizações SAP permitem e não lê dados de tabela até você liberar.</p>
         <div class="deny-card">{
   <i>"kind"</i>: <b>"policyDenied"</b>,
   <i>"gate"</i>: "readOnly",
   <i>"destination"</i>: "PRD",
   <i>"hint"</i>: "PRD é readOnly; a escrita foi recusada antes de qualquer chamada SAP"
 }</div>
-        <p class="note">Além disso: segredos ficam em <code>${env:VAR}</code>, o TLS permanece ligado por destino, toda chamada vai para um log de auditoria com ferramenta, destino, resultado e barreira, e as mensagens de erro passam por redação. Conteúdo vindo do SAP é entrada não confiável; use um host que pergunte antes de chamadas destrutivas.</p>
+        <p class="note">Além disso: as senhas que você digita vão para as Chaves no Mac e para o armazenamento protegido no Windows, nunca para o arquivo; o TLS fica ligado por sistema; cada chamada entra em um registro de auditoria com ferramenta, sistema, resultado e regra; as mensagens de erro passam por uma etapa que remove segredos. Conteúdo vindo do SAP é entrada não confiável; use um host que pergunte antes de chamadas destrutivas.</p>
       </div>
       <div>
         <table>
@@ -333,39 +388,42 @@
       <h2>Veja funcionar nos problemas que você tem de verdade.<sup class="fn" aria-hidden="true">*</sup></h2>
       <p class="intro">Um dump às três da manhã, vinte e sete achados do ATC numa sexta-feira, uma ordem de transporte que ninguém quer liberar, uma classe que ainda precisa do seu teste, código que tem de sobreviver ao S/4HANA Cloud. Escolha o que mais parece a sua semana.</p>
       <div class="films">
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/launch.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-launch.mp4" aria-label="Vídeo de lançamento"><track kind="captions" srclang="en" label="English" src="../media/brag/launch.vtt" /></video></div><figcaption><b>Seu sistema SAP agora aceita prompts.</b>Hosts, servidor e sistemas em um diagrama, quatro capacidades, a recusa em PRD, a linha de instalação.</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/dumps.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-dumps.mp4" aria-label="Dumps"><track kind="captions" srclang="en" label="English" src="../media/brag/dumps.vtt" /></video></div><figcaption><b>Um dump às 03:12.</b><code>dumps</code>, <code>dumpDetails</code>, a linha, a correção, ativada e testada.</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/atc.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-atc.mp4" aria-label="Quickfixes do ATC"><track kind="captions" srclang="en" label="English" src="../media/brag/atc.vtt" /></video></div><figcaption><b>27 achados do ATC em ZFIN.</b>19 quickfixes determinísticos aplicados, isenções pedidas com um aprovador humano.</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/transport.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-transport.mp4" aria-label="Revisão de transporte"><track kind="captions" srclang="en" label="English" src="../media/brag/transport.vtt" /></video></div><figcaption><b>DEVK900123 pode ser liberada?</b>Diff unificado, um mandante fixo no código, corrigido, testado, liberada só com a sua palavra.</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/create.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-create.mp4" aria-label="Criar com testes"><track kind="captions" srclang="en" label="English" src="../media/brag/create.vtt" /></video></div><figcaption><b>Classe nova. Teste novo. Uma frase.</b>Validar, transporte, criar, ativar, testar; a mesma frase em PRD é recusada.</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/cloud.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-cloud.mp4" aria-label="Prontidão ABAP Cloud"><track kind="captions" srclang="en" label="English" src="../media/brag/cloud.vtt" /></video></div><figcaption><b>Vai rodar no S/4HANA Cloud?</b><code>apiReleaseState</code> classifica cada objeto SAP, nomeia o sucessor, depois a reescrita.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/launch.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-launch.mp4" aria-label="Vídeo de lançamento"><track kind="captions" srclang="en" label="English" src="../media/brag/launch.vtt" /></video></div><figcaption><b>Seu sistema SAP agora aceita prompts.</b>O console, depois hosts, servidor e sistemas em um diagrama, quatro capacidades e a recusa em PRD.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/dumps.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-dumps.mp4" aria-label="Dumps"><track kind="captions" srclang="en" label="English" src="../media/brag/dumps.vtt" /></video></div><figcaption><b>Um dump às 03:12.</b><code>dumps</code>, <code>dumpDetails</code>, a linha, a correção, ativada e testada.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/atc.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-atc.mp4" aria-label="Quickfixes do ATC"><track kind="captions" srclang="en" label="English" src="../media/brag/atc.vtt" /></video></div><figcaption><b>27 achados do ATC em ZFIN.</b>19 quickfixes determinísticos aplicados, isenções pedidas com um aprovador humano.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/transport.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-transport.mp4" aria-label="Revisão de transporte"><track kind="captions" srclang="en" label="English" src="../media/brag/transport.vtt" /></video></div><figcaption><b>DEVK900123 pode ser liberada?</b>Diff unificado, um mandante fixo no código, corrigido, testado, liberada só com a sua palavra.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/create.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-create.mp4" aria-label="Criar com testes"><track kind="captions" srclang="en" label="English" src="../media/brag/create.vtt" /></video></div><figcaption><b>Classe nova. Teste novo. Uma frase.</b>Validar, transporte, criar, ativar, testar; a mesma frase em PRD é recusada.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/cloud.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-cloud.mp4" aria-label="Prontidão ABAP Cloud"><track kind="captions" srclang="en" label="English" src="../media/brag/cloud.vtt" /></video></div><figcaption><b>Vai rodar no S/4HANA Cloud?</b><code>apiReleaseState</code> classifica cada objeto SAP, nomeia o sucessor, depois a reescrita.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/logpoints.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-logpoints.mp4" aria-label="Logpoints dinâmicos"><track kind="captions" srclang="en" label="English" src="../media/brag/logpoints.vtt" /></video></div><figcaption><b>Empresa errada. Só no job noturno.</b><code>logpointCreate</code> registra uma variável no programa em execução, sem alterar o código; o valor vazio é o erro.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/compare.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-compare.mp4" aria-label="Comparar sistemas"><track kind="captions" srclang="en" label="English" src="../media/brag/compare.vtt" /></video></div><figcaption><b>Funciona em DEV. Falha em QAS.</b><code>compareSystems</code> compara uma classe entre dois sistemas e acha a ordem de transporte que nunca saiu de DEV.</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="../media/brag/rap.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-rap.mp4" aria-label="Gerador RAP"><track kind="captions" srclang="en" label="English" src="../media/brag/rap.vtt" /></video></div><figcaption><b>Entra uma tabela. Sai um app Fiori.</b>O gerador RAP mostra os nove objetos antes de criar qualquer um; depois gera, ativa e publica.</figcaption></figure>
       </div>
     </div>
   </section>
 
   <section id="tools">
     <div class="wrap">
-      <h2>191 ferramentas, 16 conjuntos.</h2>
-      <p class="intro">Esquemas de ferramentas custam contexto. <code>MCP_TOOLSETS=focused</code> publica as 124 ferramentas de desenvolvimento do dia a dia; <code>all</code> acrescenta debugger, traces, abapGit, RAP, serviços, refatoração e discovery. A referência por ferramenta, com parâmetros e anotações de leitura/destrutiva, está em <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
+      <h2>194 ferramentas, 16 toolsets.</h2>
+      <p class="intro">Esquemas de ferramentas custam contexto, por isso você escolhe os toolsets: no console, em <b>Configurações</b>, ou com <code>MCP_TOOLSETS</code>. <code>focused</code> publica as 127 ferramentas de desenvolvimento do dia a dia; <code>all</code> acrescenta depurador, traces, abapGit, RAP, serviços, refatoração e descoberta. A referência por ferramenta, com parâmetros e anotações de leitura ou destrutiva, está em <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/TOOLS.md">docs/TOOLS.md</a>.</p>
       <ul class="toolsets">
-        <li class="f"><b>core</b><i>6 · destinos, saúde, sessão</i></li>
+        <li class="f"><b>core</b><i>8 · destinos, saúde, sessão</i></li>
         <li class="f"><b>source</b><i>16 · ler, escrever, bloquear, diff</i></li>
-        <li class="f"><b>objects</b><i>27 · pesquisar, navegar, criar, ativar</i></li>
-        <li class="f"><b>transports</b><i>18 · ordens de transporte</i></li>
+        <li class="f"><b>objects</b><i>31 · pesquisar, navegar, criar, ativar</i></li>
+        <li class="f"><b>transports</b><i>21 · ordens de transporte</i></li>
         <li class="f"><b>analysis</b><i>16 · sintaxe, completação, apiReleaseState, runSnippet</i></li>
         <li class="f"><b>tests</b><i>4 · ABAP Unit</i></li>
         <li class="f"><b>atc</b><i>14 · execuções, quickfixes, isenções</i></li>
         <li class="f"><b>data</b><i>10 · DDIC, tableContents, runQuery</i></li>
-        <li class="f"><b>runtime</b><i>3 · feeds, dumps</i></li>
+        <li class="f"><b>runtime</b><i>7 · dumps, logpoints, feeds</i></li>
         <li><b>discovery</b><i>7 · descoberta ADT, detalhes de features</i></li>
         <li><b>refactoring</b><i>8 · renomear, extrair método, mudar pacote</i></li>
-        <li><b>rap</b><i>8 · geração RAP</i></li>
-        <li><b>services</b><i>4 · serviços de negócio</i></li>
+        <li><b>rap</b><i>10 · geração RAP</i></li>
+        <li><b>services</b><i>10 · serviços de negócio</i></li>
         <li><b>git</b><i>10 · abapGit</i></li>
         <li><b>debugger</b><i>13 · breakpoints, pilha, variáveis</i></li>
         <li><b>traces</b><i>9 · traces de SQL e de runtime</i></li>
       </ul>
-      <p class="legend"><b>●</b> no preset focused (124 ferramentas). As outras 67 vêm com MCP_TOOLSETS=all.</p>
+      <p class="legend"><b>●</b> no preset focused (127 ferramentas). As outras 67 vêm com MCP_TOOLSETS=all.</p>
       <div class="compare">
         <div>
           <h3>Este servidor</h3>
@@ -384,7 +442,7 @@
     <div class="wrap">
       <h2>Outras formas de instalar.</h2>
       <div class="ways">
-        <div><h3>Sem o plugin</h3><p>Para o chat do Claude Desktop, Cursor, Cline, VS Code com Copilot ou Claude Code sem plugins. No Claude Code é a linha única; nos outros, o JSON (no Claude Desktop em Settings, Developer, Edit Config, depois um reinício; o VS Code chama o mapa de <code>servers</code>). Escreva o <code>systems.json</code> como no passo 2.</p>
+        <div><h3>Com npx, sem o aplicativo</h3><p>Para VS Code com Copilot, Cursor, Cline e outros hosts, para servidores e para o transporte RFC. Precisa do Node.js 22.12 ou mais recente. O Claude Code usa a linha única; os outros usam o JSON (o VS Code chama o mapa de <code>servers</code>). Escreva o <code>systems.json</code> como mostra o <a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md#1-descreva-os-seus-sistemas-sap">README</a>.</p>
 <div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>claude mcp add abap-adt-mcp \
   -e SAP_SYSTEMS_FILE=$HOME/.abap-adt-mcp/systems.json \
   -- npx -y abap-adt-mcp</code></pre></div>
@@ -400,6 +458,9 @@
     }
   }
 }</code></pre></div></div>
+        <div><h3>Plugin do Claude Code</h3><p>Registra o servidor e instala as duas skills do agente. Digite os comandos na caixa da conversa, um de cada vez.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>/plugin marketplace add williansaez/abap-adt-mcp
+/plugin install abap-adt-mcp@abap-adt-mcp
+/reload-plugins</code></pre></div></div>
         <div><h3>Contêiner</h3><p>Construído a partir de <code>node:22-alpine</code>, roda como o usuário sem privilégios <code>node</code>, publicado no GHCR a cada release. O SSO por navegador precisa de um navegador local; destinos <code>basic</code> e <code>oauth</code> funcionam dentro do contêiner.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>docker run -i --rm \
   -v "$PWD/systems.json:/config/systems.json:ro" \
   -e SAP_SYSTEMS_FILE=/config/systems.json \
@@ -415,11 +476,9 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
 
   <section class="close" id="start">
     <div class="wrap">
-      <h2>A um prompt da sua primeira ativação.</h2>
-      <p class="intro">Instale o plugin, diga qual é o sistema, diga olá. O primeiro chat já lê uma classe; as salvaguardas decidem o que ele pode escrever.</p>
-      <div class="install">
-        <a class="btn" href="https://github.com/williansaez/abap-adt-mcp">Ler o README no GitHub</a>
-      </div>
+      <h2>Baixe, ligue a sua ferramenta, diga olá.</h2>
+      <p class="intro">A primeira conversa já lê uma classe. A sua política decide o que o agente pode gravar.</p>
+      <p class="getnote"><a href="https://github.com/williansaez/abap-adt-mcp">Ler o README no GitHub</a></p>
     </div>
   </section>
   </main>
@@ -434,10 +493,10 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
         <li><a href="https://github.com/williansaez/abap-adt-mcp/blob/main/CHANGELOG.md">Changelog</a></li>
         <li><a href="https://github.com/williansaez/abap-adt-mcp/blob/main/docs/i18n/README.pt-BR.md">README (Português)</a></li>
       </ul>
-      <p>MIT. Construído sobre <a href="https://github.com/marcellourbani/abap-adt-api">abap-adt-api</a> de Marcello Urbani; começou a partir do servidor <code>mcp-abap-abap-adt-api</code> de mario-andreschak. Contribuições de João Gementi (<code>sso2</code>) e Alexandre Leite (autenticação on-premise). Se o projeto economiza seu tempo, você pode <a href="https://github.com/sponsors/williansaez">patrocinar o autor</a>.</p>
       <p class="fine">* Todos os nomes em tela são fictícios (ZCL_ORDER_SERVICE, DEVK900123, DEV, PRD); nenhum sistema de cliente aparece nos filmes. Filmes feitos com Hyperframes. Música: Happy Beats / Business Moves, de ende.app. Efeitos sonoros: Kenney (CC0).</p>
     </div>
   </footer>
+  <a class="fab" href="#setup">Baixar</a>
   <span class="sr" aria-live="polite" id="live"></span>
 
   <script>
@@ -453,6 +512,17 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
         timer = setTimeout(() => { btn.dataset.state = "idle"; btn.textContent = idle; live.textContent = ""; }, 2200);
       });
     });
+    // The download for this computer comes first and stands out. Only Chromium tells a Mac's chip; without it both Mac files stand out.
+    const lead = (keys) => document.querySelectorAll(".get").forEach((g) => keys.slice().reverse().forEach((k) => { const a = g.querySelector('[data-os="' + k + '"]'); a.classList.add("primary"); g.prepend(a); g.classList.toggle("one", keys.length === 1); }));
+    if (/Win/.test(navigator.platform)) lead(["win"]);
+    else if (/Mac/.test(navigator.platform) && !navigator.maxTouchPoints) {
+      const both = ["mac", "mac-intel"], ua = navigator.userAgentData;
+      if (ua && ua.getHighEntropyValues) ua.getHighEntropyValues(["architecture"]).then((v) => lead(v.architecture === "arm" ? ["mac"] : v.architecture === "x86" ? ["mac-intel"] : both), () => lead(both));
+      else lead(both);
+    }
+    // The floating button leads to the downloads and steps aside while they are on screen.
+    const fab = document.querySelector(".fab");
+    new IntersectionObserver((e) => fab.classList.toggle("off", e[0].isIntersecting)).observe(document.querySelector("#setup .get"));
     const players = document.querySelectorAll("video");
     players.forEach((v) => v.addEventListener("play", () => players.forEach((o) => { if (o !== v) o.pause(); })));
   </script>

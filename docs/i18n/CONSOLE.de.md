@@ -33,28 +33,15 @@ Server, die vor dieser Version gestartet wurden, brauchen nach einer Änderung w
 
 Der Server schreibt standardmäßig ein Audit-Protokoll in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` schaltet es ab). Die Konsole liest es und den ADT-Trace (`MCP_ADT_TRACE_FILE`) und exportiert eine Fassung für den Support nur mit Metadaten: ohne Argumente, Header oder Inhalte, SAP-Benutzer und Hosts verborgen. Leeren geht nur in einer Konsole, die Sie selbst geöffnet haben.
 
-## Eigenständige ausführbare Datei
+## Die Anwendung
 
-Ein Befehl lädt die ausführbare Datei aus dem neuesten Release, prüft sie gegen `SHA256SUMS`, legt die Verknüpfungen an und öffnet die Konsole. Zum Aktualisieren führen Sie ihn erneut aus.
+Das [neueste Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) hat drei Downloads; `SHA256SUMS` listet ihre Prüfsummen:
 
-Mac (Terminal):
+- **Mac:** [`abap-adt-mcp-mac-arm64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-arm64.dmg) für Apple Silicon, [`abap-adt-mcp-mac-x64.dmg`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-x64.dmg) für Intel. Das Disk-Image öffnen, **ABAP ADT MCP** in den Ordner Programme ziehen und öffnen. Die Anwendung ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.
+- **Windows:** [`abap-adt-mcp-win-x64.zip`](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Entpacken Sie die Datei und führen Sie das Setup-Programm darin aus. Es installiert für Ihren Benutzer, ohne Administratorrechte. Es ist noch nicht signiert: SmartScreen zeigt "Der Computer wurde durch Windows geschützt": klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.sh | sh
-```
+Die Anwendung bringt ihr eigenes Node mit und arbeitet auch als MCP-Server. Zum Aktualisieren installieren Sie den neueren Download über den alten. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
 
-Windows: Laden Sie das [Setup-Programm](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-setup-win-x64.exe) herunter und führen Sie es aus. Oder in PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/williansaez/abap-adt-mcp/main/install.ps1 | iex
-```
-
-Blockiert Ihr Unternehmen diese Befehle, laden Sie die Datei wie unten beschrieben von Hand herunter.
-
-Ist Node nicht installiert, laden Sie die ausführbare Datei für Ihr System vom [neuesten Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) herunter (`abap-adt-mcp-mac-arm64.dmg`, `abap-adt-mcp-mac-x64.dmg` oder `abap-adt-mcp-setup-win-x64.exe`; `SHA256SUMS` listet die Prüfsummen). Sie bringt ihr eigenes Node mit, braucht keine Administratorrechte und arbeitet auch als MCP-Server. Der Transport `rfc` ist nicht enthalten; dafür nutzen Sie das npm-Paket.
-
-- **Mac:** das Disk-Image öffnen, **ABAP ADT MCP** in den Ordner Programme ziehen und öffnen. Die Anwendung ist von Apple signiert und notarisiert, Gatekeeper öffnet sie ohne Warnung.
-- **Windows:** das Setup-Programm ausführen. Es ist noch nicht signiert: SmartScreen zeigt "Der Computer wurde durch Windows geschützt": klicken Sie auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 - `abap-adt-mcp install` kopiert die Datei nach `~/.abap-adt-mcp/bin/` und legt die Verknüpfungen "ABAP ADT MCP" an, die die Konsole öffnen.
 - `abap-adt-mcp uninstall` entfernt diese Verknüpfungen.
 

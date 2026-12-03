@@ -4,19 +4,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0b1220" />
+  <meta name="theme-color" content="#ffffff" />
   <title>{{title}}</title>
   <meta name="description" content="{{metaDescription}}" />
   <link rel="canonical" href="{{canonical}}" />
   {{alternates}}
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="{{base}}media/icon.svg" />
+  <link rel="apple-touch-icon" href="{{base}}media/icon-180.png" />
+  <link rel="preload" as="font" type="font/woff2" href="{{base}}media/fonts/montserrat-latin.woff2" crossorigin />
   <style>
+    @font-face { font-family: Montserrat; font-weight: 400 900; font-display: swap; src: url("{{base}}media/fonts/montserrat-latin.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 400 700; font-display: swap; src: url("{{base}}media/fonts/jetbrains-mono-latin.woff2") format("woff2"); }
     :root {
-      --bg: #0b1220; --panel: #101a2b; --panel-2: #0d1626; --line: #22324d; --line-2: #2d4066;
-      --text: #e6edf3; --soft: #c9d4e5; --muted: #8b9bb4; --accent: #4db1ff; --accent-deep: #1d5aa6;
-      --ok: #3fb950; --deny: #f0883e; --prompt: #ffd9c9;
+      --bg: #ffffff; --panel: #f5f5f2; --panel-2: #fafaf8; --line: #e0e0db; --line-2: #c9c9c2;
+      --text: #16161a; --soft: #33333a; --muted: #6b6b74; --accent: #b35600; --accent-deep: #f3d9b8;
+      --ok: #1a7f37; --deny: #c4301c; --prompt: #8a3a14;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       --sans: Montserrat, system-ui, sans-serif;
       --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -25,23 +27,23 @@
       --navh: 64px;
     }
     * { box-sizing: border-box; }
-    html { color-scheme: dark; scroll-behavior: smooth; scroll-padding-top: calc(var(--navh) + 20px); }
+    html { color-scheme: light; scroll-behavior: smooth; scroll-padding-top: calc(var(--navh) + 20px); }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 17px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-    ::selection { background: rgba(77,177,255,0.32); color: #fff; }
+    ::selection { background: rgba(179,86,0,0.25); color: var(--text); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
     ::-webkit-scrollbar { width: 12px; height: 12px; }
     ::-webkit-scrollbar-track { background: var(--bg); }
     ::-webkit-scrollbar-thumb { background: var(--line-2); border: 3px solid var(--bg); border-radius: 8px; }
     @supports (scrollbar-color: red blue) { html { scrollbar-color: var(--line-2) var(--bg); } }
-    a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: rgba(77,177,255,0.45); }
+    a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; text-decoration-color: rgba(179,86,0,0.45); }
     a:hover { text-decoration-color: var(--accent); }
     code, kbd, pre { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
-    code { font-size: 0.88em; color: var(--soft); background: rgba(139,155,180,0.10); padding: 0.1em 0.4em; border-radius: 5px; }
+    code { font-size: 0.88em; color: var(--soft); background: rgba(107,107,116,0.10); padding: 0.1em 0.4em; border-radius: 5px; }
     pre { margin: 0; padding: 18px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; font-size: 14px; line-height: 1.6; color: var(--soft); }
     pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
     pre .k { color: var(--accent); } pre .s { color: var(--prompt); } pre .c { color: var(--muted); }
     .code { position: relative; }
-    .code pre { padding-right: 110px; }
+    .code pre { padding: 52px 22px 18px; }
     .code .copy { position: absolute; top: 10px; right: 10px; }
     .code + .code { margin-top: 12px; }
     h1, h2, h3 { font-weight: 900; letter-spacing: -0.02em; line-height: 1.05; margin: 0; text-wrap: balance; }
@@ -54,11 +56,11 @@
     .skip:focus { top: 12px; }
     .wrap { width: min(1360px, 100% - 2 * var(--gutter)); margin-inline: auto; }
     .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-    .bg .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(139,155,180,0.28) 1px, transparent 1.2px); background-size: 40px 40px; opacity: 0.5; mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); }
-    .bg .glow { position: absolute; left: -30vw; top: -20vh; width: 90vw; height: 90vw; max-width: 1400px; max-height: 1400px; border-radius: 50%; background: radial-gradient(circle, #1d5aa6 0%, rgba(29,90,166,0.35) 38%, rgba(11,18,32,0) 70%); opacity: 0.2; }
-    .bg .glow2 { position: absolute; right: -25vw; top: 30vh; width: 70vw; height: 70vw; max-width: 1100px; max-height: 1100px; border-radius: 50%; background: radial-gradient(circle, rgba(77,177,255,0.5) 0%, rgba(77,177,255,0) 65%); opacity: 0.12; }
+    .bg .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(107,107,116,0.28) 1px, transparent 1.2px); background-size: 40px 40px; opacity: 0.5; mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 60vh, transparent 130vh); }
+    .bg .glow { position: absolute; left: -30vw; top: -20vh; width: 90vw; height: 90vw; max-width: 1400px; max-height: 1400px; border-radius: 50%; background: radial-gradient(circle, #f3d9b8 0%, rgba(243,217,184,0.35) 38%, rgba(255,255,255,0) 70%); opacity: 0.2; }
+    .bg .glow2 { position: absolute; right: -25vw; top: 30vh; width: 70vw; height: 70vw; max-width: 1100px; max-height: 1100px; border-radius: 50%; background: radial-gradient(circle, rgba(179,86,0,0.5) 0%, rgba(179,86,0,0) 65%); opacity: 0.12; }
 
-    nav.top { position: sticky; top: 0; z-index: 10; background: rgba(11,18,32,0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(34,50,77,0.7); }
+    nav.top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,0.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(224,224,219,0.7); }
     nav.top .wrap { display: flex; align-items: center; gap: 20px; height: var(--navh); }
     nav.top ul { margin-left: auto; }
     .wordmark { font-family: var(--mono); font-weight: 700; font-size: 15px; color: var(--accent); display: flex; align-items: center; gap: 10px; text-decoration: none; white-space: nowrap; flex: none; }
@@ -70,9 +72,9 @@
     nav.top ul a { font-size: 14px; font-weight: 700; color: var(--soft); text-decoration: none; padding: 10px 0; border-bottom: 2px solid transparent; display: inline-block; }
     nav.top ul a:hover { color: var(--text); border-bottom-color: var(--accent); }
     nav.top ul a.gh { color: var(--accent); }
-    .langs { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+    .langs { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; flex: none; }
     .langs a, .langs .cur { padding: 14px 12px; color: var(--muted); text-decoration: none; border: 0; border-right: 1px solid var(--line-2); font-size: 12px; font-weight: 700; display: inline-block; line-height: 1; }
-    .langs a:hover { color: var(--text); background: rgba(77,177,255,0.08); }
+    .langs a:hover { color: var(--text); background: rgba(179,86,0,0.08); }
     .langs .cur { color: var(--bg); background: var(--accent); }
     .langs > :last-child { border-right: 0; }
 
@@ -83,17 +85,41 @@
     .hero h1 em { font-style: normal; color: var(--accent); }
     .hero .lede { margin-top: 24px; font-size: clamp(1.02rem, 1.4vw, 1.2rem); color: var(--soft); }
     .install { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .chip { display: inline-flex; align-items: center; gap: 14px; padding: 12px 12px 12px 20px; border: 2px solid var(--accent); border-radius: 12px; font: 700 18px/1 var(--mono); color: var(--accent); background: rgba(77,177,255,0.06); }
-    .copy { font: 700 12px/1 var(--sans); color: var(--accent); background: rgba(11,18,32,0.7); border: 1px solid var(--line-2); border-radius: 8px; padding: 13px 12px; min-width: 96px; text-align: center; cursor: pointer; transition: background 200ms, border-color 200ms, color 200ms; }
-    .copy:hover { background: rgba(77,177,255,0.12); border-color: var(--accent); }
+    .chip { display: inline-flex; align-items: center; gap: 14px; padding: 12px 12px 12px 20px; border: 2px solid var(--accent); border-radius: 12px; font: 700 18px/1 var(--mono); color: var(--accent); background: rgba(179,86,0,0.06); }
+    .copy { font: 700 12px/1 var(--sans); color: var(--accent); background: rgba(255,255,255,0.7); border: 1px solid var(--line-2); border-radius: 8px; padding: 13px 12px; min-width: 96px; text-align: center; cursor: pointer; transition: background 200ms, border-color 200ms, color 200ms; }
     .copy[data-state="done"] { color: var(--ok); border-color: var(--ok); }
     .btn { display: inline-flex; align-items: center; padding: 14px 18px; border-radius: 12px; font-weight: 700; font-size: 15px; text-decoration: none; border: 1px solid var(--line-2); color: var(--text); background: var(--panel); transition: border-color 200ms, transform 300ms var(--ease-out); }
     .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .get { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .get a { display: inline-flex; flex-direction: column; gap: 6px; padding: 14px 22px 13px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); text-decoration: none; transition: border-color 160ms, transform 160ms var(--ease-out), background 160ms; }
+    .get a b { font-size: 16px; font-weight: 700; line-height: 1.1; }
+    .get a small { font: 700 13px/1 var(--mono); color: var(--soft); }
+    .get a.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+    .get a.primary small { color: #fff; }
+    .fab { position: fixed; right: 24px; bottom: 24px; z-index: 9; padding: 15px 22px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; line-height: 1; text-decoration: none; box-shadow: 0 12px 32px -12px rgba(0,0,0,0.5); transition: opacity 200ms, visibility 200ms, background 160ms, transform 160ms var(--ease-out); }
+    .fab.off { opacity: 0; visibility: hidden; }
+    @media (hover: hover) and (pointer: fine) {
+      .get a:hover { border-color: var(--accent); }
+      .get a.primary:hover, .fab:hover { background: #9a4a00; }
+      .copy:hover { background: rgba(179,86,0,0.12); border-color: var(--accent); }
+    }
+    .get a:active, .copy:active, .fab:active { transform: scale(0.98); }
+    .getnote { margin-top: 14px; font-size: 14px; color: var(--muted); }
+    .shot { margin: 0; }
+    .shot .frame { border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2); background: #fff; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.35); }
+    .shot img { display: block; width: 100%; height: auto; }
+    .proofs { margin: 36px 0 0; }
+    .proofs div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(16px, 3vw, 48px); padding: 24px 0; border-top: 1px solid var(--line); align-items: baseline; }
+    .proofs dt { font-size: clamp(1.2rem, 1.9vw, 1.55rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+    .proofs dd { margin: 0; color: var(--soft); max-width: var(--measure); }
+    .screens { margin-top: 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 28px; }
+    .screens .frame { aspect-ratio: 16 / 9; display: flex; align-items: center; }
+    .screens figcaption { margin-top: 14px; font-size: 15px; color: var(--soft); max-width: 52ch; }
+    .screens figcaption b { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
     .facts { margin-top: 30px; font-family: var(--mono); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 26px; }
     .facts b { color: var(--soft); font-weight: 700; }
-    .player { position: relative; border-radius: 14px; overflow: hidden; background: #060b14; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.85); transition: transform 500ms var(--ease-out); }
-    .player:hover, .player:focus-within { transform: translateY(-3px); }
-    .player video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; background: #060b14; }
+    .player { position: relative; border-radius: 14px; overflow: hidden; background: #111114; box-shadow: 0 30px 80px -40px rgba(0,0,0,0.35); }
+    .player video { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; background: #111114; }
     .hero figure { margin: 0; }
     .hero figcaption { margin-top: 12px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
@@ -113,20 +139,23 @@
     .step h3 { font-size: 1.5rem; font-weight: 900; }
     .step p { margin-top: 12px; color: var(--soft); font-size: 16px; }
     .step .or { margin-top: 20px; font-size: 15px; color: var(--soft); }
+    .step .get { margin-top: 0; }
+    .step .get + .paths { margin-top: 20px; }
+    .step > .paths { margin-top: 4px; }
     .step .paths { margin: 10px 0 0; padding-left: 1.2em; color: var(--soft); font-size: 15.5px; display: grid; gap: 8px; }
     .step .paths + .code, .step .or + .code { margin-top: 14px; }
     .step .say .said { margin: 0; color: inherit; font-size: inherit; }
     .step .say .copy { display: block; margin-top: 16px; }
-    .step .say { font-size: 20px; line-height: 1.45; color: var(--prompt); background: rgba(217,119,87,0.16); border: 2px solid rgba(217,119,87,0.5); border-radius: 18px 18px 18px 6px; padding: 22px 26px; max-width: none; }
+    .step .say { font-size: 20px; line-height: 1.45; color: var(--text); background: rgba(179,86,0,0.07); border: 1px solid rgba(179,86,0,0.35); border-radius: 18px 18px 18px 6px; padding: 22px 26px; max-width: none; }
 
     table { width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 15.5px; table-layout: fixed; }
     th, td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
     th { font-family: var(--mono); font-size: 12px; letter-spacing: 0.03em; color: var(--muted); font-weight: 700; }
     td.ask { color: var(--text); }
-    td.pol { font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: 14px; }
-    col.c1 { width: 44%; } col.p1 { width: 32%; }
+    td.pol { font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: 14px; overflow-wrap: normal; }
+    col.c1 { width: 44%; } col.p1 { width: 190px; }
 
-    .deny-card { margin-top: 24px; font-family: var(--mono); font-size: 15px; line-height: 1.6; border: 2px solid var(--deny); background: rgba(240,136,62,0.08); border-radius: 12px; padding: 18px 22px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .deny-card { margin-top: 24px; font-family: var(--mono); font-size: 15px; line-height: 1.6; border: 2px solid var(--deny); background: rgba(196,48,28,0.06); border-radius: 12px; padding: 18px 22px; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
     .deny-card b { color: var(--deny); }
     .deny-card i { font-style: normal; color: var(--muted); }
 
@@ -144,6 +173,7 @@
     .compare ul { margin-top: 12px; color: var(--soft); font-size: 15px; display: grid; gap: 8px; }
 
     .ways { margin-top: 30px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; }
+    .ways > div:first-child { grid-column: 1 / -1; }
     .ways h3 { font-size: 1.1rem; }
     .ways p { margin-top: 10px; color: var(--soft); font-size: 15.5px; }
     .ways .code { margin-top: 12px; }
@@ -151,30 +181,37 @@
     .close h2 { max-width: 20ch; }
     .close .install { margin-top: 28px; }
 
-    footer { padding: 40px 0 64px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+    footer { padding: 40px 0 104px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
     footer .row { display: flex; flex-wrap: wrap; gap: 10px 28px; list-style: none; padding: 0; margin: 0; }
     footer p { max-width: none; margin-top: 16px; }
-    footer .fine { font-size: 12.5px; line-height: 1.5; color: var(--muted); opacity: 0.85; margin-top: 22px; }
+    footer .fine { font-size: 13px; line-height: 1.5; color: var(--muted); margin-top: 22px; }
     .fn { font-size: 0.45em; color: var(--muted); margin-left: 0.2em; font-weight: 700; }
 
     @media (max-width: 1100px) {
       .hero { grid-template-columns: minmax(0, 1fr); }
       .hero h1 { max-width: 22ch; }
     }
-    @media (max-width: 960px) {
-      .two, .step, .compare, .ways { grid-template-columns: minmax(0, 1fr); }
-      .films { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      nav.top ul { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; gap: 0 16px; }
+    @media (max-width: 1240px) {
+      nav.top ul { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; gap: 0 16px; padding-right: 24px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
       nav.top ul::-webkit-scrollbar { display: none; }
       nav.top ul li.opt { display: none; }
+      nav.top ul a:focus-visible { outline-offset: -2px; }
+      .ways { grid-template-columns: minmax(0, 1fr); }
+      .get { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
+      .get a:last-child, .get.one a:first-child { grid-column: 1 / -1; }
+      .get.one a:last-child { grid-column: auto; }
+    }
+    @media (max-width: 960px) {
+      .two, .step, .compare, .ways, .screens, .proofs div { grid-template-columns: minmax(0, 1fr); }
+      .proofs div { gap: 8px; }
+      .films { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     }
     @media (max-width: 600px) {
       .films { grid-template-columns: minmax(0, 1fr); }
       body { font-size: 16px; }
       .hero { padding-top: 28px; }
-      .hero > div:first-child .lede { order: 3; margin-top: 22px; }
-      .hero > div:first-child .facts { order: 4; margin-top: 22px; }
+      .get { grid-template-columns: minmax(0, 1fr); max-width: none; }
       .wordmark .v { display: none; }
       nav.top ul a { font-size: 13px; }
       .chip { font-size: 15px; gap: 10px; padding: 10px 10px 10px 14px; white-space: nowrap; }
@@ -185,7 +222,6 @@
       .langs a, .langs .cur { padding: 14px 11px; }
       nav.top ul { order: 3; width: 100%; margin: 0; }
       nav.top ul a { padding: 6px 0; }
-      .code pre { padding-right: 22px; padding-top: 52px; }
       table { font-size: 15px; margin-top: 20px; }
       thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
       table, tbody, tr, td { display: block; width: 100%; }
@@ -194,7 +230,7 @@
       td.pol { font-size: 15px; }
       .toolsets { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wordmark .rule { animation: none; } .player, .btn { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
 <body>
@@ -205,6 +241,7 @@
     <div class="wrap">
       <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.0</span></a>
       <ul>
+        <li><a href="#console">{{navConsole}}</a></li>
         <li><a href="#setup">{{navSetup}}</a></li>
         <li class="opt"><a href="#ask">{{navAsk}}</a></li>
         <li><a href="#safe">{{navSafe}}</a></li>
@@ -221,12 +258,38 @@
     <div>
       <h1>{{heroTitle}}</h1>
       <p class="lede">{{heroLede}}</p>
-      <div class="facts"><span><b>191 {{toolsWord}}</b>, 16 {{toolsetsWord}}</span><span>{{factSystems}}</span><span>Node.js 22.12+</span><span>MIT</span></div>
+      <p class="getnote">{{dlNote}}</p>
+      <div class="facts"><span><b>{{toolCount}} {{toolsWord}}</b>, {{toolsetCount}} {{toolsetsWord}}</span><span>{{factSystems}}</span><span>MIT</span></div>
     </div>
-    <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/film.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-film.mp4" aria-label="{{film0Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/film.vtt" /></video></div></figure>
+    <figure class="shot"><div class="frame"><img fetchpriority="high" src="{{base}}media/console/{{shotLang}}-systems.webp" width="2240" height="1260" alt="{{heroShotAlt}}" /></div></figure>
   </header>
 
   <main>
+  <section id="why">
+    <div class="wrap">
+      <h2>{{whyTitle}}</h2>
+      <dl class="proofs">
+        <div><dt>{{p1T}}</dt><dd>{{p1D}}</dd></div>
+        <div><dt>{{p2T}}</dt><dd>{{p2D}}</dd></div>
+        <div><dt>{{p3T}}</dt><dd>{{p3D}}</dd></div>
+        <div><dt>{{p4T}}</dt><dd>{{p4D}}</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="console">
+    <div class="wrap">
+      <h2>{{consoleTitle}}</h2>
+      <p class="intro">{{consoleIntro}}</p>
+      <div class="screens">
+        <figure class="shot"><div class="frame"><img loading="lazy" src="{{base}}media/console/{{shotLang}}-connect.webp" width="1768" height="760" alt="{{shot1Alt}}" /></div><figcaption><b>{{shot1T}}</b>{{shot1D}}</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="{{base}}media/console/{{shotLang}}-policy.webp" width="2060" height="1164" alt="{{shot2Alt}}" /></div><figcaption><b>{{shot2T}}</b>{{shot2D}}</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="{{base}}media/console/{{shotLang}}-logs.webp" width="2240" height="1260" alt="{{shot3Alt}}" /></div><figcaption><b>{{shot3T}}</b>{{shot3D}}</figcaption></figure>
+        <figure class="shot"><div class="frame"><img loading="lazy" src="{{base}}media/console/{{shotLang}}-settings.webp" width="2240" height="1260" alt="{{shot4Alt}}" /></div><figcaption><b>{{shot4T}}</b>{{shot4D}}</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
   <section id="setup">
     <div class="wrap">
       <h2>{{setupTitle}}</h2>
@@ -235,32 +298,24 @@
         <div class="step">
           <div><h3>{{step1Title}}</h3><p>{{step1Text}}</p></div>
           <div>
-            <div class="say"><p class="said">{{step1Say}}</p><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button></div>
-            <p class="or">{{step1Or}}</p>
+            <div class="get" role="group" aria-label="{{dlLabel}}">
+              <a data-os="mac" href="{{dlMacArmUrl}}"><b>{{dlMac}}</b><small>Apple silicon · .dmg</small></a>
+              <a data-os="mac-intel" href="{{dlMacIntelUrl}}"><b>{{dlMac}}</b><small>Intel · .dmg</small></a>
+              <a data-os="win" href="{{dlWinUrl}}"><b>{{dlWin}}</b><small>x64 · .zip</small></a>
+            </div>
             <ul class="paths">
-              <li>{{step1PathCli}}</li>
-              <li>{{step1PathCowork}}</li>
+              <li>{{step1Mac}}</li>
+              <li>{{step1Win}}</li>
             </ul>
-            <div class="code"><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button><pre class="sh"><code>/plugin marketplace add williansaez/abap-adt-mcp
-/plugin install abap-adt-mcp@abap-adt-mcp
-/reload-plugins</code></pre></div>
           </div>
         </div>
         <div class="step">
           <div><h3>{{step2Title}}</h3><p>{{step2Text}}</p></div>
-          <div>
-            <div class="say"><p class="said">{{step2Say}}</p><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button></div>
-            <p class="or">{{step2Or}}</p>
-            <div class="code"><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button><pre><code>{
-  <span class="k">"DEV"</span>: {
-    <span class="k">"url"</span>: <span class="s">"https://myXXXXXX.s4hana.cloud.sap"</span>,
-    <span class="k">"client"</span>: <span class="s">"080"</span>,
-    <span class="k">"authType"</span>: <span class="s">"sso"</span>,
-    <span class="k">"default"</span>: true,
-    <span class="k">"policy"</span>: { <span class="k">"readOnly"</span>: true }
-  }
-}</code></pre></div>
-          </div>
+          <ul class="paths">
+            <li>{{step2a}}</li>
+            <li>{{step2b}}</li>
+            <li>{{step2c}}</li>
+          </ul>
         </div>
         <div class="step">
           <div><h3>{{step3Title}}</h3><p>{{step3Text}}</p></div>
@@ -330,12 +385,15 @@
       <h2>{{watchTitle}}<sup class="fn" aria-hidden="true">*</sup></h2>
       <p class="intro">{{watchIntro}}</p>
       <div class="films">
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/launch.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-launch.mp4" aria-label="{{film1Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/launch.vtt" /></video></div><figcaption><b>{{film1Title}}</b>{{film1Desc}}</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/dumps.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-dumps.mp4" aria-label="{{film2Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/dumps.vtt" /></video></div><figcaption><b>{{film2Title}}</b>{{film2Desc}}</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/atc.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-atc.mp4" aria-label="{{film3Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/atc.vtt" /></video></div><figcaption><b>{{film3Title}}</b>{{film3Desc}}</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/transport.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-transport.mp4" aria-label="{{film4Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/transport.vtt" /></video></div><figcaption><b>{{film4Title}}</b>{{film4Desc}}</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/create.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-create.mp4" aria-label="{{film5Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/create.vtt" /></video></div><figcaption><b>{{film5Title}}</b>{{film5Desc}}</figcaption></figure>
-        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/cloud.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v2.7.0/brag-tool-cloud.mp4" aria-label="{{film6Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/cloud.vtt" /></video></div><figcaption><b>{{film6Title}}</b>{{film6Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/launch.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-launch.mp4" aria-label="{{film1Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/launch.vtt" /></video></div><figcaption><b>{{film1Title}}</b>{{film1Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/dumps.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-dumps.mp4" aria-label="{{film2Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/dumps.vtt" /></video></div><figcaption><b>{{film2Title}}</b>{{film2Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/atc.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-atc.mp4" aria-label="{{film3Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/atc.vtt" /></video></div><figcaption><b>{{film3Title}}</b>{{film3Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/transport.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-transport.mp4" aria-label="{{film4Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/transport.vtt" /></video></div><figcaption><b>{{film4Title}}</b>{{film4Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/create.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-create.mp4" aria-label="{{film5Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/create.vtt" /></video></div><figcaption><b>{{film5Title}}</b>{{film5Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/cloud.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-cloud.mp4" aria-label="{{film6Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/cloud.vtt" /></video></div><figcaption><b>{{film6Title}}</b>{{film6Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/logpoints.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-logpoints.mp4" aria-label="{{film7Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/logpoints.vtt" /></video></div><figcaption><b>{{film7Title}}</b>{{film7Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/compare.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-compare.mp4" aria-label="{{film8Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/compare.vtt" /></video></div><figcaption><b>{{film8Title}}</b>{{film8Desc}}</figcaption></figure>
+        <figure><div class="player"><video controls preload="none" playsinline poster="{{base}}media/brag/rap.jpg" src="https://github.com/williansaez/abap-adt-mcp/releases/download/v3.0.0/brag-tool-rap.mp4" aria-label="{{film9Aria}}"><track kind="captions" srclang="en" label="English" src="{{base}}media/brag/rap.vtt" /></video></div><figcaption><b>{{film9Title}}</b>{{film9Desc}}</figcaption></figure>
       </div>
     </div>
   </section>
@@ -345,22 +403,22 @@
       <h2>{{toolsTitle}}</h2>
       <p class="intro">{{toolsIntro}}</p>
       <ul class="toolsets">
-        <li class="f"><b>core</b><i>6 · {{tsCore}}</i></li>
-        <li class="f"><b>source</b><i>16 · {{tsSource}}</i></li>
-        <li class="f"><b>objects</b><i>27 · {{tsObjects}}</i></li>
-        <li class="f"><b>transports</b><i>18 · {{tsTransports}}</i></li>
-        <li class="f"><b>analysis</b><i>16 · {{tsAnalysis}}</i></li>
-        <li class="f"><b>tests</b><i>4 · ABAP Unit</i></li>
-        <li class="f"><b>atc</b><i>14 · {{tsAtc}}</i></li>
-        <li class="f"><b>data</b><i>10 · DDIC, tableContents, runQuery</i></li>
-        <li class="f"><b>runtime</b><i>3 · feeds, dumps</i></li>
-        <li><b>discovery</b><i>7 · {{tsDiscovery}}</i></li>
-        <li><b>refactoring</b><i>8 · {{tsRefactoring}}</i></li>
-        <li><b>rap</b><i>8 · {{tsRap}}</i></li>
-        <li><b>services</b><i>4 · {{tsServices}}</i></li>
-        <li><b>git</b><i>10 · abapGit</i></li>
-        <li><b>debugger</b><i>13 · {{tsDebugger}}</i></li>
-        <li><b>traces</b><i>9 · {{tsTraces}}</i></li>
+        <li class="f"><b>core</b><i>{{n_core}} · {{tsCore}}</i></li>
+        <li class="f"><b>source</b><i>{{n_source}} · {{tsSource}}</i></li>
+        <li class="f"><b>objects</b><i>{{n_objects}} · {{tsObjects}}</i></li>
+        <li class="f"><b>transports</b><i>{{n_transports}} · {{tsTransports}}</i></li>
+        <li class="f"><b>analysis</b><i>{{n_analysis}} · {{tsAnalysis}}</i></li>
+        <li class="f"><b>tests</b><i>{{n_tests}} · ABAP Unit</i></li>
+        <li class="f"><b>atc</b><i>{{n_atc}} · {{tsAtc}}</i></li>
+        <li class="f"><b>data</b><i>{{n_data}} · DDIC, tableContents, runQuery</i></li>
+        <li class="f"><b>runtime</b><i>{{n_runtime}} · {{tsRuntime}}</i></li>
+        <li><b>discovery</b><i>{{n_discovery}} · {{tsDiscovery}}</i></li>
+        <li><b>refactoring</b><i>{{n_refactoring}} · {{tsRefactoring}}</i></li>
+        <li><b>rap</b><i>{{n_rap}} · {{tsRap}}</i></li>
+        <li><b>services</b><i>{{n_services}} · {{tsServices}}</i></li>
+        <li><b>git</b><i>{{n_git}} · abapGit</i></li>
+        <li><b>debugger</b><i>{{n_debugger}} · {{tsDebugger}}</i></li>
+        <li><b>traces</b><i>{{n_traces}} · {{tsTraces}}</i></li>
       </ul>
       <p class="legend"><b>●</b> {{legendFocused}}</p>
       <div class="compare">
@@ -397,6 +455,9 @@
     }
   }
 }</code></pre></div></div>
+        <div><h3>{{wayPluginTitle}}</h3><p>{{wayPluginText}}</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button><pre class="sh"><code>/plugin marketplace add williansaez/abap-adt-mcp
+/plugin install abap-adt-mcp@abap-adt-mcp
+/reload-plugins</code></pre></div></div>
         <div><h3>{{wayContainerTitle}}</h3><p>{{wayContainerText}}</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="{{copied}}" data-fail="{{copyFail}}">{{copy}}</button><pre class="sh"><code>docker run -i --rm \
   -v "$PWD/systems.json:/config/systems.json:ro" \
   -e SAP_SYSTEMS_FILE=/config/systems.json \
@@ -414,9 +475,7 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
     <div class="wrap">
       <h2>{{closeTitle}}</h2>
       <p class="intro">{{closeText}}</p>
-      <div class="install">
-        <a class="btn" href="https://github.com/williansaez/abap-adt-mcp">{{closeCta}}</a>
-      </div>
+      <p class="getnote"><a href="https://github.com/williansaez/abap-adt-mcp">{{closeCta}}</a></p>
     </div>
   </section>
   </main>
@@ -431,10 +490,10 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
         <li><a href="https://github.com/williansaez/abap-adt-mcp/blob/main/CHANGELOG.md">{{footChangelog}}</a></li>
         <li><a href="{{readmeUrl}}">{{footReadme}}</a></li>
       </ul>
-      <p>{{footCredits}}</p>
       <p class="fine">* {{footNote}} {{footMedia}}</p>
     </div>
   </footer>
+  <a class="fab" href="#setup">{{dlFloat}}</a>
   <span class="sr" aria-live="polite" id="live"></span>
 
   <script>
@@ -450,6 +509,17 @@ cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></d
         timer = setTimeout(() => { btn.dataset.state = "idle"; btn.textContent = idle; live.textContent = ""; }, 2200);
       });
     });
+    // The download for this computer comes first and stands out. Only Chromium tells a Mac's chip; without it both Mac files stand out.
+    const lead = (keys) => document.querySelectorAll(".get").forEach((g) => keys.slice().reverse().forEach((k) => { const a = g.querySelector('[data-os="' + k + '"]'); a.classList.add("primary"); g.prepend(a); g.classList.toggle("one", keys.length === 1); }));
+    if (/Win/.test(navigator.platform)) lead(["win"]);
+    else if (/Mac/.test(navigator.platform) && !navigator.maxTouchPoints) {
+      const both = ["mac", "mac-intel"], ua = navigator.userAgentData;
+      if (ua && ua.getHighEntropyValues) ua.getHighEntropyValues(["architecture"]).then((v) => lead(v.architecture === "arm" ? ["mac"] : v.architecture === "x86" ? ["mac-intel"] : both), () => lead(both));
+      else lead(both);
+    }
+    // The floating button leads to the downloads and steps aside while they are on screen.
+    const fab = document.querySelector(".fab");
+    new IntersectionObserver((e) => fab.classList.toggle("off", e[0].isIntersecting)).observe(document.querySelector("#setup .get"));
     const players = document.querySelectorAll("video");
     players.forEach((v) => v.addEventListener("play", () => players.forEach((o) => { if (o !== v) o.pause(); })));
   </script>

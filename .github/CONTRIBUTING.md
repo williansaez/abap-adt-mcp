@@ -63,7 +63,7 @@ To exercise the built server without an MCP host, `npm run dev` starts the MCP I
 | `src/types/tools.ts` | `ToolDefinition` and `ToolAnnotations`. |
 | `src/__tests__`, `src/lib/__tests__`, `src/handlers/__tests__` | Jest suites: dispatcher, catalog contract, prompts, HTTP transport, the manifest, most lib modules (policy, lock ledger, response sizing, progress, aliases, audit, hints, formatting, systems, TLS, SQL reflow, source cache, system profile, API releases, run-fresh, method source, package walk, cookie client, HTML text) and handler suites with a stubbed client. |
 | `scripts/gen-tools-docs.js` | Generates `docs/TOOLS.md` and `docs/tools.snapshot.json` from the built server and syncs the tool counts in `README.md`, `docs/i18n/README.pt-BR.md`, `docs/i18n/README.de.md`, `skills/abap-adt-mcp-setup/SKILL.md` and `.claude-plugin/plugin.json`. |
-| `docs/` | `TOOLS.md` (generated), `tools.snapshot.json` (generated, contract-tested), `tool-notes.json` (curated usage notes merged into TOOLS.md), `ARCHITECTURE.md`, `CONFIGURATION.md`, `WORKFLOWS.md`, `HOSTS.md`, `CLOUD.md`, `TROUBLESHOOTING.md`, `AUTH.md`, `ROUTING.md`, `TESTPLAN.md`, `FIELD-NOTES.md`, `ROADMAP.md`, `IMPROVEMENTS.md`, `agents.template.md` (a starting point for a project's agent instructions). |
+| `docs/` | `TOOLS.md` (generated), `tools.snapshot.json` (generated, contract-tested), `tool-notes.json` (curated usage notes merged into TOOLS.md), `ARCHITECTURE.md`, `CONFIGURATION.md`, `WORKFLOWS.md`, `HOSTS.md`, `CLOUD.md`, `TROUBLESHOOTING.md`, `AUTH.md`, `ROUTING.md`, `TESTPLAN.md`, `FIELD-NOTES.md`, `agents.template.md` (a starting point for a project's agent instructions). |
 | `skills/` | The two agent skills, `abap-adt-mcp` and `abap-adt-mcp-setup`; `.claude-plugin/plugin.json` is the plugin manifest that ships them and `.claude-plugin/marketplace.json` lets the repository be added as a Claude Code plugin marketplace. |
 | `server.json` | MCP registry manifest; `package.json` holds the npm metadata (`mcpName` ties the two together); `docker/Dockerfile` the two-stage image (its `.dockerignore` sits next to it as `Dockerfile.dockerignore`). |
 | `.github/workflows/ci.yml`, `release.yml` | Tests on Node 22 and 24, docs freshness, version agreement (`scripts/check-versions.js`), Docker smoke test; tag-driven publish to npm and GHCR, final tags only, tag commit must be on `main`. There is no other file under `.github/`, no PR template, no issue templates. |
@@ -294,7 +294,7 @@ Then confirm:
 - [ ] `package.json` version untouched unless the pull request is the release itself.
 - [ ] The pull request description says what was verified live, if anything, and on which platform (S/4HANA Cloud or on-prem), without identifying the tenant, or says plainly that no development system was available, so a maintainer knows to run that layer before merging (see [Live checks](#live-checks-against-a-real-system)).
 
-Small, focused pull requests merge faster; open an issue first when unsure whether a change fits ([docs/ROADMAP.md](../docs/ROADMAP.md) lists what is planned).
+Small, focused pull requests merge faster; open an issue first when unsure whether a change fits.
 
 ## Live checks against a real system
 
@@ -325,7 +325,7 @@ Positive findings are welcome too; they tell us which descriptions work.
 
 ## Release process
 
-Releases are tag-driven and published by `.github/workflows/release.yml`. The maintainer does the following from `main` (the short form is in [docs/ROADMAP.md](../docs/ROADMAP.md)):
+Releases are tag-driven and published by `.github/workflows/release.yml`. The maintainer does the following from `main`:
 
 1. **Bump the version in four files** to the same value: `package.json`, `package-lock.json` (`npm version --no-git-tag-version X.Y.Z` updates both), `server.json` (both `version` and `packages[0].version`) and `.claude-plugin/plugin.json` (its `version` and the `abap-adt-mcp@X.Y.Z` pin in `mcpServers.abap-adt-mcp.args`). `npm run version:check` (also run by CI) fails on any disagreement, and the release job refuses a tag that differs from them.
 2. **Write the CHANGELOG entry** `## [X.Y.Z] - YYYY-MM-DD - <theme>` with one bullet per user-visible change, tool names in backticks and the new tool count when it changed. This is where the changelog bullets contributors put in their pull request descriptions (see step 7 of [Adding a tool](#7-regenerate-the-docs-and-add-a-usage-note)) get folded in.

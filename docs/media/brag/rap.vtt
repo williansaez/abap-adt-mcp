@@ -1,0 +1,72 @@
+WEBVTT
+
+NOTE Captions for the abap-adt-mcp brag film 'rap'. On-screen text, English.
+
+00:00.250 --> 00:03.750
+TOOL SHORT · RAP GENERATOR
+
+00:00.400 --> 00:03.900
+One table in.
+
+00:01.640 --> 00:05.140
+A Fiori app out.
+
+00:06.000 --> 00:09.500
+◌✓rapGenListZTRAVEL · generators offered
+
+00:06.560 --> 00:10.060
+◌✓rapGenValidateContentZDEMO · no messages
+
+00:07.090 --> 00:10.590
+◌✓rapGenPreview9 objects · all CREATE
+
+00:08.190 --> 00:11.690
+preview only · nothing created
+
+00:09.290 --> 00:12.790
+Preview9 new objectsCDSZR_TRAVEL · ZC_TRAVELBindingZUI_TRAVEL_O4
+
+00:09.890 --> 00:13.390
+See it before it exists.
+
+00:15.840 --> 00:19.340
+◌✓rapGenGeneratetransport DEVK900140
+
+00:16.380 --> 00:19.880
+◌✓activateObjects9 objects
+
+00:16.930 --> 00:20.430
+◌✓publishServiceBindingZUI_TRAVEL_O4
+
+00:17.470 --> 00:20.970
+◌✓fioriPreviewUrlentity set Travel
+
+00:18.560 --> 00:22.060
+generated · activated · published
+
+00:19.660 --> 00:23.160
+Objects9 created · 9 activeTransportDEVK900140PreviewFiori Elements · Travel
+
+00:20.260 --> 00:23.760
+From a table to a running app.
+
+00:23.700 --> 00:27.200
+RAP, generated.
+
+00:24.100 --> 00:27.400
+List, validate, preview, generate, publish.
+
+00:24.720 --> 00:27.400
+rapGenList
+
+00:24.840 --> 00:27.400
+rapGenPreview
+
+00:24.960 --> 00:27.400
+rapGenGenerate
+
+00:25.080 --> 00:27.400
+fioriPreviewUrl
+
+00:25.680 --> 00:27.400
+github.com/williansaez/abap-adt-mcp

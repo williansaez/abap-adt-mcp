@@ -31,7 +31,7 @@ Whatever the host, the server is the same process:
 
 ## Claude Desktop
 
-**Config file.** `claude_desktop_config.json`, opened from Settings > Developer > Edit Config. At the time of writing it lives at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Claude Desktop has no official Linux build at the time of writing.
+**Config file.** `claude_desktop_config.json`. At the time of writing it lives at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Claude Desktop has no official Linux build at the time of writing.
 
 ```json
 {
