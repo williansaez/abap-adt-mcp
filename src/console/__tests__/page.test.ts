@@ -103,7 +103,7 @@ describe('console page', () => {
 
   describe('settings screen', () => {
     const langs = Object.entries(MESSAGES) as [string, Record<string, string>][];
-    const KEYS = ['navSettings', 'settingsTitle', 'settingsSub', 'settingsSave', 'settingsSaved', 'settingsLocked', 'settingsFixed', 'settingsDiscardNote', 'sSafety', 'sDiag', 'sTools', 'sAdv',
+    const KEYS = ['navSettings', 'settingsTitle', 'settingsSub', 'settingsSave', 'settingsSaved', 'settingsLocked', 'settingsFixed', 'settingsDiscardNote', 'sSafety', 'sTools', 'sAdv',
       ...['readOnly', 'audit', 'requestTimeoutSeconds', 'exportRoot', 'browserPath'].flatMap((k) => [`st_${k}`, `sh_${k}`]),
       ...settableToolsets().flatMap((n) => [`ts_${n}`, `tsd_${n}`])];
 
@@ -136,7 +136,7 @@ describe('console page', () => {
     it('never names an environment variable in what it shows', () => {
       for (const [name, lang] of langs) {
         for (const [k, v] of Object.entries(lang)) {
-          if (!/^(settings|sSafety|sDiag|sTools|sAdv|st_|sh_|ts_|tsd_|navSettings)/.test(k)) continue;
+          if (!/^(settings|sSafety|sTools|sAdv|st_|sh_|ts_|tsd_|navSettings)/.test(k)) continue;
           expect({ name, k, v: /MCP_|SAP_[A-Z]|environment|variável de ambiente|ambiente/i.test(v) ? v : null }).toEqual({ name, k, v: null });
         }
       }
@@ -145,7 +145,7 @@ describe('console page', () => {
     it('reuses the trace switch and the discard strip, with no second copy', () => {
       expect(PAGE_HTML.match(/'\/api\/trace'/g)).toHaveLength(1);
       expect(PAGE_HTML.match(/id: 'tr-sw'/g)).toHaveLength(1);
-      expect(PAGE_HTML).toContain('stSection(\'sDiag\', \'sDiagText\', traceSwitch()');
+      expect(PAGE_HTML.match(/traceSwitch\(\)/g)).toHaveLength(2); // its definition and the Logs tab, not Settings
       expect(PAGE_HTML).toContain("t('keepEditing')");
       expect(PAGE_HTML).toContain("t('discard')");
       expect(PAGE_HTML).toContain("'/api/settings'");

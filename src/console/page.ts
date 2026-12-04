@@ -62,7 +62,7 @@ h1:focus{outline:none}
 @keyframes flash{from{background-color:var(--ok-bg)}}
 
 /* top bar */
-.bar{border-bottom:1px solid var(--border)}
+.bar{position:sticky;top:0;z-index:3;border-bottom:1px solid var(--border);background:var(--ground)}
 .bar .wrap{display:flex;align-items:center;gap:0 24px;min-height:48px}
 .brand{display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
 .brand img{width:20px;height:20px;display:block}
@@ -275,7 +275,7 @@ legend{margin-bottom:6px}
 .status progress::-moz-progress-bar{background:var(--primary)}
 
 /* toolbars, segmented controls, tabs */
-.tools{position:sticky;top:0;z-index:1;display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);border-radius:var(--r-card) var(--r-card) 0 0;background:var(--surface)}
+.tools{position:sticky;top:49px;z-index:1;display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);border-radius:var(--r-card) var(--r-card) 0 0;background:var(--surface)}
 .toolrow,.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .filters{margin-top:16px}
 .search{position:relative;flex:1 1 220px;min-width:0}
@@ -2100,7 +2100,6 @@ function settingsScreen(page) {
     ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
     ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit'), stSwitch('identify'), stText('maxRows', '1000'), stText('maxCallsPerMinute', '60')),
-    stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
     stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg), stSwitch('developer')),
     // Last and apart from the rest: the one thing on this screen that cannot be taken back with a switch.
@@ -2108,7 +2107,6 @@ function settingsScreen(page) {
   ST.save = $('button', { class: 'btn primary', type: 'button', 'data-k': 'st-save', onclick: stSave }, ST.busy ? [icon('spin', 'lamp busy'), t('settingsSave')] : t('settingsSave'));
   footExtra = [ST.save];
   paintSettingsBar();
-  paintTrace();
   if (ST.ask) { const k = main.querySelector('[data-k="keep-editing"]'); if (k) setTimeout(() => k.focus(), 0); } // the page is not in the document yet
   return 'settingsFooter';
 }
