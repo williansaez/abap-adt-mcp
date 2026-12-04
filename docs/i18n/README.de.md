@@ -22,8 +22,8 @@ Auf der [Projektseite](https://williansaez.github.io/abap-adt-mcp/de/) finden Si
 
 > **Bevor Sie ein Produktivsystem anbinden**
 >
-> - Der Agent handelt als Ihr SAP-Benutzer und kann nichts, was Eclipse Ihnen verweigern würde. Was er liest (Quelltext, Dumps, Tabellenzeilen, wo Sie sie öffnen), wird an das Modell gesendet.
-> - Ein System ohne [Richtlinie](#richtlinienschlüssel) ist in jedem Paket beschreibbar, das Ihr Benutzer bearbeiten darf; Tabellendaten bleiben geschlossen, bis Sie sie öffnen.
+> - Der Agent handelt als Ihr SAP-Benutzer und kann nichts, was Eclipse Ihnen verweigern würde. Was er liest (Quelltext, Dumps, Traces, Debugger-Variablen, Tabellenzeilen, wo Sie sie öffnen), wird an das Modell gesendet.
+> - Ein System, das Sie in der Anwendung hinzufügen, ist zunächst schreibgeschützt. Eines, das von Hand ohne [Richtlinie](#richtlinienschlüssel) in `systems.json` steht, ist in jedem Paket beschreibbar, das Ihr Benutzer bearbeiten darf; Tabellendaten bleiben geschlossen, bis Sie sie öffnen.
 > - Empfohlen: nur Entwicklungs- und Testsysteme. Muss ein Produktivsystem existieren, geben Sie ihm die `PRD`-Richtlinie aus [Schritt 4](#4-produktiv--und-on-premise-systeme-hinzufügen): Der Server setzt sie vor jedem SAP-Aufruf durch, unabhängig davon, was der Host genehmigt, sodass ein unbedachter Prompt nicht schreiben kann, wo die Richtlinie es verbietet ([Für Administratoren](#für-administratoren)).
 
 ## Inhalt
@@ -166,7 +166,7 @@ In der Anwendung legen Sie jedes System in der Konsole an und setzen seine Grenz
     "url": "https://myYYYYYY.s4hana.cloud.sap",
     "client": "100",
     "authType": "sso",
-    "policy": { "readOnly": true, "allowDataPreview": false, "deniedTools": ["exportPackageSources"] }
+    "policy": { "readOnly": true, "allowDataPreview": false, "allowedExportPackages": ["Z*", "Y*", "$*"] }
   },
   "ONPREM": {
     "url": "https://sap.example.com:44300",
@@ -180,7 +180,7 @@ In der Anwendung legen Sie jedes System in der Konsole an und setzen seine Grenz
 }
 ```
 
-- Muss eine Produktiv-Destination existieren, ist `PRD` ihre Mindestrichtlinie: `readOnly` lehnt jeden Schreibzugriff ab, was auch immer vom Modell verlangt wird; `allowDataPreview: false` hält Tabellendaten geschlossen, auch wo die Umgebung sie für andere Destinationen öffnet; `deniedTools` schließt `exportPackageSources`, den einen Lesezugriff, der ganze Pakete auf die Platte kopiert.
+- Muss eine Produktiv-Destination existieren, ist `PRD` ihre Mindestrichtlinie: `readOnly` lehnt jeden Schreibzugriff ab, was auch immer vom Modell verlangt wird; `allowDataPreview: false` hält Tabellendaten geschlossen, auch wo die Umgebung sie für andere Destinationen öffnet; `allowedExportPackages` beschränkt `exportPackageSources`, den einen Lesezugriff, der ganze Pakete auf die Platte kopiert, auf Ihre eigenen Pakete.
 - `${env:VAR}` liest ein Geheimnis aus der Umgebung, sodass es nie in der Datei steht; tragen Sie die Variable dort ein, wo der Host den Server startet: `-e ONPREM_PASSWORD=...` bei `claude mcp add` (oder exportieren Sie sie in der Shell, die Claude Code startet), eine Zeile `"ONPREM_PASSWORD": "..."` im `env`-Block von Claude Desktop, das Ihre Shell-Umgebung nicht weiterreicht. Eine Datei mit Klartext-Kennwort darf nur für Sie lesbar sein (`chmod 600 ~/.abap-adt-mcp/systems.json` auf macOS und Linux; unter Windows ist Ihr Profilordner bereits privat); eine reine SSO-Datei braucht nichts.
 - `tls.ca` benennt ein CA-Zertifikat des Unternehmens. Die Prüfung lässt sich nur je Destination lockern (`insecureTls: true`, beim Start angekündigt), nie für den ganzen Prozess.
 - Ein älteres On-Premise-System (SAP_BASIS unter 7.51, etwa SAP ERP 6.0 EHP7 oder EHP8) liest über HTTP problemlos, kann aber keine Sperre von einer Anfrage zur nächsten halten, daher scheitert das Schreiben. Geben Sie seinem Eintrag `"transport": "rfc"` und einen `rfc`-Block und installieren Sie das SAP NetWeaver RFC SDK, das Sie mit Ihrem eigenen S-User [bei SAP herunterladen](https://me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50), weil SAP nicht erlaubt, es mitzuliefern. Die Schritte stehen in [docs/RFC.md](../../docs/RFC.md) (auf Englisch).
@@ -245,9 +245,11 @@ Im Server durchgesetzt, vor jedem SAP-Aufruf, je Destination in `systems.json`:
 | `allowDataPreview` | Aus, außer bei `true`: `tableContents` darf die Zeilen einer Tabelle oder CDS-Entität per Name lesen. Ein explizites `false` übersteuert `MCP_ALLOW_DATA_PREVIEW`. |
 | `allowFreeSql` | Aus, außer bei `true`: `runQuery` und `tableContents` mit `sqlQuery` (impliziert `allowDataPreview`). |
 | `deniedTables` | Muster, die das Modell nicht lesen darf (`["PA*", "HR*", "USR02"]`), angewendet auf Lesezugriffe und auf den ABAP-Text, den es schreibt oder ausführt; SAPs eigene Anzeigeberechtigung bleibt die Untergrenze. |
+| `allowedTables` | Die einzigen Tabellen und Views, die `tableContents` und `runQuery` lesen dürfen (`["T00*", "Z*"]`); ohne den Schlüssel gibt es keine Liste. Allein öffnet er die Daten nicht. |
 | `deniedTools` | Rundweg abgelehnte Tools: Namen, Muster (`rapGen*`) oder `toolset:git`. |
 | `allowedPackages` | Schreibzugriffe nur in diesen Paketen (`["Z*", "$*"]`); ein nicht auflösbares Paket wird abgelehnt. |
 | `allowedTransports` | Schreibzugriffe nur auf diesen Transporten; neue anzulegen wird abgelehnt. |
+| `allowedExportPackages` | `exportPackageSources` kopiert nur diese Pakete auf die Platte (`["Z*", "Y*", "$*"]`); ohne den Schlüssel jedes Paket. |
 
 Ablehnungen kommen als `kind: "policyDenied"` zurück und nennen die Schranke; `listSystems` zeigt jede Richtlinie und das wirksame `dataAccess`. Das Bedrohungsmodell und die Restrisiken stehen in [SECURITY.md](../../.github/SECURITY.md); die Schranken Tool für Tool, mit Rezepten, in [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#3-policy-in-depth); die Einordnung unter SAPs API Policy in [docs/API-POLICY.md](../../docs/API-POLICY.md). Alle drei Dokumente sind auf Englisch.
 

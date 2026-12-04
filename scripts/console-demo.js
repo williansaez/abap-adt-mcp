@@ -33,8 +33,20 @@ fs.writeFileSync(trace, jsonl([
 // One system has a saved browser sign-in, so its editor shows the two buttons of the sign-in cache in use.
 fs.mkdirSync(path.join(dir, 'home', '.abap-adt-mcp', 'sso', 's4d.example:44300'), { recursive: true });
 
+// Developer mode: two calls already recorded by the Eclipse capture.
+const cap = path.join(dir, 'home', '.abap-adt-mcp', 'capture');
+fs.mkdirSync(cap, { recursive: true });
+fs.writeFileSync(path.join(cap, '0001_GET_oo_classes_zcl_order_api_source_main.txt'), 'GET https://cld-api.s4hana.cloud.sap/sap/bc/adt/oo/classes/zcl_order_api/source/main\n\nAccept: text/plain\nCookie: <redacted>\n\n(empty)\n\n=== RESPONSE 200 OK\n\ncontent-type: text/plain\n\nCLASS zcl_order_api DEFINITION PUBLIC FINAL CREATE PUBLIC.\nENDCLASS.\n');
+fs.writeFileSync(path.join(cap, '0002_POST_checkruns.txt'), 'POST https://cld-api.s4hana.cloud.sap/sap/bc/adt/checkruns?reporters=abapCheckRun\n\nContent-Type: application/vnd.sap.adt.checkobjects+xml\nX-CSRF-Token: <redacted>\n\n<chkrun:checkObjectList/>\n\n=== RESPONSE 200 OK\n\ncontent-type: application/vnd.sap.adt.checkmessages+xml\n\n<chkrun:checkRunReports/>\n');
+fs.writeFileSync(path.join(cap, 'index.jsonl'), jsonl([
+  { file: '0001_GET_oo_classes_zcl_order_api_source_main.txt', time: iso(4), method: 'GET', url: 'https://cld-api.s4hana.cloud.sap/sap/bc/adt/oo/classes/zcl_order_api/source/main', status: 200, reqType: '', resType: 'text/plain' },
+  { file: '0002_POST_checkruns.txt', time: iso(3), method: 'POST', url: 'https://cld-api.s4hana.cloud.sap/sap/bc/adt/checkruns?reporters=abapCheckRun', status: 200, reqType: 'application/vnd.sap.adt.checkobjects+xml', resType: 'application/vnd.sap.adt.checkmessages+xml' },
+]));
+
 startConsole({
   systemsFile: file,
+  // The demo starts no Eclipse.
+  openEclipse: async () => {},
   // The About screen: a version, a build, and a newer release to offer, without asking the network.
   about: { version: '3.0.0', build: '5d1c9a02f7e3', program: path.join(dir, 'home', '.abap-adt-mcp', 'bin', 'abap-adt-mcp') },
   latestVersion: async () => 'v3.0.1',

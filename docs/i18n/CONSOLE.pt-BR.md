@@ -33,6 +33,16 @@ Servidores iniciados antes desta versão ainda precisam reiniciar o servidor MCP
 
 O servidor grava uma trilha de auditoria por padrão em `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` a desliga). O console lê essa trilha e o trace do ADT (`MCP_ADT_TRACE_FILE`), e exporta uma versão para o suporte só com metadados: sem argumentos, cabeçalhos nem corpos, com usuários SAP e hosts ocultos. Limpar um log só funciona num console que você mesmo abriu.
 
+## Modo desenvolvedor: a captura do Eclipse
+
+Para quem quer descobrir o que ainda falta neste servidor. **Configurações > Avançado > Modo desenvolvedor** acrescenta a página **Desenvolvedor** entre Registros e Sobre. Ela grava as chamadas ADT que o Eclipse faz, para que uma função que falta seja construída a partir da requisição real; anexe a exportação a uma issue para pedir a função.
+
+- **Como funciona.** Um proxy em `127.0.0.1:8877` roda dentro do aplicativo enquanto a chave está ligada e para quando o console é fechado. Ele abre somente as conexões com hosts SAP (os do seu arquivo de sistemas e os hosts de nuvem da SAP); as demais passam sem ser lidas.
+- **O Eclipse é aberto pela página**, para confiar no certificado da captura só naquela execução. Nada é instalado no sistema operacional e nenhum arquivo do Eclipse muda: a confiança é um truststore passado na linha de comando. No Eclipse, ponha **Network Connections** em Manual com host `127.0.0.1` e porta `8877`, e volte ao valor anterior ao terminar.
+- **O que é gravado.** Um arquivo de texto por chamada em `~/.abap-adt-mcp/capture/`, com requisição e resposta. Cookies, `Authorization`, o token CSRF, o passaporte SAP e o login do Git que o abapGit envia (os cabeçalhos `Username` e `Password`, campos de senha no corpo) são removidos antes da gravação, e a resposta de um pedido de bilhete de logon não é guardada. Os arquivos ainda contêm código-fonte e dados dos seus sistemas: limpe-os na página ao terminar.
+- **Limites.** Projetos que conectam pelo SAP GUI (RFC) não aparecem. Um sistema atrás de uma CA da empresa é alcançado com o `tls.ca` da entrada dele; um que precisa de `insecureTls` não é capturado. De `hana.ondemand.com`, só os hosts do ambiente ABAP são abertos. Um console aberto pelo agente vê a lista de chamadas e não pode iniciar a captura nem ler ou exportar uma chamada gravada, e com o modo desenvolvedor desligado a captura não responde a nada.
+- **Finalidade.** A captura lê a sua própria sessão do Eclipse, no seu computador, para documentar requisições. Não é um meio de alcançar um sistema ou uma interface que você já não alcançava.
+
 ## O aplicativo
 
 A [última versão](https://github.com/williansaez/abap-adt-mcp/releases/latest) tem três arquivos para baixar; o `SHA256SUMS` lista os checksums:

@@ -38,6 +38,8 @@ export const FIELDS: Field[] = [
   { key: 'client', group: 'connection', type: 'string', pattern: '^\\d{3}$' },
   { key: 'language', group: 'connection', type: 'string', pattern: '^[A-Za-z]{2}$' },
   { key: 'default', group: 'connection', type: 'boolean' },
+  { key: 'expect.sid', group: 'connection', type: 'string', protected: true, pattern: '^[A-Za-z0-9]{3}$' },
+  { key: 'expect.user', group: 'connection', type: 'string', protected: true },
   { key: 'transport', group: 'connection', type: 'enum', options: ['http', 'rfc'] },
   // sign-in
   { key: 'authType', group: 'signIn', type: 'enum', options: ['sso', 'sso2', 'basic', 'oauth'] },
@@ -76,8 +78,10 @@ export const FIELDS: Field[] = [
   { key: 'policy.allowDataPreview', type: 'boolean', ...P },
   { key: 'policy.allowFreeSql', type: 'boolean', ...P },
   { key: 'policy.deniedTables', type: 'list', ...P },
+  { key: 'policy.allowedTables', type: 'list', ...P },
   { key: 'policy.allowedPackages', type: 'list', ...P },
   { key: 'policy.allowedTransports', type: 'list', ...P },
+  { key: 'policy.allowedExportPackages', type: 'list', ...P },
   // abapGit
   { key: 'gitUser', group: 'git', type: 'string' },
   { key: 'gitPassword', group: 'git', type: 'string', secret: true },

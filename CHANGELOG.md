@@ -33,6 +33,14 @@ Most installations need no change. These behave differently from 2.8.4:
 - **The trace switch turns itself off.** Ten minutes without a recorded request end the recording; the console shows the time left next to the switch. The macOS application shows a notification when that happens. A trace set by `MCP_ADT_TRACE_FILE` is not affected.
 - New tools, described below: `logpoints`, `logpointCreate`, `logpointLogs`, `logpointDelete`, `compareSystems`, `rapGenRun`, `rapGenList`, `fioriPreviewUrl`, `transportRemoveObjects`, `transportAddObjects`, `transportSortAndCompress`, `deletionCheck`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, `setIamObjectContent`, `publishIamObject`, `openConsole`; `editObjectSource` gains `jsonSet` and `jsonRemove`.
 
+- **Policy: export, table and system checks.** Three optional keys per destination: `allowedExportPackages` limits `exportPackageSources` to the packages named, `allowedTables` is a closed list for `tableContents` and `runQuery`, and `expect` (`sid`, `user`) refuses every tool when the system that answered is not the one named. The console form has a field for each. See docs/CONFIGURATION.md.
+- **Policy: CDS views over denied tables.** With `deniedTables` set, `tableContents` and `runQuery` follow a CDS view down to its tables and refuse one that reads a denied table, or one whose tables cannot be determined.
+- **Confirmation before what SAP cannot undo.** `deleteObject`, `transportRelease` and `transportDelete` ask the person through MCP elicitation where the application supports it.
+- **Limits in Settings.** The most table rows one call may ask for (1000 unless changed; the model cannot raise it) and, optionally, the most calls to one system per minute.
+- **Name this application to SAP.** A switch in Settings sends `User-Agent: abap-adt-mcp/<version>` on every request, so the calls can be told from those of Eclipse. Off by default.
+- **Developer mode.** A switch in Settings adds a Developer page that records the ADT calls Eclipse makes, through a proxy built into the application, to find what this server still lacks. Off by default. See docs/CONSOLE.md.
+- **SAP API Policy page revised** against FAQ 1.3 and SAP's own ADT MCP server (docs/API-POLICY.md), and a privacy note in the console and the README.
+
 - **System secret store.** `${keychain:NAME}` references in `password`, `gitPassword`, `oauth.clientSecret` and `tls.passphrase`; the console writes them when you type a secret, and removes them when you delete the system. Values travel through stdin, never a command line. See docs/CONFIGURATION.md.
 
 ### Fixed

@@ -66,3 +66,10 @@ describe('runQuery on a release without the free-style preview', () => {
     await expect(handler.handle('runQuery', { sqlQuery: 'select * from t000' })).rejects.toThrow(/255-character/);
   });
 });
+
+describe('rowsToAsk', () => {
+  it('asks SAP for a whole number of rows, at least 1 and at most the limit', () => {
+    const { rowsToAsk } = require('../QueryHandlers');
+    expect([0.4, 1.5, undefined, 'x', -3, Infinity, 1e9].map(rowsToAsk)).toEqual([1, 1, 100, 100, 100, 1000, 1000]);
+  });
+});

@@ -28,6 +28,10 @@ import os from 'os';
 import path from 'path';
 import { clearLog, exportLog, logFiles, LogFilter, LogKind, readLog } from '../lib/logView.js';
 import { setTraceSwitch, traceState } from '../lib/adtTrace.js';
+import { loadCa } from '../lib/capture/ca.js';
+import { loadPemMaterial } from '../lib/tls.js';
+import { CaptureHandle, clearCaptures, isSapHost, listCaptures, readCapture, startCapture } from '../lib/capture/proxy.js';
+import { openEclipse } from '../lib/capture/eclipse.js';
 import { readSettings, settableToolsets, settingsState, SettingsValidationError, writeSettings } from '../lib/settings.js';
 import { TOOLSETS } from '../toolManifest.js';
 
@@ -60,6 +64,10 @@ export interface ConsoleOptions {
   uninstall?: () => Promise<void>;
   /** Fixed port (development preview); default: any free port. */
   port?: number;
+  /** Port of the Eclipse capture proxy; tests pass 0 for any free port. */
+  capturePort?: number;
+  /** Starts Eclipse for the capture; tests replace it. */
+  openEclipse?: typeof openEclipse;
   /** Called on every authenticated POST /api/alive (the page's heartbeat). */
   onAlive?: () => void;
   /** Called after the user saved systems or settings in a console they opened themselves (never when policyEditable is false). */
@@ -80,6 +88,7 @@ export interface ConsoleHandle {
 // No leading "_": the server reads such keys as comments and ignores them.
 const NAME_RE = /^[A-Za-z0-9.-][A-Za-z0-9_.-]{0,39}$/;
 const MAX_BODY = 64 * 1024;
+const CAPTURE_PORT = 8877;
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -186,6 +195,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     version: snap.version,
     ...(snap.parseError ? { parseError: snap.parseError } : {}),
     policyEditable: opts.policyEditable,
+    developer: settingsState(env, home).find((s) => s.key === 'developer')?.value === true,
     keychain: secrets ? { available: true, label: secrets.label } : { available: false },
     systems: Object.entries(snap.raw)
       .filter(([name]) => !name.startsWith('_'))
@@ -286,7 +296,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
           throw new HttpError(403, 'The address of an entry that holds a password or secret cannot be changed in a console opened by the agent.');
         }
         // A system the agent adds starts read-only; the user widens it from their own console.
-        if (current === undefined && !next.policy) next.policy = { readOnly: true };
+        if (current === undefined) next.policy = { ...(next.policy ?? {}), readOnly: true };
       }
       const raw: Record<string, any> = {};
       for (const [k, v] of Object.entries(snap.raw)) {
@@ -385,6 +395,18 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       dataDir,
     };
   };
+  // Eclipse capture (developer mode): a proxy that lives as long as this console.
+  const captureDir = path.join(dataDir, 'capture');
+  let capture: CaptureHandle | undefined;
+  const captureCa = () => loadCa(path.join(captureDir, 'ca'));
+  const captureView = () => {
+    const entries = listCaptures(captureDir);
+    const eclipsePath = String(settingsState(env, home).find((s) => s.key === 'eclipsePath')?.value || '');
+    return { on: !!capture, port: capture?.port ?? opts.capturePort ?? CAPTURE_PORT, eclipsePath, count: entries.length, entries: entries.slice(-300).reverse() };
+  };
+  const systemHosts = () => Object.values(readStore(file).raw).flatMap((e: any) => { try { return [new URL(String(e?.url)).hostname.toLowerCase()]; } catch { return []; } });
+  // The CA bundles of the systems (tls.ca), so the capture reaches a system behind a company CA. insecureTls is not honoured: such a system is not captured.
+  const systemCas = () => Object.values(readStore(file).raw).flatMap((e: any) => { try { const ca = loadPemMaterial(e?.tls?.ca, 'ca'); return ca ? [ca] : []; } catch { return []; } });
   const newer = (a: string, b: string) => { // true when version a is later than b; numbers only, "v" and suffixes ignored
     const n = (v: string) => v.replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
     const [x, y] = [n(a), n(b)];
@@ -511,6 +533,42 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         return { kind, ...readLog(files[kind], {}) };
       }
     }
+    if (url.pathname.startsWith('/api/capture')) {
+      if (settingsState(env, home).find((s) => s.key === 'developer')?.value !== true) throw new HttpError(403, 'Developer mode is off (Settings).');
+      if (url.pathname === '/api/capture' && req.method === 'GET') return captureView();
+      // The files hold what the person looked at in Eclipse, tables the policy closes included.
+      if (!opts.policyEditable) throw new HttpError(403, 'The Eclipse capture can only be used from a console you open yourself (npx abap-adt-mcp ui).');
+      if (url.pathname === '/api/capture/file' && req.method === 'GET') {
+        const content = readCapture(captureDir, url.searchParams.get('name') || '');
+        if (content === undefined) throw new HttpError(404, 'No such captured call');
+        return { content };
+      }
+      if (url.pathname === '/api/capture/export' && req.method === 'GET') {
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+        const content = listCaptures(captureDir).map((e) => `##### ${e.file}\n${readCapture(captureDir, e.file) ?? ''}`).join('\n');
+        return { filename: `abap-adt-mcp-eclipse-${stamp}.txt`, content };
+      }
+      if (url.pathname === '/api/capture' && req.method === 'PUT') {
+        const body = await readBody(req);
+        if (typeof body.on !== 'boolean') throw new HttpError(400, 'on must be true or false');
+        if (body.on && !capture) {
+          const hostsNow = systemHosts(); // read once: a system added later needs the capture switched off and on
+          try { capture = await startCapture({ dir: captureDir, port: opts.capturePort ?? CAPTURE_PORT, ca: captureCa(), intercept: (h) => isSapHost(h, hostsNow), upstreamCa: systemCas() }); }
+          catch (e: any) { throw new HttpError(409, e?.code === 'EADDRINUSE' ? `Port ${opts.capturePort ?? CAPTURE_PORT} is in use by another program.` : String(e?.message || e)); }
+        } else if (!body.on && capture) { await capture.close(); capture = undefined; }
+        return captureView();
+      }
+      if (url.pathname === '/api/capture' && req.method === 'DELETE') { clearCaptures(captureDir); return captureView(); }
+      if (url.pathname === '/api/capture/eclipse' && req.method === 'POST') {
+        const body = await readBody(req);
+        if (typeof body.path === 'string') writeSettings(home, { ...readSettings(home).values, eclipsePath: body.path });
+        const eclipse = captureView().eclipsePath;
+        if (!eclipse) throw new HttpError(409, 'The Eclipse location is not set.');
+        if (!fs.existsSync(eclipse)) throw new HttpError(409, `Nothing found at ${eclipse}.`);
+        try { await (opts.openEclipse ?? openEclipse)(eclipse, captureCa()); } catch (e: any) { throw new HttpError(409, `Eclipse did not start: ${e?.message || e}`); }
+        return { ...captureView(), opened: true };
+      }
+    }
     if (url.pathname === '/api/saplogon' && req.method === 'GET') {
       // Read-only proposals; saving goes through PUT /api/systems like any entry.
       const found = readSapLogon(opts.sapLogonFiles ?? landscapeFiles(process.platform, env, home));
@@ -577,7 +635,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         port,
         token,
         launchUrl,
-        close: () => new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
+        close: async () => { await capture?.close(); capture = undefined; await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
       });
     });
   });

@@ -389,6 +389,11 @@ dialog.setup::backdrop{background:rgba(20,24,32,.28);-webkit-backdrop-filter:blu
 .ablinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 24px}
 .abreport{margin:0;padding:12px 14px;border-radius:var(--r-ctl);background:var(--raised);color:var(--muted);font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:12px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
 .abact{display:flex;justify-content:flex-end;margin-top:-8px}
+.dvsteps{margin:0;padding-left:20px;display:grid;gap:12px}
+.dvlist{list-style:none;margin:0;padding:0}
+.dvrow{display:grid;grid-template-columns:84px 64px minmax(0,1fr) 44px;column-gap:12px;width:100%;min-height:36px;padding:6px 0;border:0;border-top:1px solid var(--rule);background:none;color:inherit;font-size:13px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.dvrow:hover{background:var(--raised)}
+.dvtext{max-height:420px;overflow:auto;margin-bottom:8px}
 .frrow.logincache .sd.bad{color:var(--fail)}
 .frrow .st{font-weight:600}
 .frrow .sd{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:18px;overflow-wrap:anywhere}
@@ -469,12 +474,13 @@ async function api(method, path, body) {
 // Heartbeat: the launcher exits a while after the last one (--exit-when-closed).
 if (token) { const beat = () => api('POST', '/api/alive').catch(() => {}); beat(); setInterval(beat, 5000); }
 
-// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/about, #/settings.
+// Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/dev, #/about, #/settings.
 function route() {
   const parts = location.hash.replace(/^#[/]?/, '').split('/');
   if (parts[0] === 'import') return { name: 'import' };
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'about') return { name: 'about' };
+  if (parts[0] === 'dev') return { name: 'dev' };
   if (parts[0] === 'logs') return { name: 'logs', kind: parts[1] === 'trace' ? 'trace' : 'audit' };
   return { name: 'systems' };
 }
@@ -695,16 +701,16 @@ let editing = null; // the open form: { name, create, entry, draft, busy, error,
 // Presentation only: the width of each field in the 12-column grid. A field of the
 // schema that is not named here still renders (raw key, no help, full width, last).
 const SPAN = {
-  name: 3, url: 6, client: 3, language: 4, transport: 8, authType: 6, user: 3, password: 3,
+  name: 3, url: 6, client: 3, language: 4, transport: 8, 'expect.sid': 4, 'expect.user': 8, authType: 6, user: 3, password: 3,
   'oauth.tokenUrl': 8, 'oauth.clientId': 6, 'oauth.clientSecret': 6, 'oauth.scope': 6,
   'sso2.command': 8, 'sso2.args': 9, 'sso2.timeoutMs': 3,
   'tls.ca': 8, 'tls.servername': 4, 'tls.cert': 4, 'tls.key': 4, 'tls.pfx': 4, 'tls.passphrase': 6,
   'rfc.ashost': 8, 'rfc.sysnr': 4, 'rfc.mshost': 8, 'rfc.sysid': 4, 'rfc.group': 6, 'rfc.msserv': 6, 'rfc.saprouter': 12,
   'rfc.gwhost': 6, 'rfc.gwserv': 6, 'rfc.sdkPath': 12, 'rfc.sessions': 12, gitUser: 6, gitPassword: 6,
-  'policy.allowedPackages': 6, 'policy.allowedTransports': 6,
+  'policy.allowedPackages': 6, 'policy.allowedTransports': 6, 'policy.allowedExportPackages': 6,
 };
-const ROWS = ['default', 'insecureTls', 'policy.readOnly', 'policy.allowDataPreview', 'policy.allowFreeSql', 'policy.allowedPackages', 'policy.allowedTransports', 'policy.deniedTables', 'policy.deniedTools'];
-const MORE = ['language', 'transport']; // folded under "More options" in Connection
+const ROWS = ['default', 'insecureTls', 'policy.readOnly', 'policy.allowDataPreview', 'policy.allowFreeSql', 'policy.allowedPackages', 'policy.allowedTransports', 'policy.allowedExportPackages', 'policy.deniedTables', 'policy.allowedTables', 'policy.deniedTools'];
+const MORE = ['language', 'transport', 'expect.sid', 'expect.user']; // folded under "More options" in Connection
 const known = (key) => key in SPAN || ROWS.includes(key);
 const spanOf = (f) => (known(f.key) && SPAN[f.key]) || 12;
 const idOf = (key) => key.split('.').join('_');
@@ -770,7 +776,8 @@ function visible(f) {
 const isRequired = (f) => f.key === 'name' || !!f.required || (f.key === 'client' && valueOf('transport') === 'rfc');
 const inGroup = (g) => schema.filter((f) => f.group === g && visible(f)).sort((a, b) => (known(a.key) ? 0 : 1) - (known(b.key) ? 0 : 1));
 
-const EXAMPLES = { 'policy.allowedPackages': ['Z*', 'Y*', '$TMP', '/ACME/*'], 'policy.deniedTables': ['PA0*', 'HRP*', 'USR02', 'T000'] };
+const PKG_EXAMPLES = ['Z*', 'Y*', '$TMP', '/ACME/*'];
+const EXAMPLES = { 'policy.allowedPackages': PKG_EXAMPLES, 'policy.allowedExportPackages': PKG_EXAMPLES, 'policy.deniedTables': ['PA0*', 'HRP*', 'USR02', 'T000'], 'policy.allowedTables': ['Z*', 'T00*', 'I_*'] };
 const LIST_HINT = { 'policy.deniedTools': 'listAddTool', 'sso2.args': 'listAddArg', 'policy.allowedTransports': 'listAddTransport' };
 const mkRef = (v) => '$' + '{env:' + v + '}';
 const fid = (f) => 'f-' + f.key.split('.').join('-');
@@ -855,7 +862,7 @@ function listField(f, id, label, hint, did, bad) {
 }
 
 // A fixed short list of common tools; each button mirrors the list above it (section 5.4.5).
-const PICK = [['polCapData', ['runQuery', 'tableContents']], ['pickRun', ['runSnippet', 'runClass']], ['pickTransports', ['transportRelease', 'transportDelete', 'deleteObject']],
+const PICK = [['polCapData', ['runQuery', 'tableContents']], ['pickRun', ['runSnippet', 'runClass', 'debuggerAttach']], ['pickTransports', ['transportRelease', 'transportDelete', 'deleteObject']],
   ['pickExport', ['exportPackageSources']], ['pickToolsets', ['toolset:git', 'toolset:debugger', 'toolset:traces', 'toolset:rap', 'toolset:refactoring']]];
 function toolPicker(f) {
   const d = editing.draft, ctl = () => listCtl[f.key];
@@ -999,10 +1006,11 @@ const DOC = 'https:' + '//github.com/williansaez/abap-adt-mcp/blob/main/docs/CON
 // The SDK is licensed by SAP and cannot be shipped: the form links to the download page (needs an S-user).
 const RFC_SDK = 'https:' + '//me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50';
 // Presets fill the policy fields; "exact" keeps what a preset means by an absent key or an explicit false.
+const OWN_PKGS = ['Z*', 'Y*', '$*'];
 const PRESETS = [
-  { id: 'dev', name: 'presetDev', v: { 'policy.allowedPackages': ['Z*', '$*'], 'policy.deniedTools': ['transportRelease', 'transportDelete', 'deleteObject'] } },
-  { id: 'qas', name: 'presetQas', v: { 'policy.readOnly': true, 'policy.allowDataPreview': true, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'] } },
-  { id: 'prd', name: 'presetPrd', v: { 'policy.readOnly': true, 'policy.allowFreeSql': false, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'], 'policy.deniedTools': ['exportPackageSources', 'runQuery', 'tableContents'] } },
+  { id: 'dev', name: 'presetDev', v: { 'policy.allowedPackages': OWN_PKGS, 'policy.allowedExportPackages': OWN_PKGS, 'policy.deniedTools': ['transportRelease', 'transportDelete', 'deleteObject'] } },
+  { id: 'qas', name: 'presetQas', v: { 'policy.readOnly': true, 'policy.allowDataPreview': false, 'policy.allowFreeSql': false, 'policy.allowedExportPackages': OWN_PKGS, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'] } },
+  { id: 'prd', name: 'presetPrd', v: { 'policy.readOnly': true, 'policy.allowDataPreview': false, 'policy.allowedExportPackages': OWN_PKGS, 'policy.deniedTables': ['PA*', 'HR*', 'USR*'], 'policy.deniedTools': ['runQuery', 'tableContents'] } },
 ];
 function applyPreset(p) {
   const d = editing.draft;
@@ -1018,8 +1026,8 @@ function applyPreset(p) {
 const presetsEl = () => $('div', { class: 'field' }, $('span', { class: 'lbl', id: 'preset-l' }, t('presetLabel')),
   $('div', { class: 'presets', role: 'group', 'aria-labelledby': 'preset-l' }, PRESETS.map((p) => $('button', { type: 'button', 'data-k': 'preset-' + p.id, onclick: () => applyPreset(p) }, $('b', {}, t(p.name)), $('span', {}, t(p.name + 'Text'))))));
 // Policy: captioned blocks in a fixed order; a field the page does not know goes last, without a caption.
-const POLICY = [['polCapWrites', ['policy.readOnly', 'policy.allowedPackages', 'policy.allowedTransports']],
-  ['polCapData', ['policy.allowDataPreview', 'policy.allowFreeSql', 'policy.deniedTables']], ['polCapTools', ['policy.deniedTools']]];
+const POLICY = [['polCapWrites', ['policy.readOnly', 'policy.allowedPackages', 'policy.allowedTransports', 'policy.allowedExportPackages']],
+  ['polCapData', ['policy.allowDataPreview', 'policy.allowFreeSql', 'policy.deniedTables', 'policy.allowedTables']], ['polCapTools', ['policy.deniedTools']]];
 function policyBody(fields, lk) {
   // Presets are a starting point for a new system; an existing one keeps the policy it has.
   const out = lk || !editing.create ? [] : [presetsEl()], used = new Set();
@@ -1031,6 +1039,7 @@ function policyBody(fields, lk) {
   }
   const rest = fields.filter((f) => !used.has(f.key));
   if (rest.length) out.push(...bodyOf(rest));
+  out.push($('p', { class: 'hint' }, t('polSent')));
   return out;
 }
 function foldGroup(g) {
@@ -1164,11 +1173,14 @@ function buildForm() {
   return form;
 }
 
+// A new system starts read-only: writing is a choice made in the form. In a console opened by the agent the server sets it.
+const newEntry = () => (state.policyEditable ? { policy: { readOnly: true } } : {});
+
 function openForm(i) {
   if (!schema || !state) return; // Add and Edit open nothing until the fields are known
   const s = i >= 0 ? state.systems[i] : null;
   confirming = null; notice = null;
-  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : {}, draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
+  editing = { name: s ? s.name : '', create: !s, entry: s ? JSON.parse(JSON.stringify(s.entry || {})) : newEntry(), draft: { name: s ? s.name : '', v: {}, changed: new Set(), open: {}, more: {}, errors: {}, replace: {}, exact: {} }, fresh: true };
   clearDone();
   render();
   const first = main.querySelector('[data-k="in-name"]:not(:disabled)') || main.querySelector('[data-k="title"]');
@@ -1461,7 +1473,7 @@ function impPaint(r, pop) {
 }
 // 'ok', 'fail', 'auth' (stop, token screen) or 'net' (stop, the console is gone).
 async function impSave(r) {
-  const name = r.name.trim(), entry = { url: r.url.trim(), authType: 'sso' };
+  const name = r.name.trim(), entry = { url: r.url.trim(), authType: 'sso', ...newEntry() };
   if (r.client.trim()) entry.client = r.client.trim();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -1932,7 +1944,7 @@ function logsScreen(page, r) {
 // ---- Settings (#/settings) -----------------------------------------------------
 // ST: what GET /api/settings answered, what the user changed since (draft, by key), and the last answer to Save.
 const ST = { data: null, loading: false, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, busy: false, saved: false, ask: null, save: null };
-const ST_KIND = { readOnly: 'switch', audit: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', exportRoot: 'text', browserPath: 'text' };
+const ST_KIND = { readOnly: 'switch', audit: 'switch', identify: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', maxRows: 'text', maxCallsPerMinute: 'text', exportRoot: 'text', browserPath: 'text', developer: 'switch' };
 const stRow = (key) => ST.data.settings.find((x) => x.key === key);
 const stFixed = (key) => stRow(key).source === 'env';
 const stEditable = () => !!(ST.data && ST.data.editable);
@@ -1977,7 +1989,7 @@ async function stSave() {
       ST.data.hosts = ST.data.hosts.map((x) => (x.id === next.id ? next : x));
       delete ST.hosts[h.id]; ST.hostChanged[h.id] = true;
     }
-    if (Object.keys(ST.draft).length) { const r = await api('PUT', '/api/settings', { values: ST.draft }); ST.data = r; trSt = r.trace; ST.draft = {}; }
+    if (Object.keys(ST.draft).length) { const r = await api('PUT', '/api/settings', { values: ST.draft }); ST.data = r; trSt = r.trace; ST.draft = {}; if (state) state.developer = !!stRow('developer').value; }
     ST.saved = ok = true;
   } catch (e) {
     if (e.status === 401) { ST.busy = false; paintSettingsBar(); return; }
@@ -2018,7 +2030,7 @@ function stText(key, example) {
   const id = 'st-' + key, err = ST.fieldErr[key];
   const input = $('input', { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': id, placeholder: eg(example), disabled: !stEditable() || stFixed(key),
     'aria-describedby': id + '-d', 'aria-invalid': err ? 'true' : null, oninput: (ev) => stSet(key, ev.target.value) });
-  if (key === 'requestTimeoutSeconds') input.setAttribute('inputmode', 'numeric');
+  if (['requestTimeoutSeconds', 'maxRows', 'maxCallsPerMinute'].includes(key)) input.setAttribute('inputmode', 'numeric');
   input.value = stCur(key);
   return $('div', { class: 'field setfield' }, $('label', { for: id }, t('st_' + key)), input,
     err ? $('p', { class: 'err', id: id + '-d' }, icon('fail'), $('span', {}, err)) : $('p', { class: 'hint', id: id + '-d' }, t('sh_' + key)), stNote(key));
@@ -2087,10 +2099,10 @@ function settingsScreen(page) {
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
     ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
     ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
-    stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit')),
+    stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit'), stSwitch('identify'), stText('maxRows', '1000'), stText('maxCallsPerMinute', '60')),
     stSection('sDiag', 'sDiagText', traceSwitch()),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
-    stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg)),
+    stSection('sAdv', 'sAdvText', stText('requestTimeoutSeconds', '600'), stText('exportRoot', exportEg), stText('browserPath', browserEg), stSwitch('developer')),
     // Last and apart from the rest: the one thing on this screen that cannot be taken back with a switch.
     ...(d.uninstall ? [Object.assign(stSection('sUninstall', 'sUninstallText', uninstallRow(d)), { className: 'card setsec dangerzone' })] : []));
   ST.save = $('button', { class: 'btn primary', type: 'button', 'data-k': 'st-save', onclick: stSave }, ST.busy ? [icon('spin', 'lamp busy'), t('settingsSave')] : t('settingsSave'));
@@ -2165,6 +2177,63 @@ function aboutScreen(page) {
   return { text: '' };
 }
 
+// Developer mode: the Eclipse capture. The proxy runs inside this application; this page starts it, stops it and shows what it recorded.
+const DV = { data: null, err: null, busy: false, open: null, text: '', path: null, opened: false };
+const dvDraw = () => { if (route().name === 'dev') render(); };
+async function dvCall(method, url, body) {
+  DV.busy = true; DV.err = null; DV.opened = false;
+  if (shown === 'dev') dvDraw(); // not on the first call, which the screen makes while it is being drawn
+  let r = null;
+  try { r = await api(method, url, body); if (r && r.entries) { DV.data = r; DV.opened = !!r.opened; } }
+  catch (e) { if (e.status !== 401) DV.err = e.message; }
+  DV.busy = false; dvDraw();
+  return r;
+}
+async function dvShow(file) {
+  if (DV.open === file) { DV.open = null; dvDraw(); return; }
+  try { DV.text = (await api('GET', '/api/capture/file?name=' + encodeURIComponent(file))).content; DV.open = file; } catch (e) { if (e.status !== 401) DV.err = e.message; }
+  dvDraw();
+}
+async function dvExport() {
+  const r = await dvCall('GET', '/api/capture/export');
+  if (!r) return;
+  const url = URL.createObjectURL(new Blob([r.content], { type: 'text/plain' }));
+  const a = $('a', { href: url, download: r.filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function devScreen(page) {
+  if (shown !== 'dev') { Object.assign(DV, { data: null, err: null, open: null, text: '', path: null, opened: false }); dvCall('GET', '/api/capture'); }
+  const d = DV.data, mine = !!(state && state.policyEditable), off = !mine || DV.busy;
+  if (!mine) page.append(bannerEl('', t('dvLocked')));
+  if (DV.err) page.append(bannerEl('fail', DV.err));
+  page.append(head(t('devTitle')), $('p', { class: 'sub' }, t('devSub')));
+  if (!d) { if (!DV.err) page.append($('div', { class: 'card' }, $('div', { class: 'loading', role: 'status' }, icon('spin', 'lamp busy'), t('settingsLoading')))); return { text: '' }; }
+  const win = navigator.userAgent.includes('Windows'), bs = String.fromCharCode(92);
+  const pathIn = $('input', { class: 'input mono', id: 'dv-path', type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': 'dv-path', disabled: !mine,
+    placeholder: eg(win ? 'C:' + bs + 'eclipse' + bs + 'eclipse.exe' : '/Applications/Eclipse.app'), oninput: (ev) => { DV.path = ev.target.value; } });
+  pathIn.value = DV.path === null ? d.eclipsePath : DV.path;
+  const openBtn = $('button', { class: 'btn', type: 'button', 'data-k': 'dv-eclipse', disabled: off, onclick: () => dvCall('POST', '/api/capture/eclipse', { path: pathIn.value }) }, t('dvOpen'));
+  const rows = d.entries.map((e) => {
+    const u = new URL(e.url), isOpen = DV.open === e.file;
+    return $('li', {}, $('button', { class: 'dvrow', type: 'button', 'aria-expanded': String(isOpen), onclick: () => dvShow(e.file) },
+      $('span', { class: 'num' }, new Date(e.time).toLocaleTimeString()), $('span', {}, e.method), $('span', { class: 'mono' }, u.pathname.replace('/sap/bc/adt/', '') + u.search), $('span', { class: 'num' }, String(e.status))),
+      isOpen ? $('pre', { class: 'abreport dvtext', tabindex: '0', translate: 'no' }, DV.text) : null);
+  });
+  page.append(
+    stSection('dvRec', null, stSwitchEl('dv-on', t('dvOn'), tf('dvOnHelp', { port: d.port }), d.on, off, (ev) => dvCall('PUT', '/api/capture', { on: ev.target.checked }), 'dv-on')),
+    stSection('dvSteps', null, $('ol', { class: 'dvsteps' },
+      $('li', {}, t('dvStep1'), $('div', { class: 'field setfield' }, $('label', { for: 'dv-path' }, t('dvPath')), pathIn), $('div', { class: 'acts' }, openBtn, DV.opened ? $('span', { class: 't-ok', role: 'status' }, t('dvOpened')) : null)),
+      $('li', {}, tf('dvStep2', { port: d.port })), $('li', {}, t('dvStep3'))), $('p', { class: 'hint' }, t('dvRfc'))),
+    stSection('dvCalls', 'dvKeep',
+      $('div', { class: 'acts' },
+        $('button', { class: 'btn small', type: 'button', 'data-k': 'dv-refresh', disabled: DV.busy, onclick: () => dvCall('GET', '/api/capture') }, icon('refresh'), t('dvRefresh')),
+        $('button', { class: 'btn small', type: 'button', 'data-k': 'dv-export', disabled: DV.busy || !d.count, onclick: dvExport }, icon('download'), t('exportGo')),
+        $('button', { class: 'btn small danger', type: 'button', 'data-k': 'dv-clear', disabled: off || !d.count, onclick: () => { DV.open = null; dvCall('DELETE', '/api/capture'); } }, t('dvClear'))),
+      rows.length ? $('ul', { class: 'dvlist' }, rows) : $('p', { class: 'hint' }, t('dvNone'))));
+  return { text: '' };
+}
+
 const screens = {
   systems(page) {
     rowRefs.clear();
@@ -2199,6 +2268,7 @@ const screens = {
   logs: logsScreen,
   settings: settingsScreen,
   about: aboutScreen,
+  dev: devScreen,
 };
 
 let shown = null;
@@ -2216,6 +2286,7 @@ function render() {
   if (r.name === 'settings') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current');
   for (const a of nav.children) {
     a.textContent = t('nav' + a.dataset.nav.charAt(0).toUpperCase() + a.dataset.nav.slice(1));
+    if (a.dataset.nav === 'dev') a.hidden = !(state && state.developer); // developer mode, switched on in Settings
     if (a.dataset.nav === r.name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   const active = document.activeElement, focusK = active && active.dataset ? active.dataset.k : null;
@@ -2266,7 +2337,7 @@ ${SPRITE}
 <a class="skip" href="#m" id="skip">Skip to content</a>
 <header class="bar"><div class="wrap">
   <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20"><span translate="no">ABAP ADT MCP</span></span>
-  <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a><a href="#/about" data-nav="about">About</a></nav>
+  <nav class="nav" id="nav" aria-label="Sections"><a href="#/systems" data-nav="systems">Systems</a><a href="#/import" data-nav="import">Import</a><a href="#/logs" data-nav="logs">Logs</a><a href="#/dev" data-nav="dev" hidden>Developer</a><a href="#/about" data-nav="about">About</a></nav>
   <a class="gear" id="settings" href="#/settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
   <span class="select"><select id="lang" aria-label="Display language"><option value="en">English</option><option value="pt-BR">Português</option></select><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
 </div></header>

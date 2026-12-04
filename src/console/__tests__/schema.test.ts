@@ -33,7 +33,7 @@ describe('console schema covers everything the server reads', () => {
   it('every top-level key', () => {
     const all = new Set<string>();
     for (const raw of [
-      { url: 'https://h', client: '100', language: 'EN', default: true, insecureTls: true, gitUser: 'g', gitPassword: '${env:G}', policy: { readOnly: true }, authType: 'basic', user: 'U', password: '${env:P}', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' }, tls: { ca: '/x' } },
+      { url: 'https://h', client: '100', language: 'EN', default: true, insecureTls: true, gitUser: 'g', gitPassword: '${env:G}', policy: { readOnly: true }, expect: { sid: 'ABC' }, authType: 'basic', user: 'U', password: '${env:P}', transport: 'rfc', rfc: { ashost: 'h', sysnr: '00' }, tls: { ca: '/x' } },
       { url: 'https://h', authType: 'oauth', oauth: { tokenUrl: 'https://t', clientId: 'c', clientSecret: '${env:S}' } },
       { url: 'https://h', authType: 'sso2', sso2: { command: '/bin/true' } },
     ]) for (const k of Object.keys(toSystemConfig('X', raw))) all.add(k);

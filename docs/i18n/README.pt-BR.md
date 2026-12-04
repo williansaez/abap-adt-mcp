@@ -22,8 +22,8 @@ O [site do projeto](https://williansaez.github.io/abap-adt-mcp/pt-BR/) tem os ar
 
 > **Antes de conectar um sistema produtivo**
 >
-> - O agente age como o seu usuário SAP e não consegue nada que o Eclipse lhe recusaria. O que ele lê (fonte, dumps, linhas de tabelas onde você as abre) é enviado ao modelo.
-> - Um sistema sem [política](#chaves-de-política) é gravável em todo pacote que o seu usuário pode editar; os dados de tabelas ficam fechados até você abri-los.
+> - O agente age como o seu usuário SAP e não consegue nada que o Eclipse lhe recusaria. O que ele lê (fonte, dumps, rastreamentos, variáveis do depurador, linhas de tabelas onde você as abre) é enviado ao modelo.
+> - Um sistema que você adiciona no aplicativo nasce somente leitura. Um escrito à mão no `systems.json` sem [política](#chaves-de-política) é gravável em todo pacote que o seu usuário pode editar; os dados de tabelas ficam fechados até você abri-los.
 > - Recomendado: só sistemas de desenvolvimento e teste. Se um sistema produtivo precisa existir, dê a ele a política `PRD` do [passo 4](#4-acrescente-sistemas-produtivos-e-on-premise): o servidor a aplica antes de qualquer chamada ao SAP, seja o que for que o host aprove, de modo que um prompt descuidado não grava onde a política proíbe ([Para administradores](#para-administradores)).
 
 ## Sumário
@@ -166,7 +166,7 @@ No aplicativo, cadastre cada sistema no console e defina os limites em **O que o
     "url": "https://myYYYYYY.s4hana.cloud.sap",
     "client": "100",
     "authType": "sso",
-    "policy": { "readOnly": true, "allowDataPreview": false, "deniedTools": ["exportPackageSources"] }
+    "policy": { "readOnly": true, "allowDataPreview": false, "allowedExportPackages": ["Z*", "Y*", "$*"] }
   },
   "ONPREM": {
     "url": "https://sap.example.com:44300",
@@ -180,7 +180,7 @@ No aplicativo, cadastre cada sistema no console e defina os limites em **O que o
 }
 ```
 
-- Se um destino produtivo precisa existir, `PRD` é a sua política mínima: `readOnly` recusa toda escrita, seja o que for que se peça ao modelo; `allowDataPreview: false` mantém os dados de tabelas fechados mesmo onde o ambiente os abre para outros destinos; `deniedTools` fecha `exportPackageSources`, a única leitura que copia pacotes inteiros para o disco.
+- Se um destino produtivo precisa existir, `PRD` é a sua política mínima: `readOnly` recusa toda escrita, seja o que for que se peça ao modelo; `allowDataPreview: false` mantém os dados de tabelas fechados mesmo onde o ambiente os abre para outros destinos; `allowedExportPackages` limita `exportPackageSources`, a única leitura que copia pacotes inteiros para o disco, aos seus próprios pacotes.
 - `${env:VAR}` lê um segredo do ambiente, para que ele nunca fique no arquivo; acrescente a variável onde o host inicia o servidor: `-e ONPREM_PASSWORD=...` no `claude mcp add` (ou exporte-a no shell que inicia o Claude Code), uma linha `"ONPREM_PASSWORD": "..."` no bloco `env` do Claude Desktop, que não repassa o ambiente do seu shell. Um arquivo com senha em texto precisa ser legível só por você (`chmod 600 ~/.abap-adt-mcp/systems.json` no macOS e no Linux; no Windows a sua pasta de perfil já é privada); um arquivo só com SSO não precisa de nada.
 - `tls.ca` nomeia um certificado de CA corporativa. A verificação pode ser relaxada só por destino (`insecureTls: true`, anunciado na inicialização), nunca para o processo inteiro.
 - Um sistema on-premise mais antigo (SAP_BASIS abaixo de 7.51, como o SAP ERP 6.0 EHP7 ou EHP8) lê sem problemas por HTTP, mas não consegue manter um bloqueio de uma requisição para a seguinte, e a gravação falha. Acrescente à entrada `"transport": "rfc"` e um bloco `rfc`, e instale o SAP NetWeaver RFC SDK, que você [baixa da SAP](https://me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50) com o seu próprio S-user, porque a SAP não permite que ele seja distribuído junto com o pacote. O passo a passo está em [docs/RFC.md](../../docs/RFC.md) (em inglês).
@@ -245,9 +245,11 @@ Aplicadas no servidor antes de qualquer chamada ao SAP, por destino no `systems.
 | `allowDataPreview` | Desligado a menos que `true`: `tableContents` pode ler as linhas de uma tabela ou entidade CDS por nome. Um `false` explícito prevalece sobre `MCP_ALLOW_DATA_PREVIEW`. |
 | `allowFreeSql` | Desligado a menos que `true`: `runQuery` e `tableContents` com `sqlQuery` (implica `allowDataPreview`). |
 | `deniedTables` | Padrões que o modelo não pode ler (`["PA*", "HR*", "USR02"]`), aplicados às leituras e ao texto ABAP que ele grava ou executa; a autorização de exibição da própria SAP continua sendo o piso. |
+| `allowedTables` | As únicas tabelas e visões que `tableContents` e `runQuery` podem ler (`["T00*", "Z*"]`); sem a chave, não há lista. Sozinha, ela não abre os dados. |
 | `deniedTools` | Ferramentas recusadas de imediato: nomes, padrões (`rapGen*`) ou `toolset:git`. |
 | `allowedPackages` | Escritas só dentro destes pacotes (`["Z*", "$*"]`); um pacote que não se resolve é recusado. |
 | `allowedTransports` | Escritas só nestas ordens; criar novas é recusado. |
+| `allowedExportPackages` | `exportPackageSources` só copia estes pacotes para o disco (`["Z*", "Y*", "$*"]`); sem a chave, qualquer pacote. |
 
 Recusas voltam como `kind: "policyDenied"` nomeando a barreira; `listSystems` mostra toda política e o `dataAccess` efetivo. O modelo de ameaças e os riscos residuais estão em [SECURITY.md](../../.github/SECURITY.md); as barreiras ferramenta por ferramenta, com receitas, em [docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#3-policy-in-depth); a posição perante a Política de API da SAP em [docs/API-POLICY.md](../../docs/API-POLICY.md). Os três documentos estão em inglês.
 

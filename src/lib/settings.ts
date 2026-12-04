@@ -3,14 +3,14 @@
  * environment variable. They live in <home>/.abap-adt-mcp/settings.json and are
  * copied into the process environment at startup (applySettings), so every
  * place that reads an option keeps reading the environment, as before. A
- * variable set from outside always wins over the file. No live reload: a change
- * takes effect the next time the server starts.
+ * variable set from outside always wins over the file. A running server reads
+ * the file again when it changes (reloadSettings in src/index.ts).
  */
 import fs from 'fs';
 import path from 'path';
 import { TOOLSETS } from '../toolManifest.js';
 
-export type SettingKey = 'readOnly' | 'audit' | 'disabledToolsets' | 'requestTimeoutSeconds' | 'exportRoot' | 'browserPath';
+export type SettingKey = 'readOnly' | 'audit' | 'identify' | 'disabledToolsets' | 'requestTimeoutSeconds' | 'maxRows' | 'maxCallsPerMinute' | 'exportRoot' | 'browserPath' | 'developer' | 'eclipsePath';
 export type SettingValue = boolean | number | string | string[];
 export type SettingSource = 'file' | 'env' | 'default';
 export type SettingValues = Partial<Record<SettingKey, SettingValue>>;
@@ -48,6 +48,14 @@ const pathValue = (raw: unknown): string | undefined => {
   if (!path.isAbsolute(v) && !path.win32.isAbsolute(v)) throw new Error('must be a full path, starting at the root of a drive or folder tree');
   return v;
 };
+const LIMIT_MAX = 100000;
+/** A whole number from 1 to LIMIT_MAX; empty means "not set". */
+const limit = (raw: unknown): number | undefined => {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > LIMIT_MAX) throw new Error(`must be a whole number from 1 to ${LIMIT_MAX}`);
+  return n;
+};
 const names = (raw: string): string[] => raw.split(',').map((s) => s.trim()).filter(Boolean);
 
 const DEFS: Def[] = [
@@ -62,6 +70,12 @@ const DEFS: Def[] = [
     parse: (raw) => (raw === undefined || raw === null ? undefined : bool(raw)),
     toEnv: (v) => (v ? undefined : 'off'),
     fromEnv: (raw) => !/^(off|0|false|none)$/i.test(raw.trim()),
+  },
+  {
+    key: 'identify', env: 'MCP_IDENTIFY', default: false,
+    parse: (raw) => (raw === undefined || raw === null ? undefined : bool(raw)),
+    toEnv: (v) => (v ? 'true' : undefined),
+    fromEnv: (raw) => /^(1|true|yes)$/i.test(raw.trim()),
   },
   {
     key: 'disabledToolsets', env: 'MCP_DISABLED_TOOLSETS', default: [],
@@ -88,8 +102,17 @@ const DEFS: Def[] = [
     toEnv: (v) => String(v),
     fromEnv: (raw) => (raw.trim() !== '' && Number.isFinite(Number(raw)) ? Number(raw) : 600),
   },
+  { key: 'maxRows', env: 'MCP_MAX_ROWS', default: 1000, parse: limit, toEnv: (v) => String(v), fromEnv: (raw) => (Number(raw) > 0 ? Number(raw) : 1000) },
+  { key: 'maxCallsPerMinute', env: 'MCP_MAX_CALLS_PER_MINUTE', default: 0, parse: limit, toEnv: (v) => String(v), fromEnv: (raw) => (Number(raw) > 0 ? Number(raw) : 0) },
   { key: 'exportRoot', env: 'MCP_EXPORT_ROOT', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
   { key: 'browserPath', env: 'SAP_BROWSER_PATH', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
+  {
+    key: 'developer', env: 'MCP_DEVELOPER_MODE', default: false,
+    parse: (raw) => (raw === undefined || raw === null ? undefined : bool(raw)),
+    toEnv: (v) => (v ? 'true' : undefined),
+    fromEnv: (raw) => /^(1|true|yes)$/i.test(raw.trim()),
+  },
+  { key: 'eclipsePath', env: 'MCP_ECLIPSE_PATH', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
 ];
 
 export const settingsFile = (home: string) => path.join(home, '.abap-adt-mcp', 'settings.json');

@@ -63,7 +63,7 @@ Values are coerced leniently; the table says what each key accepts, so a file wr
 |---|---|---|
 | `client` | string or number | Converted to a string, then checked for three digits (`80` fails, `"080"` and `80` are not the same thing: write the leading zero). |
 | `insecureTls`, `default`, `policy.readOnly`, `policy.allowDataPreview`, `policy.allowFreeSql` | JSON `true`; the strings `"1"`, `"true"`, `"yes"` (case-insensitive); the number `1` | Any other present value (`false`, `0`, `"no"`, `"off"`, `null`) counts as `false`. Only an absent key is "unset", which matters for `allowDataPreview` and `allowFreeSql`: an absent key takes the server default (`MCP_ALLOW_DATA_PREVIEW`, `MCP_ALLOW_FREE_SQL`, both off), a present key with any non-true value closes the gate whatever the default. |
-| `policy.deniedTools`, `deniedTables`, `allowedPackages`, `allowedTransports` | JSON array of strings, or one comma-separated string | `"toolset:git,transportRelease"` and `["toolset:git", "transportRelease"]` are equivalent. |
+| `policy.deniedTools`, `deniedTables`, `allowedTables`, `allowedPackages`, `allowedTransports`, `allowedExportPackages` | JSON array of strings, or one comma-separated string | `"toolset:git,transportRelease"` and `["toolset:git", "transportRelease"]` are equivalent. |
 | `tls.*` | string | A file path, or inline PEM text recognised by a `-----BEGIN ...-----` header. Empty or whitespace-only strings are treated as absent. |
 | `transport` | string | Trimmed and compared without regard to case (`"RFC"` is `rfc`). |
 | `rfc.*` | string only | Trimmed; empty strings are treated as absent. A number is refused, so write the instance number as `"00"`. |
@@ -106,6 +106,7 @@ One object per destination; the key is the name you will use in `destination` an
 | `tls` | object | no | `ca`, `cert`, `key`, `pfx`, `passphrase`, `servername`. `servername` is the name the certificate is verified against (and sent as SNI) when `url` names an IP address or a short hostname; verification stays on (next section). `cert` and `key` go together; `pfx` (PKCS#12) is the alternative, with `passphrase`. The resulting `https.Agent` (keep-alive) is used for basic, OAuth, SSO and SSO2 API calls; the browser window of an SSO login uses its own trust store. |
 | `gitUser`, `gitPassword` | string | no | Your login for the Git server that holds the code (GitHub, GitLab); for GitHub the password is a personal access token. Not an abapGit account and not an SAP login. Backfilled into `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, `stageRepo`, `pushRepo`, `checkRepo`, `remoteRepoInfo` and `switchRepoBranch` when the call omits `user`/`password`, so the token never has to pass through the model. Explicit arguments win. |
 | `default` | boolean | no | Marks the entry used when `destination` is omitted. `SAP_DEFAULT_DESTINATION` overrides it. |
+| `expect` | object | no | `sid` (system ID, for example `DEV`) and `user` (SAP user name), each optional. After sign-in the server asks SAP which system answered (`/sap/bc/adt/core/http/systeminformation`, the call Eclipse makes) and refuses every tool of the destination when the system ID, the `client` of the entry or the user is another one, or when the answer cannot be read. Guards against an address that leads to the wrong system. The check needs that service: on a release without it, and over the RFC transport, every tool is refused with a message that says so, so leave `expect` out there. A running server keeps the `expect` it started with: a file edit that drops or changes it applies after a restart or a save in a console you opened yourself. |
 | `transport` | `http`, `rfc` | no | How ADT requests reach the system. `http` (the default) is everything above. `rfc` carries them over an RFC connection instead, for on-premise systems below SAP_BASIS 7.51; it needs the `rfc` block and the SAP NetWeaver RFC SDK, see [RFC transport](#rfc-transport-on-premise-sap_basis-below-751). Any other value is ignored with a warning on stderr, and the destination uses HTTP. |
 | `rfc` | object | with `transport: "rfc"` | RFC connection settings: `ashost`, `sysnr`, `mshost`, `sysid`, `group`, `msserv`, `saprouter`, `gwhost`, `gwserv`, `sdkPath`, `sessions`. All values are strings. With `transport: "rfc"` an unknown key or a non-string value stops the server at startup; without it the whole block is ignored with a warning on stderr. Described in [RFC transport](#rfc-transport-on-premise-sap_basis-below-751). |
 | `policy` | object | no | Server-side guard rails, see [section 3](#3-policy-in-depth). A destination without `policy` is fully writable within the SAP user's authorizations and reads no table data (`tableContents` and `runQuery` are refused until `allowDataPreview` or `allowFreeSql` opens them). |
@@ -413,8 +414,10 @@ A "production must be read-only" requirement in the sense of "the model cannot c
 | `allowDataPreview` | boolean | `true` lets `tableContents` read the rows of a table or CDS entity by name. Absent: refused, unless `MCP_ALLOW_DATA_PREVIEW=1` or `allowFreeSql: true` opens it. `false`: refused, and SQL with it. |
 | `allowFreeSql` | boolean | `true` allows `runQuery` and `tableContents` when it carries `sqlQuery`, and opens table data by name as well. Absent: refused, unless `MCP_ALLOW_FREE_SQL=1`. `false`: refused. |
 | `deniedTables` | globs | Table names that must not be read or referenced. |
+| `allowedTables` | globs | Closed list for `tableContents` and `runQuery`: every table or view the call names must match, and a call whose tables cannot be determined, or that reads through an association path (`\_name`), is refused. Absent or empty: no list. It does not open data by itself (`allowDataPreview` or `allowFreeSql` still decides), and `deniedTables` still applies. |
 | `allowedPackages` | globs | Closed list: writes are only allowed into packages that match; an unknown package is refused. Reads are never gated. |
 | `allowedTransports` | globs | Every transport argument must match; creating transports is refused. |
+| `allowedExportPackages` | globs | `exportPackageSources` is refused unless its `packageName` matches. Absent or empty: any package. Sub-packages of a recursive export follow their root. |
 
 Types are in section 1 (Accepted JSON types). A `policy` object whose keys are all absent counts as no policy.
 
@@ -424,7 +427,7 @@ Patterns are matched case-insensitively against the whole value: `*` matches any
 
 ### Gate order and what each gate covers
 
-Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`, `allowFreeSql`, `allowDataPreview`, `deniedTables`, `allowedPackages`, `allowedTransports`. The two data gates are the only ones that also run on a destination without a `policy` block.
+Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`, `allowedExportPackages`, `allowFreeSql`, `allowDataPreview`, `deniedTables`, `allowedTables`, `allowedPackages`, `allowedTransports`. The two data gates are the only ones that also run on a destination without a `policy` block.
 
 **readOnly.** Always allowed regardless of annotation (`ALWAYS_ALLOWED`): `login`, `logout`, `dropSession`, `listSystems`, `healthcheck`, `systemProfile`, `exportPackageSources`. Everything not annotated read-only is refused: source writes, `lock`, create, delete and activation, `createTransport`, `transportRelease`, `unitTestRun`, `createAtcRun`, `atcSummary`, `runClass`, `runSnippet`, abapGit writes, refactoring executions, debugger and trace writes. Still allowed because they are reads: `runQuery`, `tableContents`, `revisions`, `transportUnifiedDiff`, `grepPackage`, refactoring previews.
 
@@ -445,7 +448,7 @@ Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`
 
 "Absent" takes the value of `MCP_ALLOW_DATA_PREVIEW` or `MCP_ALLOW_FREE_SQL` when that variable is set. The refusal names the key to set; the reasons for the default are in [docs/API-POLICY.md](API-POLICY.md#business-data).
 
-**deniedTables.** The names collected from the call: `ddicEntityName` of `tableContents`; every `FROM` and `JOIN` target of a `sqlQuery` (`tableContents` or `runQuery`); and, best effort, the `FROM`/`JOIN` targets found in the ABAP text of `runSnippet` (`code`), `setObjectSource` and `setMethodSource` (`source`). The scan is a regular expression over the text, so dynamic table names, `editObjectSource` replacements, CDS views over a denied table and `getObjectSource` of code that reads it are not detected. For data that must not leave SAP, rely on the display authorizations of the connected user and pair `deniedTables` with `allowFreeSql: false` and `deniedTools: ["runSnippet"]` or `readOnly`.
+**deniedTables.** The names collected from the call: `ddicEntityName` of `tableContents`; every `FROM` and `JOIN` target of a `sqlQuery` (`tableContents` or `runQuery`); and, best effort, the `FROM`/`JOIN` targets found in the ABAP text of `runSnippet` (`code`), `setObjectSource` and `setMethodSource` (`source`). For `tableContents` and `runQuery` the server also follows a CDS view down to its tables: it reads the DDL source of every view the call names, takes its `FROM`, `JOIN` and projection sources and every association the view reads through or exposes, and repeats this for the views underneath. A view that reads a denied table is refused. So is a call whose sources cannot be followed: a `FROM` or `JOIN` the scan cannot name, a table function, a custom entity, a dictionary view, a view whose DDL source has another name than the view, a name the repository search does not find, more than 10 levels or 150 objects. A view extension (`extend view`) is not read. This costs one search and one source read per view, on destinations that set `deniedTables` only. The scan of ABAP text is a regular expression, so dynamic table names, `editObjectSource` replacements and `getObjectSource` of code that reads the table are not detected. For data that must not leave SAP, rely on the display authorizations of the connected user and pair `deniedTables` with `allowFreeSql: false` and `deniedTools: ["runSnippet"]` or `readOnly`.
 
 **allowedPackages.** Each write tool contributes a package in one of three ways:
 
@@ -594,6 +597,9 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | Variable | Default | Effect |
 |---|---|---|
 | `MCP_READ_ONLY` | off | Adds `readOnly: true` to every destination's policy on top of the file; redundant and harmless where the file already says so, fixed for the life of the process (section 1). |
+| `MCP_MAX_ROWS` | `1000` | Most rows one `tableContents` or `runQuery` call may ask SAP for. A larger `rowNumber` is cut to this value; the caller cannot raise it. While the server runs the limit only goes down: a higher value written to the settings file applies after a restart or after you save in a console you opened yourself. The same holds for `MCP_MAX_CALLS_PER_MINUTE`. |
+| `MCP_MAX_CALLS_PER_MINUTE` | no limit | Most tool calls to one destination in a minute. Past it the call is refused with the seconds to wait and does not reach SAP. |
+| `MCP_IDENTIFY` | off | `1`, `true` or `yes` sends `User-Agent: abap-adt-mcp/<version>` on every request to SAP, so the people who run the system can tell these calls from those of Eclipse. |
 | `MCP_ALLOW_DATA_PREVIEW` | off | Default of `allowDataPreview` for the destinations that do not state the key: `tableContents` may read table data there. A destination that states `false` stays closed. |
 | `MCP_ALLOW_FREE_SQL` | off | Default of `allowFreeSql` for the destinations that do not state the key: `runQuery` and `sqlQuery` are allowed there, table data by name with them. A destination that states `false`, or `allowDataPreview: false`, stays closed. |
 | `SAP_ALLOW_REENTRANCE_TICKET` | off | Enables the `reentranceTicket` tool, which returns a live logon credential into the conversation; without it the tool answers `reentranceTicket is disabled ...` before calling SAP. |
@@ -674,7 +680,7 @@ Legacy mode has no `policy`, `tls` or `gitUser` equivalents (only `MCP_READ_ONLY
 
 ### Settings from the console (`settings.json`)
 
-For people who do not work with environment variables, the console has a **Settings** button next to the language selector (`npx abap-adt-mcp ui`). It covers six options and keeps them in `~/.abap-adt-mcp/settings.json` (written atomically, mode `0600`, folder `0700`):
+For people who do not work with environment variables, the console has a **Settings** button next to the language selector (`npx abap-adt-mcp ui`). It keeps these options in `~/.abap-adt-mcp/settings.json` (written atomically, mode `0600`, folder `0700`):
 
 | Setting in the console | Key in the file | Variable it stands for |
 |---|---|---|
@@ -684,11 +690,16 @@ For people who do not work with environment variables, the console has a **Setti
 | Time limit for a request to SAP | `requestTimeoutSeconds` (10 to 3600) | `SAP_REQUEST_TIMEOUT_SECONDS` |
 | Folder for exported packages | `exportRoot` (full path) | `MCP_EXPORT_ROOT` |
 | Browser program for sign-in | `browserPath` (full path) | `SAP_BROWSER_PATH` |
+| Name this application to SAP | `identify` (true or false) | `MCP_IDENTIFY` |
+| Most table rows in one call | `maxRows` (1 to 100000, default 1000) | `MCP_MAX_ROWS` |
+| Most calls to one system per minute | `maxCallsPerMinute` (1 to 100000, empty for no limit) | `MCP_MAX_CALLS_PER_MINUTE` |
+| Developer mode | `developer` (true or false) | `MCP_DEVELOPER_MODE` |
+| Eclipse program (on the Developer page) | `eclipsePath` (full path) | `MCP_ECLIPSE_PATH` |
 
 The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
 
 - **A variable set from outside wins.** At startup the server copies a value from the file into its environment only when that variable is not already set (by the host configuration, the shell or a `.env` file). The console shows such a setting as "Fixed by the server configuration" and refuses to change it.
-- **It applies without a restart.** A running server reads the file again a few seconds after it is saved: read-only, the audit log, the toolsets (the client is told the tool list changed; a call to a toolset that was turned off is refused at once either way), the request time limit (each destination reconnects after its calls in flight end) and the two paths. Turning read-only off is the exception: it takes effect after a restart of the server, or when it is saved in a console you opened yourself.
+- **It applies without a restart.** A running server reads the file again a few seconds after it is saved: read-only, the audit log, the toolsets (the client is told the tool list changed; a call to a toolset that was turned off is refused at once either way), the request time limit and the name sent to SAP (each destination reconnects after its calls in flight end), a lower row or call limit, and the two paths. Turning read-only off is the exception: it takes effect after a restart of the server, or when it is saved in a console you opened yourself.
 - **Only from a console you open yourself.** A console opened by the agent (`openConsole`) shows the settings and cannot change them.
 - **A broken file never stops the server.** A file that is not valid JSON, or a value that is not allowed, is ignored and reported once on stderr and as a warning on the Settings screen. Unknown keys are ignored and dropped at the next save.
 

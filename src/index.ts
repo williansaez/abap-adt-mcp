@@ -40,6 +40,8 @@ import { installProcessGuards } from './lib/processGuards.js';
 import { TOOL_ROUTES, HandlerKey, toolAnnotations, resolveToolsets, ToolsetSelection, TOOLSETS } from './toolManifest.js';
 import { buildSystemProfile, SystemProfile, isCloudUrl } from './lib/systemProfile.js';
 import { dataAccess, evaluatePolicy, objectUrlOf, summarizePolicy } from './lib/policy.js';
+import { reachedNames, adtLookup } from './lib/cdsBase.js';
+import { refusalOfIrreversible } from './lib/confirm.js';
 import { clearLedger, releaseAll } from './lib/lockLedger.js';
 import { sourceCache } from './lib/sourceCache.js';
 import { normalizeArgs } from './lib/argAliases.js';
@@ -87,6 +89,9 @@ import { LogpointHandlers } from './handlers/LogpointHandlers.js';
 import { createTwoFilesPatch } from 'diff';
 import { sdkStatus, sdkMissingAdvice } from './lib/rfc/nwrfc.js';
 import { requestTimeoutMs, watchForResume } from './lib/connectionHealth.js';
+import { httpStatusOf } from './lib/adtErrorHints.js';
+import { identityHeaders, maxCallsPerMinute, overCallLimit, trustLimits } from './lib/limits.js';
+import { expectMismatch, SYSTEM_INFORMATION_ACCEPT, SYSTEM_INFORMATION_PATH } from './lib/expect.js';
 
 /** RFC SDK state of a destination for listSystems and healthcheck: found, or what to do. */
 function rfcSdkSummary(sdkPath?: string): { found: boolean; libraryPath?: string; missing?: string } {
@@ -179,6 +184,8 @@ interface Destination {
   profile?: Promise<SystemProfile>;
   /** objectUrl -> package (DEVCLASS), filled lazily for allowedPackages checks. */
   packageCache: Map<string, string>;
+  /** The system that answered was compared with the entry's `expect` and matched. */
+  expectOk?: boolean;
   /** Serializes tool calls per destination: one stateful ADT session is not concurrency-safe. */
   queue: Promise<unknown>;
 }
@@ -231,6 +238,8 @@ export class AbapAdtServer extends Server {
   private toolsets: ToolsetSelection;
   private audit = new AuditLog(auditFilePath());
   private requestTimeoutMs = requestTimeoutMs();
+  /** The identity header the open connections were built with. */
+  private identity = JSON.stringify(identityHeaders(PACKAGE_VERSION));
   private stopResumeWatch?: () => void;
   private stopSystemsWatch?: () => void;
   private stopSettingsWatch?: () => void;
@@ -324,8 +333,10 @@ export class AbapAdtServer extends Server {
       this.toolsets = resolveToolsets();
       this.toolSchemas = undefined;
       const timeout = requestTimeoutMs();
-      if (timeout !== this.requestTimeoutMs) {
+      const identity = JSON.stringify(identityHeaders(PACKAGE_VERSION));
+      if (timeout !== this.requestTimeoutMs || identity !== this.identity) {
         this.requestTimeoutMs = timeout;
+        this.identity = identity;
         // A connection keeps the limit it was built with: each destination closes when its calls in
         // flight end, and its next call connects with the new limit.
         const open = [...this.pool.entries()];
@@ -423,7 +434,9 @@ export class AbapAdtServer extends Server {
 
     const agent = buildHttpsAgent(sys.tls, sys.insecureTls);
     const debugCallback = adtTraceCallback(sys.name);
-    const options = { httpsAgent: agent, debugCallback, timeout: this.requestTimeoutMs };
+    // shortcut: the RFC transport carries no HTTP request, so the identity header goes on HTTP destinations only.
+    const identity = identityHeaders(PACKAGE_VERSION);
+    const options = { httpsAgent: agent, debugCallback, timeout: this.requestTimeoutMs, headers: identity };
     if (sys.transport === 'rfc') {
       // ADT over SADT_REST_RFC_ENDPOINT (SAP_BASIS below 7.51). The SDK binding
       // loads on the first request only; the agent is unused but kept so
@@ -445,6 +458,7 @@ export class AbapAdtServer extends Server {
     }
     if (sys.authType === 'sso' || sys.authType === 'sso2') {
       cookieClient = new CookieHttpClient(sys.url, [], !!sys.insecureTls, client || undefined, agent, this.requestTimeoutMs);
+      cookieClient.extraHeaders = identity;
       adtClient = new ADTClient(cookieClient as any, sys.user || sys.authType, '', client, language, { debugCallback });
     } else if (sys.authType === 'oauth') {
       bearerFetcher = makeBearerFetcher(sys.oauth!);
@@ -589,6 +603,7 @@ export class AbapAdtServer extends Server {
       try { await dest.rfcClient.close(); } catch { /* best effort */ }
     }
     dest.loggedIn = false;
+    dest.expectOk = false;
   }
 
   // --- serialization helpers (unchanged) ---------------------------------
@@ -641,6 +656,7 @@ export class AbapAdtServer extends Server {
    */
   private async reauthenticate(name: string): Promise<void> {
     const dest = this.getDestination(name);
+    dest.expectOk = false; // a new sign-in can end as another user
     if (dest.system.authType === 'sso' || dest.system.authType === 'sso2') {
       dest.loggedIn = false;
       await this.ensureLogin(name, true);
@@ -891,7 +907,7 @@ export class AbapAdtServer extends Server {
         });
       };
       try {
-        const response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; })));
+        const response = await withProgress(reporter, () => withHeartbeat(reporter, name, () => this.dispatch(name, rawArgs, () => { retried = true; }, extra.signal)));
         audited('ok');
         return response;
       } catch (error) {
@@ -954,7 +970,7 @@ export class AbapAdtServer extends Server {
   }
 
   /** Run one tool call end to end (destination, policy, login, toolset and platform gates, handler, re-auth retry). */
-  private async dispatch(name: string, rawArgs: any, onRetry: () => void): Promise<any> {
+  private async dispatch(name: string, rawArgs: any, onRetry: () => void, signal?: AbortSignal): Promise<any> {
 
     if (name === 'listSystems') {
       const systems = await Promise.all([...this.systems.values()].map(async (s) => {
@@ -1044,27 +1060,70 @@ export class AbapAdtServer extends Server {
     // resolution (transportInfo), login, profile discovery, the handler and
     // the re-authentication retry never interleave with another call.
     const work = async (): Promise<any> => {
-      // Server-side policy gate, before any authentication or SAP call.
+      const wait = overCallLimit(destination);
+      if (wait) {
+        throw new McpError(ErrorCode.InvalidRequest,
+          `Call limit: destination ${destination} already took ${maxCallsPerMinute()} calls in the last minute, the limit the user set in the console (Settings). Wait ${wait} seconds; do not retry sooner.`);
+      }
+      // `expect`: who answered is checked before anything else is sent to that system, the policy lookups included.
+      const checkExpected = async (): Promise<void> => {
+        if (!dest.system.expect || dest.expectOk) return;
+        let body: unknown;
+        try {
+          body = (await dest.adtClient.httpClient.request(SYSTEM_INFORMATION_PATH, { method: 'GET', headers: { Accept: SYSTEM_INFORMATION_ACCEPT } })).body;
+        } catch (e: any) {
+          const status = httpStatusOf(e);
+          if (status !== 404) throw e; // a refused logon or a lost connection says nothing about which system this is
+          throw new McpError(ErrorCode.InvalidRequest,
+            `Expected system: destination ${destination} cannot say which system it is (no system information service on this release or over RFC), so its "expect" block cannot be checked. Nothing was run. The user must remove "expect" from the entry; retrying will not help.`);
+        }
+        const why = expectMismatch(dest.system.expect, dest.system.client, body);
+        if (why) {
+          throw new McpError(ErrorCode.InvalidRequest,
+            `Expected system: destination ${destination} is not the system its entry expects (${why}). Nothing was run. The user must correct the address or the "expect" block of the entry; retrying will not help.`);
+        }
+        dest.expectOk = true;
+      };
+      if (dest.system.expect && name !== 'login' && name !== 'logout') { await this.ensureLogin(destination, false); await checkExpected(); }
+
+      // Server-side policy gate, before any authentication or SAP call (a destination with `expect` has signed in above).
       // A destination without a policy still passes through it: the data gates
       // (tableContents, runQuery) are closed until the policy opens them.
       const decision = await evaluatePolicy(dest.system.policy, name, args, {
         resolvePackage: async (objectUrl) => this.resolvePackage(destination, objectUrl),
+        reachedNames: async (roots) => {
+          try { await this.ensureLogin(destination, false); } catch (e: any) { return { unresolved: `no session on ${destination} (${String(e?.message || e).slice(0, 120)})` }; }
+          const walk = () => reachedNames(roots, adtLookup(dest.adtClient as any));
+          const first = await walk();
+          // A session that expired answers like a missing object: sign in again once before refusing.
+          if (!('unresolved' in first) || !first.unresolved.includes('SAP did not answer')) return first;
+          try { await this.reauthenticate(destination); } catch { return first; }
+          return walk();
+        },
       });
       if (!decision.allowed) {
         throw new McpError(ErrorCode.InvalidRequest,
           `Policy: ${name} blocked on destination ${destination} (${decision.gate}): ${decision.reason}. Configured in systems.json policy; retrying will not help.`);
       }
 
+      const refused = await refusalOfIrreversible(this, name, destination, args, signal);
+      if (refused) {
+        throw new McpError(ErrorCode.InvalidRequest, `${name} was not run on destination ${destination}: ${refused}. Do not retry unless the user asks for it again.`);
+      }
+
       // An explicit login over RFC may try a refused password once more.
       if (name === 'login' && dest.rfcClient) dest.rfcClient.allowLogonAgain();
       // Explicit login for cookie-authenticated destinations.
       if (name === 'login' && (dest.system.authType === 'sso' || dest.system.authType === 'sso2')) {
+        dest.expectOk = false;
         await this.ensureLogin(destination, true);
+        await checkExpected();
         return { status: `logged in to ${destination} via ${dest.system.authType === 'sso' ? 'browser SSO' : 'headless SSO2'}` };
       }
       // Otherwise ensure the cookie-authenticated session exists before the call.
       if (name !== 'logout') {
         await this.ensureLogin(destination, false);
+        await checkExpected();
       }
 
       if (name === 'systemProfile') {
@@ -1109,6 +1168,7 @@ export class AbapAdtServer extends Server {
         } else {
           console.error(`[abap-adt-mcp] session for ${destination} expired during ${name} (${cls.kind}); re-authenticating and retrying once`);
           await this.reauthenticate(destination);
+          await checkExpected();
         }
         result = await dest.handlers[handlerKey!].handle(name, args);
       }
@@ -1248,7 +1308,7 @@ async function runConsole(): Promise<void> {
   const h = await startConsole({
     systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
     // What the user saves here is theirs: it becomes the policy in force, looser or not. The servers pick it up from the file.
-    onSaved: () => { try { applySettings(process.env, os.homedir()); holdPolicies(readSystems(), true); } catch { /* an unreadable file is reported by the reload */ } },
+    onSaved: () => { try { applySettings(process.env, os.homedir()); trustLimits(); holdPolicies(readSystems(), true); } catch { /* an unreadable file is reported by the reload */ } },
     about: { version: PACKAGE_VERSION, build: build.split(':')[1] ?? '', program: isSea() ? process.execPath : '' },
     // Windows, the installed program: Settings offers to uninstall it. The page says so for a moment, then its window closes and the process ends.
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()

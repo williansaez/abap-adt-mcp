@@ -4,21 +4,23 @@ import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 import { reflowSql, dataPreviewHint } from '../lib/sqlReflow.js';
 import { normalizeQueryResult } from '../lib/queryDecode.js';
 import { httpStatusOf } from '../lib/adtErrorHints.js';
+import { maxRows } from '../lib/limits.js';
 
 // SAP-side cap on rows requested from the ADT service itself (tableContents/
 // runQuery `rowNumber` param). Independent from the JSON-output-size
 // safeguard below: even with a modest row count, wide/large-cell rows can
 // still blow past SAFE_OUTPUT_CHARS, so both caps are needed. Applied only
-// when the caller omits rowNumber - an explicit rowNumber is still honoured
-// SAP-side (the output-size shrink loop below is the backstop for that case).
+// when the caller omits rowNumber. An explicit rowNumber is honoured up to the
+// limit set in the console (MCP_MAX_ROWS), which the caller cannot raise.
 const DEFAULT_ROW_NUMBER = 100;
+export const rowsToAsk = (requested: unknown): number => Math.max(1, Math.floor(Math.min(Number(requested) > 0 ? Number(requested) : DEFAULT_ROW_NUMBER, maxRows())));
 
 export class QueryHandlers extends BaseHandler {
     getTools(): ToolDefinition[] {
         return [
             {
                 name: 'tableContents',
-                description: `Retrieves the contents of an ABAP table or CDS entity by name (no SQL). Reading table data is off unless the destination allows it (policy allowDataPreview or allowFreeSql in systems.json; listSystems shows dataAccess per destination): a refusal is final, tell the user instead of retrying. Works on tables the data preview refuses for runQuery (dataMaintenance restricted); authorization (S_TABU_DIS/S_TABU_NAM) still applies. rowNumber caps how many rows are requested from SAP itself (default ${DEFAULT_ROW_NUMBER} if omitted). For large results, use startRow/maxRows to page through the returned rows instead of retrieving them all at once.`,
+                description: `Retrieves the contents of an ABAP table or CDS entity by name (no SQL). Reading table data is off unless the destination allows it (policy allowDataPreview or allowFreeSql in systems.json; listSystems shows dataAccess per destination): a refusal is final, tell the user instead of retrying. Works on tables the data preview refuses for runQuery (dataMaintenance restricted); authorization (S_TABU_DIS/S_TABU_NAM) still applies. rowNumber caps how many rows are requested from SAP itself (default ${DEFAULT_ROW_NUMBER} if omitted); the server limit of rows per call, set by the user, cannot be exceeded, so narrow the selection instead of asking for more. For large results, use startRow/maxRows to page through the returned rows instead of retrieving them all at once.`,
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -57,7 +59,7 @@ export class QueryHandlers extends BaseHandler {
             },
             {
                 name: 'runQuery',
-                description: `Runs an ABAP SQL SELECT through the ADT data preview (tables and CDS views, released API views included). Free SQL is off unless the destination allows it (policy allowFreeSql in systems.json; listSystems shows dataAccess per destination): a refusal is final, tell the user instead of retrying. Long statements are wrapped automatically to the preview's 255-character line limit, so wide select lists are fine; a single literal longer than 255 characters is not. Tables whose DDIC dataMaintenance is restricted are refused by the preview: use tableContents for those. Values come back as SAP sent them, as strings: keys keep their internal format (leading zeros, see getDataElementProperties), negative numbers carry the sign in front; decode=true turns exact numbers into JSON numbers. rowNumber caps how many rows are requested from SAP itself (default ${DEFAULT_ROW_NUMBER} if omitted). For large results, use startRow/maxRows to page through the returned rows instead of retrieving them all at once.`,
+                description: `Runs an ABAP SQL SELECT through the ADT data preview (tables and CDS views, released API views included). Free SQL is off unless the destination allows it (policy allowFreeSql in systems.json; listSystems shows dataAccess per destination): a refusal is final, tell the user instead of retrying. Long statements are wrapped automatically to the preview's 255-character line limit, so wide select lists are fine; a single literal longer than 255 characters is not. Tables whose DDIC dataMaintenance is restricted are refused by the preview: use tableContents for those. Values come back as SAP sent them, as strings: keys keep their internal format (leading zeros, see getDataElementProperties), negative numbers carry the sign in front; decode=true turns exact numbers into JSON numbers. rowNumber caps how many rows are requested from SAP itself (default ${DEFAULT_ROW_NUMBER} if omitted); the server limit of rows per call, set by the user, cannot be exceeded, so narrow the selection instead of asking for more. For large results, use startRow/maxRows to page through the returned rows instead of retrieving them all at once.`,
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -106,7 +108,7 @@ export class QueryHandlers extends BaseHandler {
     async handleTableContents(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const rowNumber = args.rowNumber !== undefined ? args.rowNumber : DEFAULT_ROW_NUMBER;
+            const rowNumber = rowsToAsk(args.rowNumber);
             // decode=false: the library's decoder loses signs, leading zeros and digits (src/lib/queryDecode.ts).
             const raw = await this.adtclient.tableContents(
                 args.ddicEntityName,
@@ -128,7 +130,7 @@ export class QueryHandlers extends BaseHandler {
     async handleRunQuery(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const rowNumber = args.rowNumber !== undefined ? args.rowNumber : DEFAULT_ROW_NUMBER;
+            const rowNumber = rowsToAsk(args.rowNumber);
             const { sql, reflowed } = reflowSql(String(args.sqlQuery ?? ''));
             const raw = await this.adtclient.runQuery(sql, rowNumber, false);
             const result = normalizeQueryResult(raw, args.decode === true);

@@ -85,6 +85,21 @@
           "isRequired": false
         },
         {
+          "name": "MCP_MAX_ROWS",
+          "description": "Most rows one tableContents or runQuery call may ask SAP for (default 1000)",
+          "isRequired": false
+        },
+        {
+          "name": "MCP_MAX_CALLS_PER_MINUTE",
+          "description": "Most tool calls to one destination per minute; unset means no limit",
+          "isRequired": false
+        },
+        {
+          "name": "MCP_IDENTIFY",
+          "description": "Set to true to send User-Agent: abap-adt-mcp/<version> on every request to SAP",
+          "isRequired": false
+        },
+        {
           "name": "MCP_JSON_SCHEMA_CHECK",
           "description": "Set to off to stop checking JSON-format objects against the schema the system publishes before a write",
           "isRequired": false

@@ -25,6 +25,22 @@ describe('policy helpers', () => {
 });
 
 describe('evaluatePolicy gates', () => {
+  it('reads only allowedTables when the list is set, and refuses what it cannot name', async () => {
+    const policy = parsePolicy({ allowFreeSql: true, allowedTables: ['T00*', 'Z*'] })!;
+    expect(await evaluatePolicy(policy, 'tableContents', { ddicEntityName: 't000' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy(policy, 'tableContents', { ddicEntityName: 'MARA' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runQuery', { sqlQuery: 'select * from zfin join mara on 1 = 1' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runQuery', { sqlQuery: 'select 1' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runSnippet', { code: 'select * from mara into table @data(x).' }, ctx())).toEqual({ allowed: true });
+  });
+  it('limits exportPackageSources to allowedExportPackages, also on a readOnly destination', async () => {
+    const policy = parsePolicy({ readOnly: true, allowedExportPackages: ['Z*', '$*'] })!;
+    expect(await evaluatePolicy(policy, 'exportPackageSources', { packageName: 'zfin' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy(policy, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedExportPackages' });
+    expect(await evaluatePolicy(policy, 'exportPackageSources', {}, ctx())).toMatchObject({ allowed: false, gate: 'allowedExportPackages' });
+    expect(await evaluatePolicy({ readOnly: true }, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy({ allowedExportPackages: [] }, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toEqual({ allowed: true });
+  });
   it('allows everything but data reads without a policy', async () => {
     expect(await evaluatePolicy(undefined, 'deleteObject', {}, ctx())).toEqual({ allowed: true });
     expect(await evaluatePolicy(undefined, 'getObjectSource', {}, ctx())).toEqual({ allowed: true });

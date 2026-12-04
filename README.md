@@ -22,8 +22,8 @@ The [project site](https://williansaez.github.io/abap-adt-mcp/) has the download
 
 > **Before you connect a production system**
 >
-> - The agent acts as your SAP user and can do nothing Eclipse would refuse you. What it reads (source, dumps, table rows where you open them) is sent to the model.
-> - A system without a [policy](#policy-keys) is writable in every package your user may edit; table data stays closed until you open it.
+> - The agent acts as your SAP user and can do nothing Eclipse would refuse you. What it reads (source, dumps, traces, debugger variables, table rows where you open them) is sent to the model.
+> - A system you add in the application starts read-only. One written by hand in `systems.json` without a [policy](#policy-keys) is writable in every package your user may edit; table data stays closed until you open it.
 > - Recommended: development and test systems only. If a production system must exist, give it the `PRD` policy from [step 4](#4-add-production-and-on-prem-systems): the server enforces it before any SAP call, whatever the host approves, so a careless prompt cannot write where the policy forbids it ([For administrators](#for-administrators)).
 
 ## Table of contents
@@ -166,7 +166,7 @@ In the application, add each system in the console and set its limits under **Wh
     "url": "https://myYYYYYY.s4hana.cloud.sap",
     "client": "100",
     "authType": "sso",
-    "policy": { "readOnly": true, "allowDataPreview": false, "deniedTools": ["exportPackageSources"] }
+    "policy": { "readOnly": true, "allowDataPreview": false, "allowedExportPackages": ["Z*", "Y*", "$*"] }
   },
   "ONPREM": {
     "url": "https://sap.example.com:44300",
@@ -180,7 +180,7 @@ In the application, add each system in the console and set its limits under **Wh
 }
 ```
 
-- If a production destination must exist, `PRD` is its minimum policy: `readOnly` refuses every write, whatever the model is asked; `allowDataPreview: false` keeps table data closed even where the environment opens it for other destinations; `deniedTools` closes `exportPackageSources`, the one read that copies whole packages to disk.
+- If a production destination must exist, `PRD` is its minimum policy: `readOnly` refuses every write, whatever the model is asked; `allowDataPreview: false` keeps table data closed even where the environment opens it for other destinations; `allowedExportPackages` limits `exportPackageSources`, the one read that copies whole packages to disk, to your own packages.
 - `${env:VAR}` reads a secret from the environment, so it never sits in the file; add the variable where the host starts the server: `-e ONPREM_PASSWORD=...` on `claude mcp add` (or export it in the shell that starts Claude Code), a `"ONPREM_PASSWORD": "..."` line in the `env` block of Claude Desktop, which does not pass your shell environment on. A file with an inline password must be readable by you only (`chmod 600 ~/.abap-adt-mcp/systems.json` on macOS and Linux; on Windows your profile folder is already private); an SSO-only file needs nothing.
 - `tls.ca` names a corporate CA certificate. Verification can be relaxed per destination only (`insecureTls: true`, announced at startup), never for the whole process.
 - An older on-prem system (SAP_BASIS below 7.51, such as SAP ERP 6.0 EHP7 or EHP8) reads fine over HTTP but cannot keep a lock between requests, so writes fail. Give its entry `"transport": "rfc"` and an `rfc` block, and install the SAP NetWeaver RFC SDK, which you [download from SAP](https://me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50) with your own S-user because SAP does not allow it to be bundled. [docs/RFC.md](docs/RFC.md) has the steps.
@@ -245,9 +245,11 @@ Enforced in the server before any SAP call, per destination in `systems.json`:
 | `allowDataPreview` | Off unless `true`: `tableContents` may read the rows of a table or CDS entity by name. An explicit `false` overrides `MCP_ALLOW_DATA_PREVIEW`. |
 | `allowFreeSql` | Off unless `true`: `runQuery` and `tableContents` with `sqlQuery` (implies `allowDataPreview`). |
 | `deniedTables` | Patterns the model may not read (`["PA*", "HR*", "USR02"]`), applied to reads and to the ABAP text it writes or runs; SAP's own display authorization remains the floor. |
+| `allowedTables` | The only tables and views `tableContents` and `runQuery` may read (`["T00*", "Z*"]`); without the key, no list. It does not open data by itself. |
 | `deniedTools` | Tools refused outright: names, patterns (`rapGen*`) or `toolset:git`. |
 | `allowedPackages` | Writes only inside these packages (`["Z*", "$*"]`); an unresolvable package is refused. |
 | `allowedTransports` | Writes only on these transports; creating new ones is refused. |
+| `allowedExportPackages` | `exportPackageSources` copies only these packages to disk (`["Z*", "Y*", "$*"]`); without the key, any package. |
 
 Refusals come back as `kind: "policyDenied"` naming the gate; `listSystems` shows every policy and the effective `dataAccess`. The threat model and the residual risks are in [SECURITY.md](.github/SECURITY.md); the gates tool by tool, with recipes, in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#3-policy-in-depth); the standing under SAP's API Policy in [docs/API-POLICY.md](docs/API-POLICY.md).
 

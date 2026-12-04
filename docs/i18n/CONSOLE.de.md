@@ -33,6 +33,16 @@ Server, die vor dieser Version gestartet wurden, brauchen nach einer Änderung w
 
 Der Server schreibt standardmäßig ein Audit-Protokoll in `~/.abap-adt-mcp/audit.jsonl` (`MCP_AUDIT_FILE=off` schaltet es ab). Die Konsole liest es und den ADT-Trace (`MCP_ADT_TRACE_FILE`) und exportiert eine Fassung für den Support nur mit Metadaten: ohne Argumente, Header oder Inhalte, SAP-Benutzer und Hosts verborgen. Leeren geht nur in einer Konsole, die Sie selbst geöffnet haben.
 
+## Entwicklermodus: die Eclipse-Aufzeichnung
+
+Für alle, die herausfinden wollen, was diesem Server noch fehlt. **Einstellungen > Erweitert > Entwicklermodus** fügt zwischen Protokolle und Info die Seite **Entwickler** ein. Sie zeichnet die ADT-Aufrufe auf, die Eclipse sendet, damit eine fehlende Funktion aus der echten Anfrage gebaut werden kann; hängen Sie den Export an ein Issue, um die Funktion anzufragen.
+
+- **Funktionsweise.** Ein Proxy auf `127.0.0.1:8877` läuft in der Anwendung, solange der Schalter an ist, und endet, wenn die Konsole geschlossen wird. Er öffnet nur die Verbindungen zu SAP-Hosts (die Ihrer Systemdatei und SAP-Cloud-Hosts); alle anderen laufen ungelesen durch.
+- **Eclipse wird von der Seite aus gestartet**, damit es dem Zertifikat der Aufzeichnung nur für diesen Lauf vertraut. Im Betriebssystem wird nichts installiert und keine Datei von Eclipse ändert sich: Das Vertrauen ist ein Truststore auf der Kommandozeile. Stellen Sie in Eclipse **Network Connections** auf Manual mit Host `127.0.0.1` und Port `8877` und danach wieder zurück.
+- **Was geschrieben wird.** Eine Textdatei je Aufruf unter `~/.abap-adt-mcp/capture/`, Anfrage und Antwort. Cookies, `Authorization`, das CSRF-Token, der SAP-Passport und die Git-Anmeldung, die abapGit sendet (die Header `Username` und `Password`, Passwortfelder im Inhalt), werden vor dem Schreiben entfernt, und die Antwort auf die Anfrage eines Anmeldetickets wird nicht aufbewahrt. Die Dateien enthalten weiterhin Quelltext und Daten Ihrer Systeme: Leeren Sie sie auf der Seite, wenn Sie fertig sind.
+- **Grenzen.** Projekte über SAP GUI (RFC) sind nicht sichtbar. Ein System hinter einer Firmen-CA wird mit dem `tls.ca` seines Eintrags erreicht; eines, das `insecureTls` braucht, wird nicht aufgezeichnet. Von `hana.ondemand.com` werden nur die Hosts der ABAP-Umgebung geöffnet. Eine vom Agenten geöffnete Konsole sieht die Liste der Aufrufe und kann die Aufzeichnung weder starten noch einen aufgezeichneten Aufruf lesen oder exportieren, und bei ausgeschaltetem Entwicklermodus antwortet die Aufzeichnung auf nichts.
+- **Zweck.** Die Aufzeichnung liest Ihre eigene Eclipse-Sitzung auf Ihrem Rechner, um Anfragen zu dokumentieren. Sie ist kein Weg zu einem System oder einer Schnittstelle, die Sie nicht ohnehin erreichen.
+
 ## Die Anwendung
 
 Das [neueste Release](https://github.com/williansaez/abap-adt-mcp/releases/latest) hat drei Downloads; `SHA256SUMS` listet ihre Prüfsummen:

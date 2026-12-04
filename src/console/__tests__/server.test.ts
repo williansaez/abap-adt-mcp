@@ -223,6 +223,9 @@ describe('console server', () => {
     const { version } = (await call(h, 'GET', '/api/state')).body;
     expect((await call(h, 'PUT', '/api/systems/NEW', { version, entry: { url: 'https://new.example:44300' }, create: true })).status).toBe(200);
     expect(readStore(file).raw.NEW.policy).toEqual({ readOnly: true });
+    const again = (await call(h, 'GET', '/api/state')).body.version;
+    expect((await call(h, 'PUT', '/api/systems/NEW2', { version: again, entry: { url: 'https://new2.example:44300', policy: {} }, create: true })).status).toBe(200);
+    expect(readStore(file).raw.NEW2.policy).toEqual({ readOnly: true });
   });
 
   describe('system secret store', () => {
@@ -581,7 +584,7 @@ describe('console server: settings', () => {
     const h = await start(scratch());
     const res = await call(h, 'GET', '/api/settings');
     expect(res.status).toBe(200);
-    expect(res.body.settings.map((s: any) => s.key)).toEqual(['readOnly', 'audit', 'disabledToolsets', 'requestTimeoutSeconds', 'exportRoot', 'browserPath']);
+    expect(res.body.settings.map((s: any) => s.key)).toEqual(['readOnly', 'audit', 'identify', 'disabledToolsets', 'requestTimeoutSeconds', 'maxRows', 'maxCallsPerMinute', 'exportRoot', 'browserPath', 'developer', 'eclipsePath']);
     expect(res.body.settings.every((s: any) => s.source === 'default')).toBe(true);
     expect(res.body.toolsets).toContain('debugger');
     expect(res.body.toolsets).not.toContain('core');
@@ -779,6 +782,50 @@ describe('console server: connected tools', () => {
       expect((await call(agent, 'PUT', '/api/hosts/asked')).status).toBe(403);
       expect((await call(h, 'PUT', '/api/hosts/asked')).body).toEqual({ hostsAsked: true });
       expect((await call(h, 'GET', '/api/settings')).body.hostsAsked).toBe(true);
+    } finally {
+      await h.close();
+      await agent.close();
+    }
+  });
+
+  it('Eclipse capture: starts and stops the proxy, opens Eclipse with the truststore, and refuses a console opened by the agent', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-cap-'));
+    const launched: Array<{ path: string; truststore: string }> = [];
+    const base = { secrets: null, env: {}, home, capturePort: 0, openEclipse: async (p: string, ca: any) => { launched.push({ path: p, truststore: ca.truststore }); } };
+    const h = await startConsole({ ...base, policyEditable: true, systemsFile: tmpFile({ DEV: SSO }) });
+    const agent = await startConsole({ ...base, policyEditable: false, systemsFile: tmpFile() });
+    try {
+      expect((await call(h, 'GET', '/api/state')).body.developer).toBe(false);
+      expect((await call(h, 'GET', '/api/capture')).status).toBe(403); // the switch closes the routes, not only the tab
+      expect((await call(h, 'PUT', '/api/capture', { on: true })).status).toBe(403);
+      await call(h, 'PUT', '/api/settings', { values: { developer: true } });
+      expect((await call(h, 'GET', '/api/state')).body.developer).toBe(true);
+
+      expect((await call(h, 'GET', '/api/capture')).body).toMatchObject({ on: false, count: 0, entries: [], eclipsePath: '' });
+      expect((await call(agent, 'PUT', '/api/capture', { on: true })).status).toBe(403);
+      expect((await call(agent, 'GET', '/api/capture/export')).status).toBe(403);
+      expect((await call(agent, 'GET', '/api/capture/file?name=0001_GET_x.txt')).status).toBe(403);
+      expect((await call(agent, 'POST', '/api/capture/eclipse', { path: '/x' })).status).toBe(403);
+      expect((await call(h, 'PUT', '/api/capture', {})).status).toBe(400);
+
+      const on = await call(h, 'PUT', '/api/capture', { on: true });
+      expect(on.body.on).toBe(true);
+      expect(on.body.port).toBeGreaterThan(0);
+      // The proxy answers on its port: a plain request without a full URL is refused by it, not by a closed socket.
+      expect((await fetch(`http://127.0.0.1:${on.body.port}/`)).status).toBe(400);
+
+      expect((await call(h, 'POST', '/api/capture/eclipse', { path: 'relative/eclipse' })).status).toBe(422);
+      expect((await call(h, 'POST', '/api/capture/eclipse', { path: path.join(home, 'missing') })).status).toBe(409);
+      const eclipse = path.join(home, 'eclipse');
+      fs.writeFileSync(eclipse, '');
+      expect((await call(h, 'POST', '/api/capture/eclipse', { path: eclipse })).body).toMatchObject({ opened: true, eclipsePath: eclipse });
+      expect(launched).toEqual([{ path: eclipse, truststore: path.join(home, '.abap-adt-mcp', 'capture', 'ca', 'truststore.jks') }]);
+      expect(fs.existsSync(launched[0].truststore)).toBe(true);
+
+      expect((await call(h, 'GET', '/api/capture/file?name=../ca/ca-key.pem')).status).toBe(404);
+      expect((await call(h, 'GET', '/api/capture/export')).body.content).toBe('');
+      expect((await call(h, 'PUT', '/api/capture', { on: false })).body.on).toBe(false);
+      await expect(fetch(`http://127.0.0.1:${on.body.port}/`)).rejects.toThrow();
     } finally {
       await h.close();
       await agent.close();

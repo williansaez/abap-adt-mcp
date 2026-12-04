@@ -18,6 +18,7 @@ import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
+import { parseExpect, ExpectConfig } from './expect.js';
 import { KEYCHAIN_REF_RE, SECRET_KEYS, bindingOf, secretStore } from './secretStore.js';
 import { parseTlsConfig, TlsConfig } from './tls.js';
 import type { RfcDestinationConfig } from './rfc/types.js';
@@ -63,6 +64,8 @@ export interface SystemConfig {
   default?: boolean;
   /** Server-side guard rails for this destination (see lib/policy.ts). */
   policy?: SystemPolicy;
+  /** The system this entry must lead to; checked after sign-in (see lib/expect.ts). */
+  expect?: ExpectConfig;
   /** CA bundle, client certificate/key or PFX for this destination (see lib/tls.ts). */
   tls?: TlsConfig;
   /** 'rfc' carries ADT over SADT_REST_RFC_ENDPOINT; omitted means 'http'. */
@@ -275,6 +278,7 @@ function fromRawEntry(name: string, raw: any, defaultAuth: AuthType): SystemConf
     gitPassword: raw.gitPassword,
     default: raw.default === true || /^(1|true|yes)$/i.test(String(raw.default || '')),
     policy: parsePolicy(raw.policy),
+    expect: parseExpect(raw.expect),
     tls: (() => { try { return parseTlsConfig(raw.tls); } catch (e: any) { throw new Error(`System "${name}": ${e.message}`); } })(),
   };
   // "transport" and "rfc" were ignored before the RFC transport existed, so an
