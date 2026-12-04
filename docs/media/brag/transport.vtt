@@ -33,10 +33,10 @@ A reviewer that reads the whole diff.
 ◌✓unitTestRunZCL_ORDER_SERVICE
 
 00:16.380 --> 00:19.880
-◌✓transportReleaseDEVK900123 · host asked first
+◌✓transportReleaseDEVK900123 · confirmed by you
 
 00:17.470 --> 00:20.970
-transportRelease carries destructiveHint · the host asked before running it
+a release cannot be undone · you confirmed before it ran
 
 00:18.550 --> 00:22.050
 ABAP Unit5 passed · 0 failedReleasedDEVK900123 · 3 objects

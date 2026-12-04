@@ -15,76 +15,73 @@ abap-adt-mcp
 Let your AI agent read, write, test and check ABAP code on your SAP systems.
 
 00:04.800 --> 00:08.300
-MCP server · 194 tools S/4HANA Cloud + on-prem
+Mac and Windows app · 194 tools S/4HANA Cloud + on-prem
 
 00:07.300 --> 00:10.800
-Now a Mac and Windows app.
+Install the app. No Node, no file to edit.
 
 00:11.900 --> 00:15.400
-One process. Every host. Every system.
+Set up in the console
 
-00:12.200 --> 00:15.700
-MCP HOSTS
-
-00:12.200 --> 00:15.700
-SAP SYSTEMS · systems.json
-
-00:12.540 --> 00:16.040
-Claude Desktop
-
-00:12.680 --> 00:16.180
-Claude Code
-
-00:12.820 --> 00:16.320
-Codex
-
-00:12.960 --> 00:16.460
-VS Code · Copilot
+00:13.010 --> 00:16.510
+Import from SAP LogonYour saved systems come in from SAP GUI. No address to type.
 
 00:14.020 --> 00:17.520
-abap-adt-mcp194 toolspolicies · audit log
+New systems start read-onlyThe agent writes nothing until you clear the option or pick a profile.
 
-00:15.280 --> 00:18.780
-DEVallowedPackages: Z*
+00:15.020 --> 00:18.520
+Dev, QAS and PRD profilesOwn packages only on Dev. Read-only and no table data on QAS and PRD.
 
-00:15.440 --> 00:18.940
-QASreadOnly
+00:16.020 --> 00:19.520
+Audit logEvery tool call with its system, result and duration. It stays on this computer.
 
-00:15.600 --> 00:19.100
-PRDreadOnly · deniedTables: PA*, HR*
-
-00:18.300 --> 00:21.800
-What the agent can do
-
-00:19.020 --> 00:22.520
-Read, search, write, activategetObjectSource, whereUsed, editObjectSource with activate=true. Locks open and close by themselves.
-
-00:20.020 --> 00:23.520
-Test and checkunitTestRun, createAtcRun, atcApplyQuickfix. ABAP Unit and ATC results come back as structured JSON.
-
-00:21.010 --> 00:24.510
-Dumps and transportsdumps points at the line, transportUnifiedDiff reviews a request before release.
+00:21.520 --> 00:25.020
+◌✓dumpsuser=DEVELOPER · today
 
 00:22.010 --> 00:25.510
-Guard rails in the serverreadOnly, allowedPackages, deniedTables per destination, enforced before any SAP call, whatever the host approves.
+◌✓dumpDetailsCX_SY_REF_IS_INITIAL
 
-00:27.020 --> 00:30.520
+00:22.510 --> 00:26.010
+◌✓editObjectSourceline 141 · activate=true
+
+00:23.020 --> 00:26.520
+◌✓unitTestRunZCL_ORDER_SERVICE
+
+00:24.020 --> 00:27.520
+locked · written · activated · unlocked
+
+00:25.020 --> 00:28.520
+ABAP Unit3 passed · 0 failedTransportDEVK900123Diff+3 lines · 0 removed
+
+00:25.620 --> 00:29.120
+One prompt. Four calls. Tests green.
+
+00:30.520 --> 00:34.020
 ◌✓editObjectSourceGET_DATA · destination=PRD
 
-00:28.010 --> 00:31.510
+00:32.020 --> 00:35.520
 kind"policyDenied"gatereadOnlydestinationPRDhintPRD is readOnly; the write was refused before any SAP call
 
-00:28.610 --> 00:32.110
+00:32.620 --> 00:36.120
 Guard rails live in the server, not in the host.
 
-00:32.000 --> 00:35.500
+00:38.020 --> 00:41.520
+◌✓runQueryselect * from zi_payroll
+
+00:39.520 --> 00:43.020
+kind"policyDenied"gatedeniedTableshintZI_PAYROLL reads PA0008, which is in deniedTables
+
+00:40.120 --> 00:43.620
+A view over a denied table is denied too.
+
+00:43.500 --> 00:47.000
 194 tools. One prompt away.
 
-00:32.400 --> 00:35.900
+00:43.900 --> 00:47.400
 Mac and Windows app · npm · Docker · MCP registry
 
-00:32.900 --> 00:35.900
+00:44.400 --> 00:47.400
 williansaez.github.io/abap-adt-mcp
 
-00:33.200 --> 00:35.900
+00:44.700 --> 00:47.400
 github.com/williansaez/abap-adt-mcp
