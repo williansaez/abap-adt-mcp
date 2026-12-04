@@ -1,38 +1,36 @@
 # abap-adt-mcp
 
-**Let Claude read, write, test and check ABAP code on your SAP systems.**
+**Your ABAP MCP, now better and more complete.**
 
 English · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Deutsch](docs/i18n/README.de.md) · [Project site](https://williansaez.github.io/abap-adt-mcp/)
 
 [![npm version](https://img.shields.io/npm/v/abap-adt-mcp)](https://www.npmjs.com/package/abap-adt-mcp)
 [![CI](https://github.com/williansaez/abap-adt-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/williansaez/abap-adt-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/node/v/abap-adt-mcp)](https://nodejs.org)
 [![MCP Registry](https://img.shields.io/badge/MCP%20registry-listed-informational)](https://registry.modelcontextprotocol.io/?search=abap-adt-mcp)
-[![Project site](https://img.shields.io/badge/project%20site-williansaez.github.io-4db1ff)](https://williansaez.github.io/abap-adt-mcp/)
 
-You type a sentence in Claude. You get back an activated class, green unit tests and a transport number. abap-adt-mcp is the server in between: a [Model Context Protocol](https://modelcontextprotocol.io) server that gives Claude Desktop, Claude Code, VS Code or any other MCP host the same ADT services Eclipse uses, on every SAP system you configure, S/4HANA Cloud and on-prem alike. **173 tools**, one process, and guard rails the server enforces itself: a destination marked read-only refuses every write before it reaches SAP, whatever the host approves.
+abap-adt-mcp is now a Mac and Windows application that puts your AI agent to work in your SAP systems. Add your systems in the app, sign in through the browser and set the write policy: you decide what the agent may change. An audit log of every call, a trace of the requests to SAP, and **194 tools**, from source code to transport.
 
-**See it in motion.** The [project site](https://williansaez.github.io/abap-adt-mcp/) has seven short films, the setup in three steps and what to ask the model.
+![The console editing a SAP system: a read-only switch, the packages and transports the agent may use, table data access and blocked tables](docs/media/console/en-policy.png)
+
+- **Installed in minutes.** Download, open, connect your tool with a switch. No Node, no administrator, no file to edit.
+- **194 tools.** Ask in one sentence and get a complete process, from code to the released transport request.
+- **What you do in Eclipse, the agent does for you.** The same ADT services, on S/4HANA Cloud and on-premise, now in an application that is simpler to use.
+- **New: complete flows, without opening Eclipse.** The RAP generator from start to finish, a Custom Business Configuration from the generator to the app, and application jobs created and filled in one request.
+
+The [project site](https://williansaez.github.io/abap-adt-mcp/) has the downloads, the console screen by screen and short films of the agent at work. To install now, go to [Install the application](#install-the-application).
 
 > **Before you connect a production system**
 >
-> - The model acts as your SAP user and can do nothing Eclipse would refuse you. What it reads (source, dumps, table rows where you open them) is sent to the model.
-> - A destination without a [`policy`](#policy-keys) block is writable in every package your user may edit; table data stays closed until you open it.
-> - Recommended: development and test systems only. If a production destination must exist, give it the `PRD` policy of [step 4](#4-add-production-and-on-prem-systems): the server enforces it before any SAP call, whatever the host approves, so a careless prompt cannot write where the policy forbids it ([For administrators](#for-administrators)).
-
-## See it work
-
-![One sentence in the chat becomes searchObject, getObjectSource, editObjectSource and unitTestRun, then a result card: 3 tests passed, transport DEVK900123](docs/media/brag/film-flow.gif)
-
-That is the whole idea. You type a sentence. The model picks the tools, the server locks the object, writes, activates and unlocks it, and the unit tests come back green with a transport number attached. Ask for the same change on a production system and the answer is `policyDenied` before a single SAP call goes out: the guard rails live in the server, not in the chat window.
-
-Seven short films show this and the single jobs behind it, a short dump traced to its line, an ATC run with its quickfixes, a transport review, a class created with its test, an ABAP Cloud readiness check. They are on the [project site](https://williansaez.github.io/abap-adt-mcp/#watch).
+> - The agent acts as your SAP user and can do nothing Eclipse would refuse you. What it reads (source, dumps, traces, debugger variables, table rows where you open them) is sent to the model.
+> - A system you add in the application starts read-only. One written by hand in `systems.json` without a [policy](#policy-keys) is writable in every package your user may edit; table data stays closed until you open it.
+> - Recommended: development and test systems only. If a production system must exist, give it the `PRD` policy from [step 4](#4-add-production-and-on-prem-systems): the server enforces it before any SAP call, whatever the host approves, so a careless prompt cannot write where the policy forbids it ([For administrators](#for-administrators)).
 
 ## Table of contents
 
-- [See it work](#see-it-work)
 - [Setup](#setup)
+  - [Install the application](#install-the-application)
+  - [Without the application: npx](#without-the-application-npx)
 - [What to ask the model](#what-to-ask-the-model)
 - [For administrators](#for-administrators)
 - [Authentication](#authentication)
@@ -49,11 +47,27 @@ Seven short films show this and the single jobs behind it, a short dump traced t
 
 ## Setup
 
-Three prerequisites:
+Both ways to install need the same two things:
 
-- **Node.js 22.12 or newer** (22 or 24 LTS) from [nodejs.org](https://nodejs.org). On a managed laptop the ticket to IT is one line: "Please install Node.js LTS (22 or newer)"; nothing else needs installing.
-- **Access to the SAP system**, the same as for Eclipse ADT: on S/4HANA Cloud the developer business role (`SAP_BR_DEVELOPER` in the standard delivery); on-prem, ask your Basis team for the `/sap/bc/adt` service in `SICF` and the usual ADT authorizations.
-- **A Chromium browser** (Chrome, Edge or Brave) for the browser login (`authType: sso`, the default); not needed for `basic`, `oauth` or `sso2`.
+- **Access to the SAP system**, the same as for Eclipse ADT. On S/4HANA Cloud that is the developer business role (`SAP_BR_DEVELOPER` in the standard delivery). On-prem, ask your Basis team for the `/sap/bc/adt` service in `SICF` and the usual ADT authorizations.
+- **A Chromium browser** (Chrome, Edge or Brave) for the browser sign-in, which is the default; not needed for user and password, OAuth or `sso2`.
+
+### Install the application
+
+1. **Download and open it.**
+   - **Mac:** the disk image for [Apple silicon](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-arm64.dmg) or [Intel](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-mac-x64.dmg). Open it and drag **ABAP ADT MCP** to Applications. The application is signed and notarized by Apple, so it opens without a warning.
+   - **Windows:** the [zip file](https://github.com/williansaez/abap-adt-mcp/releases/latest/download/abap-adt-mcp-win-x64.zip). Extract it and run the setup program inside. It installs for your user, without administrator rights. It carries no code signature: when SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**.
+2. **Connect your tool.** The first time the console opens, it lists Claude Desktop, Claude Code and Codex when they are on the computer. Turn on the ones you use, then close and reopen them. Turning a switch off puts back what the tool had before. Other hosts (VS Code with GitHub Copilot, Cursor and the rest) register the server by hand: [Register the server in your host](#2-register-the-server-in-your-host). They use the npm package, which needs Node.js.
+3. **Add your SAP systems.** **Add system** asks for a name, the address and the client; **Import from SAP Logon** reads them from SAP GUI. Sign-in defaults to the browser, as in Eclipse ADT. Under **What the agent may do**, name the packages the agent may change, or make the system read-only. A saved change reaches the running server within a few seconds, with no restart.
+4. **Say hello.** Open a new chat in your tool and type [the first sentence](#3-say-hello).
+
+The application keeps the MCP server running for the tools you connected, and updating the application updates the server. A switch in **Settings** starts it with the computer. [docs/CONSOLE.md](docs/CONSOLE.md) describes the console and what happens to passwords you type (they go to the Keychain on a Mac and to protected storage on Windows, never into the file).
+
+### Without the application: npx
+
+The npm package is the way for hosts the application does not connect, for servers and containers, and for the RFC transport, which the application does not include. It needs **Node.js 22.12 or newer** (22 or 24 LTS) from [nodejs.org](https://nodejs.org). On a managed laptop the ticket to IT is one line: "Please install Node.js LTS (22 or newer)".
+
+Steps 1 and 2 below do by hand what the application does for you. Steps 3 and 4 are the same for both.
 
 ### 1. Describe your SAP systems
 
@@ -84,11 +98,11 @@ Production and on-prem systems come in [step 4](#4-add-production-and-on-prem-sy
 
 ### 2. Register the server in your host
 
-The package is on npm as [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` fetches it. Claude Desktop, no terminal: first block. Claude Code: one command. VS Code, Cursor and others: pointer below. Every entry passes the server two settings: `SAP_SYSTEMS_FILE` (where `systems.json` is) and `MCP_TOOLSETS=focused`, which publishes the 114 everyday development tools instead of all 173 so the tool schemas do not eat the chat's context (drop it when you need the debugger, traces, abapGit, RAP or refactoring).
+The package is on npm as [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` fetches it. Claude Desktop, no terminal: first block. Claude Code: one command. VS Code, Cursor and others: pointer below. Every entry passes the server two settings: `SAP_SYSTEMS_FILE` (where `systems.json` is) and `MCP_TOOLSETS=focused`, which publishes the 127 everyday development tools instead of all 194 so the tool schemas do not eat the chat's context (drop it when you need the debugger, traces, abapGit, RAP or refactoring).
 
-**Claude Desktop**, no terminal needed:
+**Claude Desktop**, no terminal needed. The switch in the [application](#install-the-application) writes this entry for you; by hand:
 
-1. Settings > Developer > Edit Config opens the folder that holds `claude_desktop_config.json`; open the file in Notepad or any editor. If Settings has no Developer tab, your Claude Desktop is managed by IT: ask them to add the entry below.
+1. Open `claude_desktop_config.json` in Notepad or any editor. On macOS it is in `~/Library/Application Support/Claude` (Finder, Shift-Cmd-G, paste the path). On Windows, paste `%APPDATA%\Claude` into the address bar of the File Explorer; Claude Desktop from the Microsoft Store keeps it in a folder named `claude_...` under `%LOCALAPPDATA%\Claude-Data` instead. Create the file if it is not there. On a computer where IT manages Claude Desktop, ask them to add the entry below.
 2. If the file already contains `"mcpServers"`, add only the `"abap-adt-mcp"` entry inside it; if it is empty, paste the whole block.
 3. Replace `<you>` with your user name (macOS: `/Users/<you>/.abap-adt-mcp/systems.json`). The forward slashes in the Windows path are deliberate: JSON needs `\\` for every backslash, forward slashes need nothing.
 4. Quit and reopen the app.
@@ -137,7 +151,7 @@ Two things worth knowing before the first edit:
 
 ### 4. Add production and on-prem systems
 
-The same file with a production entry and an on-prem entry ([systems.example.json](docs/systems.example.json) has every option):
+In the application, add each system in the console and set its limits under **What the agent may do**. By hand, the same file with a production entry and an on-prem entry ([systems.example.json](docs/systems.example.json) has every option):
 
 ```json
 {
@@ -152,7 +166,7 @@ The same file with a production entry and an on-prem entry ([systems.example.jso
     "url": "https://myYYYYYY.s4hana.cloud.sap",
     "client": "100",
     "authType": "sso",
-    "policy": { "readOnly": true, "allowDataPreview": false, "deniedTools": ["exportPackageSources"] }
+    "policy": { "readOnly": true, "allowDataPreview": false, "allowedExportPackages": ["Z*", "Y*", "$*"] }
   },
   "ONPREM": {
     "url": "https://sap.example.com:44300",
@@ -166,7 +180,7 @@ The same file with a production entry and an on-prem entry ([systems.example.jso
 }
 ```
 
-- If a production destination must exist, `PRD` is its minimum policy: `readOnly` refuses every write, whatever the model is asked; `allowDataPreview: false` keeps table data closed even where the environment opens it for other destinations; `deniedTools` closes `exportPackageSources`, the one read that copies whole packages to disk.
+- If a production destination must exist, `PRD` is its minimum policy: `readOnly` refuses every write, whatever the model is asked; `allowDataPreview: false` keeps table data closed even where the environment opens it for other destinations; `allowedExportPackages` limits `exportPackageSources`, the one read that copies whole packages to disk, to your own packages.
 - `${env:VAR}` reads a secret from the environment, so it never sits in the file; add the variable where the host starts the server: `-e ONPREM_PASSWORD=...` on `claude mcp add` (or export it in the shell that starts Claude Code), a `"ONPREM_PASSWORD": "..."` line in the `env` block of Claude Desktop, which does not pass your shell environment on. A file with an inline password must be readable by you only (`chmod 600 ~/.abap-adt-mcp/systems.json` on macOS and Linux; on Windows your profile folder is already private); an SSO-only file needs nothing.
 - `tls.ca` names a corporate CA certificate. Verification can be relaxed per destination only (`insecureTls: true`, announced at startup), never for the whole process.
 - An older on-prem system (SAP_BASIS below 7.51, such as SAP ERP 6.0 EHP7 or EHP8) reads fine over HTTP but cannot keep a lock between requests, so writes fail. Give its entry `"transport": "rfc"` and an `rfc` block, and install the SAP NetWeaver RFC SDK, which you [download from SAP](https://me.sap.com/softwarecenter/search/SAP%20NW%20RFC%20SDK%207.50) with your own S-user because SAP does not allow it to be bundled. [docs/RFC.md](docs/RFC.md) has the steps.
@@ -208,15 +222,15 @@ The tool-by-tool sequences, argument shapes and recipes are in [docs/WORKFLOWS.m
 What the server is, in the terms a landscape owner asks about:
 
 - **Identity.** Every call reaches SAP as the user of the destination, with that user's authorizations; the server removes no SAP check and has no access the user does not have. With `sso` and `sso2` that user is the person at the keyboard; `basic` and `oauth` carry stored credentials, so prefer named users where accountability matters. The authorizations of a display-only SAP user are listed in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#on-prem-production-read-only-with-a-dedicated-display-user).
-- **Process.** One process per person, started by the MCP host, speaking stdio; nothing listens on the network unless you start the optional [HTTP transport](docs/CONFIGURATION.md#6-http-transport).
+- **Process.** With npx, one process per person, started by the MCP host, speaking stdio. The application keeps one MCP server running per user, and each connected tool reaches it through a small bridge on the same computer (`abap-adt-mcp connect`). The console page listens on `127.0.0.1` only, with a token created at every start. Nothing else listens on the network unless you start the optional [HTTP transport](docs/CONFIGURATION.md#6-http-transport).
 - **Network.** It talks to the configured SAP hosts, to the identity provider during browser SSO, and to `raw.githubusercontent.com` for SAP's cloudification repository when `apiReleaseState` runs (cached 24 hours; `deniedTools: ["apiReleaseState"]` keeps that off the network). No telemetry, no update checks; `npx` itself contacts the npm registry.
 - **Native code.** Only destinations with `"transport": "rfc"` load native code: the SAP NetWeaver RFC SDK the user installs, through koffi, an optional dependency with prebuilt binaries; its install script checks that the binary loads and, only where it does not, tries a build from source with CMake, which is skipped without harm when it fails. An installation used for HTTP destinations only may leave it out with `npm install --omit=optional` ([docs/RFC.md](docs/RFC.md)).
 - **What the model sees.** The result of every tool call the user approves (source, table rows where opened, dumps, ATC findings, error text after redaction) goes to the MCP host and from there to the model provider under the host's own data terms (the host decides the provider, not this server); the server sends nothing anywhere else. `readOnly`, `deniedTables` and `deniedTools` bound that set per destination.
-- **Disk.** `~/.abap-adt-mcp/`: `systems.json` (yours), the SSO browser profile per host (`sso/<host>`, mode `0700`), the cloudification cache, package exports (`exports/`, only where `exportPackageSources` may write), the HTTP token, when enabled the audit log, and with RFC destinations the SAP RFC SDK's own log (`rfc/`, mode `0700`). SAP session cookies are never written to disk.
+- **Disk.** `~/.abap-adt-mcp/`: `systems.json` (yours), the SSO browser profile per host (`sso/<host>`, mode `0700`), the cloudification cache, package exports (`exports/`, only where `exportPackageSources` may write), the HTTP token, the audit log, and with RFC destinations the SAP RFC SDK's own log (`rfc/`, mode `0700`). SAP session cookies are never written to disk.
 - **Secrets.** `${env:VAR}` works in every string of `systems.json`; a file readable by others is refused when it holds inline passwords. Error messages pass through a redaction step (bearer tokens, cookies, passwords, `user:password@host` URLs); successful tool results are not redacted, so `readOnly`, `deniedTables` and `deniedTools` are what bounds them. `reentranceTicket` (a logon ticket the model could carry elsewhere) stays disabled unless `SAP_ALLOW_REENTRANCE_TICKET=1`.
 - **What the policy cannot see.** ABAP the model runs (`runSnippet`, `runClass`, `unitTestRun`) executes with the user's authorizations; `deniedTables` scans the snippet text, but dynamic SQL and whatever the code calls are not inspected. Where code execution is unacceptable, list those tools in `deniedTools` or use `readOnly`.
 - **Untrusted input.** Comments, table rows and feeds from SAP can carry text that tries to steer the model. Use a host that asks before tool calls and review the tools in bold in the [Tool catalog](#tool-catalog) (the destructive ones) before approving.
-- **Audit.** `MCP_AUDIT_FILE=/var/log/abap-adt-mcp/audit.jsonl` appends one JSON line per call: tool, destination, outcome, duration, the policy gate that refused it, and the arguments with secrets redacted. The file is written per workstation by the user's own process; central collection and tamper protection are yours to arrange. [docs/CONFIGURATION.md](docs/CONFIGURATION.md#7-audit-log-record-format) has the record format.
+- **Audit.** On by default: `~/.abap-adt-mcp/audit.jsonl` gets one JSON line per call (rotated past 10 MB): tool, destination, outcome, duration, the policy gate that refused it, and the arguments with secrets redacted; source code, SQL and other content are logged by size only. `MCP_AUDIT_FILE=/var/log/abap-adt-mcp/audit.jsonl` moves it, `MCP_AUDIT_FILE=off` turns it off. The file is written per workstation by the user's own process; central collection and tamper protection are yours to arrange. [docs/CONFIGURATION.md](docs/CONFIGURATION.md#7-audit-log-record-format) has the record format.
 - **SAP API Policy.** SAP calls the ADT services this server uses internal, for development through the channels it endorses, and this project is not among them; unpublished interfaces are used at own risk. Ask your SAP contact and keep the server to development and test systems. Details under [SAP API Policy](#sap-api-policy).
 - **Revocation.** A lost laptop or a leaked secret is closed piece by piece (SSO profile, identity-provider session, OAuth secret, SAP password, local files): [SECURITY.md, Decommissioning](.github/SECURITY.md#decommissioning).
 - **Releases.** Only the newest release receives fixes; for a controlled rollout pin the version instead of the unpinned `npx -y abap-adt-mcp` of the setup ([Other ways to install](#other-ways-to-install)). Tested modes: `sso`, `sso2` and on-prem `basic`; `oauth` and Communication-User `basic` are not ([Authentication](#authentication)). Vulnerabilities: [SECURITY.md, Reporting a vulnerability](.github/SECURITY.md#reporting-a-vulnerability).
@@ -231,9 +245,11 @@ Enforced in the server before any SAP call, per destination in `systems.json`:
 | `allowDataPreview` | Off unless `true`: `tableContents` may read the rows of a table or CDS entity by name. An explicit `false` overrides `MCP_ALLOW_DATA_PREVIEW`. |
 | `allowFreeSql` | Off unless `true`: `runQuery` and `tableContents` with `sqlQuery` (implies `allowDataPreview`). |
 | `deniedTables` | Patterns the model may not read (`["PA*", "HR*", "USR02"]`), applied to reads and to the ABAP text it writes or runs; SAP's own display authorization remains the floor. |
+| `allowedTables` | The only tables and views `tableContents` and `runQuery` may read (`["T00*", "Z*"]`); without the key, no list. It does not open data by itself. |
 | `deniedTools` | Tools refused outright: names, patterns (`rapGen*`) or `toolset:git`. |
 | `allowedPackages` | Writes only inside these packages (`["Z*", "$*"]`); an unresolvable package is refused. |
 | `allowedTransports` | Writes only on these transports; creating new ones is refused. |
+| `allowedExportPackages` | `exportPackageSources` copies only these packages to disk (`["Z*", "Y*", "$*"]`); without the key, any package. |
 
 Refusals come back as `kind: "policyDenied"` naming the gate; `listSystems` shows every policy and the effective `dataAccess`. The threat model and the residual risks are in [SECURITY.md](.github/SECURITY.md); the gates tool by tool, with recipes, in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#3-policy-in-depth); the standing under SAP's API Policy in [docs/API-POLICY.md](docs/API-POLICY.md).
 
@@ -288,7 +304,7 @@ The variables you are most likely to set:
 | `MCP_TOOLSETS` | `all`, `focused`, or a comma list of toolsets to publish | `all` (the setup above chose `focused`) |
 | `MCP_READ_ONLY` | `1` makes every destination read-only | Off |
 | `MCP_ALLOW_DATA_PREVIEW`, `MCP_ALLOW_FREE_SQL` | `1` opens table data or SQL on destinations that do not state the key | Off |
-| `MCP_AUDIT_FILE` | JSONL audit trail | Off |
+| `MCP_AUDIT_FILE` | JSONL audit trail | `~/.abap-adt-mcp/audit.jsonl` (`off` disables) |
 | `MCP_MAX_RESPONSE_CHARS` | Budget of one tool response before paging | 40000 |
 | `MCP_HTTP_PORT` | Serve Streamable HTTP on `127.0.0.1:<port>/mcp` with a bearer token instead of stdio | Unset (stdio) |
 | `SAP_BROWSER_PATH` | SSO: the Chromium binary to use | Auto-detected |
@@ -299,33 +315,33 @@ Every variable, with its default and what it touches, the HTTP transport (token,
 
 The per-tool reference (description, parameters, read-only/destructive annotations) is [docs/TOOLS.md](docs/TOOLS.md), generated from the live `tools/list` response and verified by a contract test in CI. Every tool except `listSystems` and `healthcheck` accepts an optional `destination`.
 
-Tool schemas cost context. `MCP_TOOLSETS` takes a preset (`all`, the default, or `focused` = 114 development tools) or a comma list of the toolset names below; `MCP_DISABLED_TOOLSETS` removes some; `core` is always published.
+Tool schemas cost context. `MCP_TOOLSETS` takes a preset (`all`, the default, or `focused` = 127 development tools) or a comma list of the toolset names below; `MCP_DISABLED_TOOLSETS` removes some; `core` is always published.
 
 <!-- toolsets:begin -->
-Names in **bold** carry `destructiveHint: true` (23 tools): they overwrite, delete, release or run something, and hosts that gate approval by annotation ask before each one.
+Names in **bold** carry `destructiveHint: true` (27 tools): they overwrite, delete, release or run something, and hosts that gate approval by annotation ask before each one.
 
-**In the `focused` preset (114 tools)**
+**In the `focused` preset (127 tools)**
 
 | Toolset | Tools |
 |---|---|
-| `core` (6)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `systemProfile` |
+| `core` (8)<br>Destinations, health & session | `login`, `logout`, **`dropSession`**, `listSystems`, `healthcheck`, `openConsole`, `compareSystems`, `systemProfile` |
 | `source` (16)<br>Source code | `lock`, `unLock`, `listLocks`, **`forceUnlock`**, `getObjectSource`, **`setObjectSource`**, **`editObjectSource`**, `getMethodSource`, **`setMethodSource`**, `prettyPrinterSetting`, `setPrettyPrinterSetting`, `prettyPrinter`, `revisions`, `objectDiff`, `getTextElements`, **`setTextElements`** |
-| `objects` (27)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage` |
-| `transports` (18)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
+| `objects` (31)<br>Objects & navigation | `objectStructure`, `searchObject`, `findObjectPath`, `objectTypes`, `reentranceTicket`, `classIncludes`, `classComponents`, `deletionCheck`, **`deleteObject`**, `activateObjects`, `activateByName`, `activatePackage`, `inactiveObjects`, `objectRegistrationInfo`, `creatableTypeDetails`, `validateNewObject`, `createObject`, `nodeContents`, `mainPrograms`, `typeHierarchy`, `objectStructureElements`, `objectEnhancements`, `packageTree`, `exportPackageSources`, `whereUsed`, `cdsViewInfo`, `sourceTextSearch`, `grepPackage`, `jsonObjectType`, `createJsonObject`, `jsonObjectAction` |
+| `transports` (21)<br>Transports | `transportDetails`, `transportUnifiedDiff`, `transportInfo`, `resolveTransport`, `createTransport`, `hasTransportConfig`, `transportConfigurations`, `getTransportConfiguration`, `setTransportsConfig`, `createTransportsConfig`, `userTransports`, `transportsByConfig`, **`transportDelete`**, **`transportRemoveObjects`**, **`transportAddObjects`**, `transportSortAndCompress`, **`transportRelease`**, `transportSetOwner`, `transportAddUser`, `systemUsers`, `transportReference` |
 | `analysis` (16)<br>Syntax & code analysis | `syntaxCheckCode`, `syntaxCheckCdsUrl`, `codeCompletion`, `findDefinition`, `usageReferences`, `syntaxCheckTypes`, `codeCompletionFull`, **`runClass`**, `codeCompletionElement`, `usageReferenceSnippets`, `fixProposals`, `fixEdits`, `fragmentMappings`, `abapDocumentation`, `apiReleaseState`, **`runSnippet`** |
 | `tests` (4)<br>Unit tests | `unitTestRun`, `unitTestEvaluation`, `unitTestOccurrenceMarkers`, `createTestInclude` |
 | `atc` (14)<br>ATC | `atcCustomizing`, `atcQuickfixProposals`, **`atcApplyQuickfix`**, `atcCheckVariant`, `atcSummary`, `createAtcRun`, `atcWorklists`, `atcUsers`, `atcExemptProposal`, `atcRequestExemption`, `isProposalMessage`, `atcContactUri`, `atcChangeContact`, `atcDocumentation` |
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
-| `runtime` (3)<br>Runtime errors | `feeds`, `dumps`, `dumpDetails` |
+| `runtime` (7)<br>Runtime errors & logpoints | `feeds`, `dumps`, `dumpDetails`, `logpoints`, `logpointCreate`, `logpointLogs`, **`logpointDelete`** |
 
-**Only with `MCP_TOOLSETS=all` or by toolset name (59 tools)**
+**Only with `MCP_TOOLSETS=all` or by toolset name (67 tools)**
 
 | Toolset | Tools |
 |---|---|
 | `discovery` (7)<br>Discovery & metadata | `featureDetails`, `collectionFeatureDetails`, `findCollectionByUrl`, `loadTypes`, `adtDiscovery`, `adtCoreDiscovery`, `adtCompatibilityGraph` |
 | `refactoring` (8)<br>Refactoring | `renameEvaluate`, `renamePreview`, **`renameExecute`**, `extractMethodEvaluate`, `extractMethodPreview`, **`extractMethodExecute`**, `changePackagePreview`, **`changePackageExecute`** |
-| `rap` (8)<br>RAP generation | `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenPublishService` |
-| `services` (4)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `bindingDetails` |
+| `rap` (10)<br>RAP generation | `rapGenList`, `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenRun`, `rapGenPublishService` |
+| `services` (10)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `fioriPreviewUrl`, `bindingDetails`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, **`setIamObjectContent`**, `publishIamObject` |
 | `git` (10)<br>abapGit | `gitRepos`, `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, **`gitUnlinkRepo`**, `stageRepo`, **`pushRepo`**, `checkRepo`, `remoteRepoInfo`, `switchRepoBranch` |
 | `debugger` (13)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`** |
 | `traces` (9)<br>Traces | `tracesList`, `tracesListRequests`, `tracesHitList`, `tracesDbAccess`, `tracesStatements`, `tracesSetParameters`, `tracesCreateConfiguration`, **`tracesDeleteConfiguration`**, **`tracesDelete`** |
@@ -399,19 +415,20 @@ npm test
 - Releases are tag driven: npm through trusted publishing with provenance, the GHCR image and the MCP registry entry.
 - Fork, branch, open a pull request; [CONTRIBUTING.md](.github/CONTRIBUTING.md) has the details. Session reports for [docs/FIELD-NOTES.md](docs/FIELD-NOTES.md) are welcome, without customer names, tenants or transport numbers.
 
-The English README is the reference for the [Portuguese](docs/i18n/README.pt-BR.md) and [German](docs/i18n/README.de.md) versions. The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md) and every release in [CHANGELOG.md](CHANGELOG.md).
+The English README is the reference for the [Portuguese](docs/i18n/README.pt-BR.md) and [German](docs/i18n/README.de.md) versions. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 
 This server grows with the people who run it against real landscapes and send back what they found.
 
-- [João Gementi](https://github.com/JoaoVTGementi) contributed the headless `sso2` mode (a named on-prem user who already authenticates through SNC connects without a browser and without a stored password) and tightened the cookie client, which now refuses any request that would carry the SAP session off its configured origin.
-- [Harusakii](https://github.com/Harusakii) fixed the tool calls that hung forever after the machine was locked or asleep (request timeouts, idle sockets closed, suspend detection) and the stateful session that SAP had ended, which until then failed every later call with 400 until a restart.
+- [João Gementi](https://github.com/JoaoVTGementi) contributed the headless `sso2` mode: a named on-prem user who already authenticates through SNC connects without a browser and without a stored password. João also tightened the cookie client, which now refuses any request that would carry the SAP session off its configured origin.
+- [Harusakii](https://github.com/Harusakii) fixed the tool calls that hung forever after the machine was locked or asleep (request timeouts, idle sockets closed, suspend detection). Harusakii also fixed the stateful session that SAP had ended: until then every later call failed with 400 until a restart.
 - [Alexandre Leite](https://github.com/Dregus) reported the Secure Login Client scenario that opened milestone 2.1.0 and tested the on-prem authentication paths.
+- [Marcello Urbani](https://github.com/marcellourbani) wrote [abap-adt-api](https://github.com/marcellourbani/abap-adt-api), the library this server uses to talk to ADT.
 - The original `mcp-abap-abap-adt-api` server by [mario-andreschak](https://github.com/mario-andreschak) is where this project started.
 
-Found something, fixed something, or ran a mode on a landscape nobody here has? Open an issue or a pull request, and see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+When you find something, fix something, or run a mode on a landscape nobody here has, open an issue or a pull request, and see [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE). Built on [abap-adt-api](https://github.com/marcellourbani/abap-adt-api) by Marcello Urbani. If the project saves you time, you can [sponsor the author](https://github.com/sponsors/williansaez).
+[MIT](LICENSE). If the project saves you time, you can [sponsor the author](https://github.com/sponsors/williansaez).

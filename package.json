@@ -1,6 +1,6 @@
 {
   "name": "abap-adt-mcp",
-  "version": "2.8.4",
+  "version": "3.0.0",
   "mcpName": "io.github.williansaez/abap-adt-mcp",
   "main": "dist/index.js",
   "bin": {
@@ -8,7 +8,11 @@
   },
   "files": [
     "dist",
-    "!dist/**/__tests__"
+    "!dist/**/__tests__",
+    "assets/icon.svg",
+    "assets/icon.icns",
+    "assets/icon.ico",
+    "skills/abap-adt-mcp/SKILL.md"
   ],
   "scripts": {
     "test": "jest",
@@ -16,13 +20,16 @@
     "test:coverage": "jest --coverage",
     "prebuild": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "tsc -p tsconfig.json",
+    "icons": "node scripts/gen-icons.js",
     "start": "node ./dist/index.js",
     "dev": "npx @modelcontextprotocol/inspector ./dist/index.js",
+    "console:demo": "npm run build && node scripts/console-demo.js",
     "prepare": "npm run build",
     "tools:docs": "npm run build && node scripts/gen-tools-docs.js",
     "docs:check": "node scripts/check-docs-hygiene.js",
     "version:check": "node scripts/check-versions.js",
-    "site:build": "node scripts/gen-site.js"
+    "site:build": "node scripts/gen-site.js",
+    "sea:build": "npm run build && node scripts/build-sea.js"
   },
   "keywords": [
     "abap",
@@ -57,6 +64,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "abap-adt-api": "^9.2.0",
+    "ajv": "^8.17.1",
     "axios": "^1.20.0",
     "diff": "^9.0.0",
     "dotenv": "^18.0.1",
@@ -65,7 +73,9 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.10",
+    "esbuild": "^0.28.2",
     "jest": "^30.5.1",
+    "resedit": "^3.1.1",
     "ts-jest": "^29.4.12",
     "typescript": "^6.0.3"
   },
@@ -79,7 +89,8 @@
     "browserslist": "^4.28.7",
     "js-yaml": "^3.15.1",
     "minimatch": "^11.0.1",
-    "glob": "^14.0.2"
+    "glob": "^14.0.2",
+    "cross-spawn": "^7.1.2"
   },
   "jest": {
     "transform": {
@@ -91,6 +102,9 @@
       ]
     },
     "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/src/__tests__/jestSetup.ts"
+    ],
     "roots": [
       "<rootDir>/src"
     ],

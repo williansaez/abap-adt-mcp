@@ -1,4 +1,7 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import { writeObjectSource } from '../lib/sourceWrite.js';
+import { applyJsonEdits } from '../lib/jsonEdit.js';
+import { withStaleSessionHint } from '../lib/activation.js';
 import { BaseHandler } from './BaseHandler';
 import type { ToolDefinition } from '../types/tools';
 import { session_types } from "abap-adt-api";
@@ -84,7 +87,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       },
       {
         name: 'editObjectSource',
-        description: 'Applies a targeted edit to an ABAP object without sending the full source. Always re-fetches the current source from SAP first, so the edit lands on the latest remote version. Two modes: (a) replacements: a JSON array of {oldText, newText} where each oldText must occur exactly once in the current source (0 or several matches fail with the candidate lines, so re-read and refine); this is robust to line-number drift after earlier edits. (b) line range: replace lines [startLine, endLine] (inclusive, 1-based) with newText; endLine = startLine - 1 inserts; empty newText deletes; pass expectedText (exact current content of the range, joined with \\n) to fail fast on stale reads. Locks and unlocks automatically (or reuses a lockHandle you pass); the write back is a full setObjectSource of the edited source, optionally activated with activate=true.',
+        description: 'Applies a targeted edit to an ABAP object without sending the full source. Always re-fetches the current source from SAP first, so the edit lands on the latest remote version. Two modes: (a) replacements: a JSON array of {oldText, newText} where each oldText must occur exactly once in the current source (0 or several matches fail with the candidate lines, so re-read and refine); this is robust to line-number drift after earlier edits. (b) line range: replace lines [startLine, endLine] (inclusive, 1-based) with newText; endLine = startLine - 1 inserts; empty newText deletes; pass expectedText (exact current content of the range, joined with \\n) to fail fast on stale reads. (c) JSON objects (transport object definitions, Business Configuration objects, application job templates): jsonSet and/or jsonRemove change properties by path, keep the indentation and key order, and need no text anchors; invalid JSON is refused before anything is sent to SAP. Locks and unlocks automatically (or reuses a lockHandle you pass); the write back is a full setObjectSource of the edited source, optionally activated with activate=true.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -112,6 +115,16 @@ export class ObjectSourceHandlers extends BaseHandler {
             expectedText: {
               type: 'string',
               description: 'Optional safety check: exact current text of lines [startLine, endLine] joined with \\n. If it does not match what SAP currently has, the edit is rejected instead of applied.',
+              optional: true
+            },
+            jsonSet: {
+              type: 'string',
+              description: 'Mode (c), JSON sources only: JSON object of path -> new value, e.g. {"header.description": "Parameters", "transportObject": ""}. Paths use dots, [n] for an array position (fields[0].name) and [key=value] for the list item with that property (parameters[name=P_DATE].title, safer than a position); missing objects and named items on the way are created. The result is checked against the schema the object type publishes, where it has one.',
+              optional: true
+            },
+            jsonRemove: {
+              type: 'string',
+              description: 'Mode (c), JSON sources only: JSON array of paths to delete, e.g. ["showTransportSelectionStrip"] or ["parameters[name=P_OLD]"]. A path that does not exist fails the edit.',
               optional: true
             },
             lockHandle: { type: 'string', description: 'Optional: lock handle from lock when you hold the lock yourself. Omit to let the server lock/unlock around this edit.', optional: true },
@@ -259,7 +272,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       // dropSession/logout reset the client to stateless; writing source requires a stateful session
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(args.objectSourceUrl, args.source, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, args.objectSourceUrl, args.source, handle, args.transport);
         return true;
       });
       // Cache the just-written source so a follow-up syntaxCheckCode can reuse it
@@ -294,6 +307,25 @@ export class ObjectSourceHandlers extends BaseHandler {
       // guaranteed to be based on the current remote version, not a stale
       // local copy from earlier in the conversation.
       const fullSource = await this.adtclient.getObjectSource(args.objectSourceUrl);
+
+      if (args.jsonSet !== undefined || args.jsonRemove !== undefined) {
+        if (args.replacements !== undefined) throw new McpError(ErrorCode.InvalidParams, 'Use either replacements or jsonSet/jsonRemove in one call, not both');
+        // Mode (c): rewrite the whole JSON document through the line-range path below.
+        const parseArg = (v: any, what: string) => {
+          if (v === undefined || typeof v === 'object') return v;
+          try { return JSON.parse(String(v)); } catch { throw new McpError(ErrorCode.InvalidParams, `${what} must be JSON`); }
+        };
+        const toRemove = parseArg(args.jsonRemove, 'jsonRemove');
+        if (toRemove !== undefined && !Array.isArray(toRemove)) throw new McpError(ErrorCode.InvalidParams, 'jsonRemove must be an array of paths');
+        let edited;
+        try {
+          edited = applyJsonEdits(fullSource, parseArg(args.jsonSet, 'jsonSet'), toRemove);
+        } catch (e: any) {
+          throw new McpError(ErrorCode.InvalidParams, e.message);
+        }
+        args = { ...args, startLine: 1, endLine: fullSource.split('\n').length, newText: edited.text.replace(/\r?\n$/, ''), expectedText: undefined };
+        if (/\r?\n$/.test(fullSource)) args.endLine -= 1;
+      }
 
       if (args.replacements !== undefined) {
         return await this.applyReplacements(args, fullSource, startTime);
@@ -337,7 +369,7 @@ export class ObjectSourceHandlers extends BaseHandler {
 
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(args.objectSourceUrl, newSource, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, args.objectSourceUrl, newSource, handle, args.transport);
         return true;
       });
       sourceCache.set(this.adtclient, args.objectSourceUrl, newSource);
@@ -377,11 +409,11 @@ export class ObjectSourceHandlers extends BaseHandler {
     const objectUrl = objectUrlOf(args.objectSourceUrl);
     try {
       const result: any = await this.adtclient.activate(objectNameFromUrl(objectUrl), objectUrl);
-      return { success: result?.success !== false, ...result };
+      return withStaleSessionHint({ success: result?.success !== false, ...result });
     } catch (error: any) {
       const failed: any = { success: false, error: this.formatAdtError(error) };
       // With a lock the caller keeps across writes, SAP refuses the activation
-      // as "user X is already editing" (seen on P03, also in the locking
+      // as "user X is already editing" (seen on E74, also in the locking
       // session): it activates only unlocked objects, which is why Eclipse
       // unlocks on save.
       if (lockMode && lockMode !== 'auto') {
@@ -447,7 +479,7 @@ export class ObjectSourceHandlers extends BaseHandler {
 
     this.adtclient.stateful = session_types.stateful;
     const written = await withLock(this.adtclient, args.objectSourceUrl, args.lockHandle, async (handle) => {
-      await this.adtclient.setObjectSource(args.objectSourceUrl, working, handle, args.transport);
+      await writeObjectSource(this.adtclient as any, args.objectSourceUrl, working, handle, args.transport);
       return true;
     });
     sourceCache.set(this.adtclient, args.objectSourceUrl, working);
@@ -517,7 +549,7 @@ export class ObjectSourceHandlers extends BaseHandler {
       const { source: newSource, wrapped } = replaceMethod(current, block, String(args.source));
       this.adtclient.stateful = session_types.stateful;
       const written = await withLock(this.adtclient, sourceUrl, args.lockHandle, async (handle) => {
-        await this.adtclient.setObjectSource(sourceUrl, newSource, handle, args.transport);
+        await writeObjectSource(this.adtclient as any, sourceUrl, newSource, handle, args.transport);
         return true;
       });
       sourceCache.set(this.adtclient, sourceUrl, newSource);

@@ -1,0 +1,88 @@
+name: Prerelease
+
+# Alpha, beta and release candidate tags (v3.0.0-alpha.1). A prerelease replaces nothing:
+# it publishes the standalone binaries to a GitHub prerelease and stops there. npm "latest",
+# the GHCR ":latest" image, the MCP registry and releases/latest (which the download links
+# in the docs point at) stay on the last final release. To install one, download its files
+# from the prerelease page.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag is a prerelease of the version in the files
+        run: |
+          BASE="${GITHUB_REF_NAME#v}"
+          BASE="${BASE%%-*}"
+          WANT="$(node -p "require('./package.json').version")"
+          [ "$BASE" = "$WANT" ] || { echo "tag $GITHUB_REF_NAME is not a prerelease of $WANT" >&2; exit 1; }
+          node scripts/check-versions.js
+      - run: npm ci
+      - run: npm run build
+      - name: Type-check tests
+        run: npx tsc --noEmit -p src/__tests__/tsconfig.json
+      - run: npm test -- --coverage=false
+      - name: Documentation hygiene
+        run: npm run docs:check
+
+  binaries:
+    needs: verify
+    uses: ./.github/workflows/sea-binaries.yml
+    # With the signing secrets the Mac application is signed and notarized; without them it is signed ad hoc.
+    secrets:
+      MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  release:
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub prerelease and upload to it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          pattern: binary-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release-files
+        run: sha256sum abap-adt-mcp-* | tee SHA256SUMS
+      - name: Publish the GitHub prerelease with its files
+        run: |
+          BASE="${GITHUB_REF_NAME#v}"
+          BASE="${BASE%%-*}"
+          {
+            echo "This is a prerelease. \`npx abap-adt-mcp\`, the container image and the download links in the docs continue to serve the latest stable version."
+            echo
+            echo "To install this build, download the disk image or the Windows setup zip from the files below and compare it with \`SHA256SUMS\`."
+            echo
+            # The section of this version, without its heading line.
+            awk -v v="$BASE" '/^## \[/ { p = (index($0, "[" v "]") > 0); next } p' CHANGELOG.md
+          } > notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false --title "$GITHUB_REF_NAME" --notes-file notes.md release-files/*
+          fi

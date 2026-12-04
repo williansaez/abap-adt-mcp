@@ -101,9 +101,9 @@ describe('auto-lock writes', () => {
   });
 
   it('says to unlock first when activation fails under a lock the caller keeps', async () => {
-    // P03, SAP_BASIS 7.40: "Usuário MLS_BC já está processando ZMCP_RFC_X" with the lock held.
+    // E74, SAP_BASIS 7.40: "Usuário DEVELOPER já está processando ZMCP_RFC_X" with the lock held.
     const { client, handler } = makeHandler('a');
-    client.activate.mockRejectedValue(new Error('Usuário MLS_BC já está processando ZMCP_RFC_X'));
+    client.activate.mockRejectedValue(new Error('Usuário DEVELOPER já está processando ZMCP_RFC_X'));
     const held = parse(await handler.handle('setObjectSource', { objectSourceUrl: URL, source: 'x', lockHandle: 'LH', activate: true }));
     expect(held.activation).toMatchObject({ success: false, hint: expect.stringMatching(/call unLock for it, then activateByName/) });
     const auto = parse(await handler.handle('setObjectSource', { objectSourceUrl: URL, source: 'y', activate: true }));
@@ -248,5 +248,33 @@ describe('getObjectSource URL handling', () => {
     expect(job.source).toContain('ZCL_JOB');
     expect(job.objectSourceUrl).toBe('/sap/bc/adt/applicationjob/templates/zjob/source/main');
     expect(calls).toEqual(['/sap/bc/adt/oo/classes/zcl_a/includes/implementations', '/sap/bc/adt/applicationjob/templates/zjob', '/sap/bc/adt/applicationjob/templates/zjob/source/main']);
+  });
+});
+
+describe('editObjectSource on JSON sources', () => {
+  const TOBJ_URL = '/sap/bc/adt/transportobject/objects/zt/source/main';
+  function jsonHandler(src: string) {
+    const { client, handler } = makeHandler(src);
+    client.httpClient = {
+      request: jest.fn(async (_u: string, opts: any) => {
+        if (opts.method === 'PUT') { client.source = opts.body; return { body: '' }; }
+        return { body: client.source, headers: { 'content-type': 'application/vnd.sap.adt.blues.v1+json' } };
+      })
+    };
+    return { client, handler };
+  }
+
+  it('changes properties by path and writes the whole document with the read media type', async () => {
+    const { client, handler } = jsonHandler('{\n  "a": 1,\n  "strip": true\n}\n');
+    await handler.handle('editObjectSource', { objectSourceUrl: TOBJ_URL, jsonSet: '{"a": 2}', jsonRemove: '["strip"]', lockHandle: 'LH' });
+    expect(client.source).toBe('{\n  "a": 2\n}\n');
+    const put = client.httpClient.request.mock.calls.find((c: any) => c[1].method === 'PUT');
+    expect(put[1].headers['Content-Type']).toBe('application/vnd.sap.adt.blues.v1+json');
+  });
+
+  it('refuses broken JSON before sending anything', async () => {
+    const { client, handler } = jsonHandler('{\n  "a": 1\n}');
+    await expect(handler.handle('setObjectSource', { objectSourceUrl: TOBJ_URL, source: '{ "a": 1, }', lockHandle: 'LH' })).rejects.toThrow(/not valid JSON/);
+    expect(client.httpClient.request).not.toHaveBeenCalledWith(TOBJ_URL, expect.objectContaining({ method: 'PUT' }));
   });
 });

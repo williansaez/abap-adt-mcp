@@ -4,7 +4,7 @@ import { ObjectManagementHandlers } from '../ObjectManagementHandlers';
 import { ObjectSourceHandlers } from '../ObjectSourceHandlers';
 import { NodeHandlers } from '../NodeHandlers';
 
-// Metadata of ZMCP_RFC_Y_INC on P03 (SAP_BASIS 740 SP07), trimmed.
+// Metadata of ZMCP_RFC_Y_INC on E74 (SAP_BASIS 740 SP07), trimmed.
 const INCLUDE_XML = '<?xml version="1.0" encoding="utf-8"?><include:abapInclude include:contextRefCount="1" adtcore:name="ZMCP_RFC_Y_INC" adtcore:type="PROG/I" ' +
   'xmlns:include="http://www.sap.com/adt/programs/includes" xmlns:adtcore="http://www.sap.com/adt/core">' +
   '<adtcore:packageRef adtcore:uri="/sap/bc/adt/vit/wb/object_type/devck/object_name/%24TMP" adtcore:type="DEVC/K" adtcore:name="$TMP"/>' +
@@ -24,7 +24,7 @@ describe('program includes', () => {
   });
 
   it('activateObjects activates an include in the context of its main program', async () => {
-    // Without it P03 answered "Main program is not anymore valid for include ZMCP_RFC_Y_INC".
+    // Without it E74 answered "Main program is not anymore valid for include ZMCP_RFC_Y_INC".
     const sent: any[] = [];
     const client: any = { httpClient: { request: jest.fn(async (url: string, opts: any) => { sent.push({ url, ...opts }); return { body: url === INC ? INCLUDE_XML : '' }; }) } };
     await new ObjectManagementHandlers(client).handle('activateObjects', { objects: JSON.stringify([

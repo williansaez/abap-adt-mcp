@@ -8,19 +8,19 @@ export const HANDLER_KEYS = [
   'auth', 'transport', 'object', 'class', 'codeAnalysis', 'objectLock', 'objectSource', 'objectDeletion',
   'objectManagement', 'objectRegistration', 'node', 'discovery', 'unitTest', 'prettyPrinter', 'git', 'ddic',
   'serviceBinding', 'query', 'feed', 'debug', 'rename', 'atc', 'trace', 'refactor', 'revision', 'rapGenerator',
-  'navigation', 'textElements', 'search', 'cloud', 'snippet',
+  'navigation', 'textElements', 'search', 'cloud', 'snippet', 'iam', 'logpoint', 'jsonObject',
 ] as const;
 export type HandlerKey = typeof HANDLER_KEYS[number];
 
 /** Tools served by the server itself (no destination handler). */
-export const SERVER_TOOLS = ['listSystems', 'healthcheck', 'systemProfile'] as const;
+export const SERVER_TOOLS = ['listSystems', 'healthcheck', 'systemProfile', 'compareSystems', 'openConsole'] as const;
 
 // tool name -> handler key
 export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   auth: ['login', 'logout', 'dropSession'],
   transport: ['transportInfo', 'createTransport', 'hasTransportConfig', 'transportConfigurations',
     'getTransportConfiguration', 'setTransportsConfig', 'createTransportsConfig', 'userTransports',
-    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportSetOwner', 'transportAddUser',
+    'transportsByConfig', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportAddObjects', 'transportSortAndCompress', 'transportSetOwner', 'transportAddUser',
     'systemUsers', 'transportReference', 'transportDetails', 'transportUnifiedDiff', 'resolveTransport'],
   objectLock: ['lock', 'unLock', 'listLocks', 'forceUnlock'],
   object: ['objectStructure', 'searchObject', 'findObjectPath', 'objectTypes', 'reentranceTicket'],
@@ -29,7 +29,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'usageReferences', 'syntaxCheckTypes', 'codeCompletionFull', 'runClass', 'codeCompletionElement',
     'usageReferenceSnippets', 'fixProposals', 'fixEdits', 'fragmentMappings', 'abapDocumentation'],
   objectSource: ['getObjectSource', 'setObjectSource', 'editObjectSource', 'getMethodSource', 'setMethodSource'],
-  objectDeletion: ['deleteObject'],
+  objectDeletion: ['deleteObject', 'deletionCheck'],
   objectManagement: ['activateObjects', 'activateByName', 'inactiveObjects', 'activatePackage'],
   objectRegistration: ['objectRegistrationInfo', 'validateNewObject', 'createObject', 'creatableTypeDetails'],
   node: ['nodeContents', 'mainPrograms'],
@@ -41,7 +41,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'pushRepo', 'checkRepo', 'remoteRepoInfo', 'switchRepoBranch'],
   ddic: ['annotationDefinitions', 'ddicElement', 'ddicRepositoryAccess', 'packageSearchHelp',
     'getDomainProperties', 'setDomainProperties', 'getDataElementProperties', 'setDataElementProperties'],
-  serviceBinding: ['publishServiceBinding', 'unPublishServiceBinding', 'bindingDetails', 'fetchServiceDetails'],
+  serviceBinding: ['publishServiceBinding', 'unPublishServiceBinding', 'bindingDetails', 'fetchServiceDetails', 'fioriPreviewUrl'],
   query: ['tableContents', 'runQuery'],
   feed: ['feeds', 'dumps', 'dumpDetails'],
   debug: ['debuggerListeners', 'debuggerListen', 'debuggerDeleteListener', 'debuggerSetBreakpoints',
@@ -56,13 +56,16 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
     'tracesSetParameters', 'tracesCreateConfiguration', 'tracesDeleteConfiguration', 'tracesDelete'],
   refactor: ['extractMethodEvaluate', 'extractMethodPreview', 'extractMethodExecute', 'changePackagePreview', 'changePackageExecute'],
   revision: ['revisions', 'objectDiff'],
-  rapGenerator: ['rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
-    'rapGenValidateContent', 'rapGenPreview', 'rapGenGenerate', 'rapGenPublishService'],
+  rapGenerator: ['rapGenList', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
+    'rapGenValidateContent', 'rapGenPreview', 'rapGenGenerate', 'rapGenRun', 'rapGenPublishService'],
   navigation: ['typeHierarchy', 'objectStructureElements', 'objectEnhancements', 'packageTree', 'whereUsed', 'cdsViewInfo', 'exportPackageSources'],
   textElements: ['getTextElements', 'setTextElements'],
   search: ['sourceTextSearch', 'grepPackage'],
   cloud: ['apiReleaseState'],
   snippet: ['runSnippet'],
+  iam: ['iamServiceDetail', 'iamPublishStatus', 'createIamObject', 'setIamObjectContent', 'publishIamObject'],
+  logpoint: ['logpoints', 'logpointCreate', 'logpointLogs', 'logpointDelete'],
+  jsonObject: ['jsonObjectType', 'createJsonObject', 'jsonObjectAction'],
 };
 
 // MCP tool annotations (readOnlyHint/destructiveHint) so hosts can gate approval.
@@ -93,7 +96,7 @@ export const READ_ONLY_TOOLS = new Set([
   'getDomainProperties', 'getDataElementProperties', 'typeHierarchy', 'objectStructureElements', 'objectEnhancements',
   'getTextElements', 'atcDocumentation', 'changePackagePreview', 'sourceTextSearch', 'grepPackage', 'apiReleaseState',
   'packageTree', 'whereUsed', 'cdsViewInfo', 'objectDiff',
-  'bindingDetails', 'fetchServiceDetails', 'tableContents', 'runQuery', 'feeds', 'dumps', 'dumpDetails',
+  'bindingDetails', 'fetchServiceDetails', 'fioriPreviewUrl', 'tableContents', 'runQuery', 'feeds', 'dumps', 'dumpDetails',
   // debug reads
   'debuggerListeners', 'debuggerStackTrace', 'debuggerVariables', 'debuggerChildVariables',
   // refactoring previews
@@ -104,15 +107,16 @@ export const READ_ONLY_TOOLS = new Set([
   // traces reads
   'tracesList', 'tracesListRequests', 'tracesHitList', 'tracesDbAccess', 'tracesStatements',
   // misc
-  'revisions', 'listLocks', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial',
-  'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile',
+  'revisions', 'listLocks', 'deletionCheck', 'rapGenIsAvailable', 'rapGenGetSchema', 'rapGenGetContent', 'rapGenValidateInitial', 'rapGenList',
+  'rapGenValidateContent', 'rapGenPreview', 'listSystems', 'healthcheck', 'systemProfile', 'iamServiceDetail', 'iamPublishStatus', 'compareSystems',
+  'logpoints', 'logpointLogs', 'jsonObjectType',
 ]);
 
 export const DESTRUCTIVE_TOOLS = new Set([
-  'deleteObject', 'transportDelete', 'transportRelease', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
+  'deleteObject', 'transportDelete', 'transportRelease', 'transportRemoveObjects', 'transportAddObjects', 'setObjectSource', 'editObjectSource', 'setMethodSource', 'atcApplyQuickfix', 'gitUnlinkRepo',
   'pushRepo', 'runClass', 'renameExecute', 'extractMethodExecute', 'changePackageExecute', 'debuggerSetVariableValue',
   'tracesDelete', 'tracesDeleteConfiguration', 'unPublishServiceBinding', 'dropSession',
-  'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet',
+  'setDomainProperties', 'setDataElementProperties', 'setTextElements', 'forceUnlock', 'runSnippet', 'setIamObjectContent', 'logpointDelete',
 ]);
 
 export function toolAnnotations(name: string) {
@@ -131,19 +135,19 @@ export function toolAnnotations(name: string) {
  * Names follow the domains of docs/TOOLS.md.
  */
 export const TOOLSETS: Record<string, { title: string; handlers: HandlerKey[]; description: string }> = {
-  core:        { title: 'Destinations, health & session', handlers: ['auth'], description: 'listSystems, healthcheck, systemProfile, login/logout/dropSession (always enabled)' },
+  core:        { title: 'Destinations, health & session', handlers: ['auth'], description: 'listSystems, healthcheck, systemProfile, compareSystems, login/logout/dropSession (always enabled)' },
   source:      { title: 'Source code', handlers: ['objectSource', 'objectLock', 'prettyPrinter', 'revision', 'textElements'], description: 'read/write/edit source, lock/unlock, pretty printer, revisions, text elements' },
-  objects:     { title: 'Objects & navigation', handlers: ['object', 'class', 'node', 'navigation', 'search', 'objectRegistration', 'objectDeletion', 'objectManagement'], description: 'search by name and by content (text search, grep), structure, create/delete/activate objects, class components, hierarchy, enhancements' },
+  objects:     { title: 'Objects & navigation', handlers: ['object', 'class', 'node', 'navigation', 'search', 'objectRegistration', 'objectDeletion', 'objectManagement', 'jsonObject'], description: 'search by name and by content (text search, grep), structure, create/delete/activate objects, class components, hierarchy, enhancements, objects kept as JSON (application jobs, number ranges and other form editors)' },
   transports:  { title: 'Transports', handlers: ['transport'], description: 'transport requests, diffs, release' },
   analysis:    { title: 'Syntax & code analysis', handlers: ['codeAnalysis', 'cloud', 'snippet'], description: 'syntax check, completion, where-used, fixes, ABAP docs, runClass, runSnippet, ABAP Cloud release state' },
   tests:       { title: 'Unit tests', handlers: ['unitTest'], description: 'ABAP Unit runs and evaluation' },
   atc:         { title: 'ATC', handlers: ['atc'], description: 'ATC runs, findings, exemptions, quickfixes' },
   data:        { title: 'Data access & DDIC', handlers: ['query', 'ddic'], description: 'table contents, SQL queries, DDIC elements, domains, data elements' },
   discovery:   { title: 'Discovery & metadata', handlers: ['discovery'], description: 'ADT discovery, object types, feature details' },
-  runtime:     { title: 'Runtime errors', handlers: ['feed'], description: 'feeds, short dumps and dump details' },
+  runtime:     { title: 'Runtime errors & logpoints', handlers: ['feed', 'logpoint'], description: 'feeds, short dumps and dump details, dynamic logpoints' },
   refactoring: { title: 'Refactoring', handlers: ['rename', 'refactor'], description: 'rename, extract method, change package' },
   rap:         { title: 'RAP generation', handlers: ['rapGenerator'], description: 'RAP generator framework' },
-  services:    { title: 'Business services', handlers: ['serviceBinding'], description: 'OData service bindings' },
+  services:    { title: 'Business services', handlers: ['serviceBinding', 'iam'], description: 'OData service bindings, IAM Apps and Business Catalogs (S/4HANA Cloud)' },
   git:         { title: 'abapGit', handlers: ['git'], description: 'abapGit repositories, pull/push/stage' },
   debugger:    { title: 'Debugger', handlers: ['debug'], description: 'ADT debugger listeners, breakpoints, stepping, variables' },
   traces:      { title: 'Traces', handlers: ['trace'], description: 'ABAP runtime traces' },

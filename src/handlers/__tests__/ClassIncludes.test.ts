@@ -17,7 +17,7 @@ describe('classIncludeUrls', () => {
   });
 
   it('falls back to the source rel on SAP_BASIS 7.40, whose links carry no type', () => {
-    // Shape of ZCL_MCP_RFC_TEST on P03 (7.40 SP07), where ADTClient.classIncludes threw on mainLink.href.
+    // Shape of ZCL_MCP_RFC_TEST on E74 (7.40 SP07), where ADTClient.classIncludes threw on mainLink.href.
     const urls = classIncludeUrls(clas([
       include('definitions', [
         { href: 'includes/definitions/versions', rel: 'http://www.sap.com/adt/relations/versions' },

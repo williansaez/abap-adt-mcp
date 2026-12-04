@@ -14,9 +14,12 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { readOAuthConfig, OAuthConfig } from './oauth.js';
 import { parsePolicy, SystemPolicy } from './policy.js';
+import { parseExpect, ExpectConfig } from './expect.js';
+import { KEYCHAIN_REF_RE, SECRET_KEYS, bindingOf, secretStore } from './secretStore.js';
 import { parseTlsConfig, TlsConfig } from './tls.js';
 import type { RfcDestinationConfig } from './rfc/types.js';
 
@@ -26,7 +29,7 @@ export type AuthType = 'sso' | 'sso2' | 'basic' | 'oauth';
 export type Transport = 'http' | 'rfc';
 
 /** Keys of the systems.json "rfc" block; every value is a string. */
-const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
+export const RFC_KEYS: ReadonlyArray<keyof RfcDestinationConfig> = ['ashost', 'sysnr', 'mshost', 'sysid', 'group', 'msserv', 'saprouter', 'gwhost', 'gwserv', 'sdkPath', 'sessions'];
 
 /**
  * Trusted local program that obtains a short-lived SAP logon/assertion ticket.
@@ -61,6 +64,8 @@ export interface SystemConfig {
   default?: boolean;
   /** Server-side guard rails for this destination (see lib/policy.ts). */
   policy?: SystemPolicy;
+  /** The system this entry must lead to; checked after sign-in (see lib/expect.ts). */
+  expect?: ExpectConfig;
   /** CA bundle, client certificate/key or PFX for this destination (see lib/tls.ts). */
   tls?: TlsConfig;
   /** 'rfc' carries ADT over SADT_REST_RFC_ENDPOINT; omitted means 'http'. */
@@ -74,18 +79,40 @@ export interface SystemConfig {
  * configuration with the environment value; a missing variable is an error
  * that names the variable but never its value.
  */
-export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems'): T {
+/** Reads a stored secret; `undefined` when it is not there. Tests and validation pass their own. */
+export type SecretReader = (name: string) => string | undefined;
+const systemSecrets: SecretReader = (name) => secretStore()?.get(name);
+
+export function resolveEnvRefs<T>(value: T, env: NodeJS.ProcessEnv, where = 'systems', secrets: SecretReader = systemSecrets, root: any = value): T {
   if (typeof value === 'string') {
+    if (value.includes('${keychain:')) {
+      const m = value.match(KEYCHAIN_REF_RE);
+      if (!m) throw new Error(`${where}: a \${keychain:NAME} reference must be the whole value`);
+      // Anywhere else it would let a file edit read a stored secret into an address or a command.
+      const field = SECRET_KEYS.find((k) => where.endsWith('.' + k));
+      if (!field || !where.startsWith('systems.')) throw new Error(`${where}: \${keychain:...} is only accepted in password, gitPassword, oauth.clientSecret and tls.passphrase`);
+      // The secret belongs to this entry, and to the address it is sent to. A file edited to reuse another entry's
+      // secret, or to send this one elsewhere, is refused instead of handing the secret over.
+      const system = where.slice('systems.'.length, where.length - field.length - 1);
+      const binding = bindingOf(field, root);
+      if (!m[1].startsWith(`${system}.${field}.`) || (binding !== undefined && !m[1].endsWith('.' + binding))) {
+        throw new Error(`${where}: the stored secret ${m[1]} does not belong to this entry and its address; enter the secret again in the console`);
+      }
+      let v: string | undefined;
+      try { v = secrets(m[1]); } catch (e: any) { throw new Error(`${where}: the system keychain failed for ${m[1]}: ${e.message}`); }
+      if (v === undefined) throw new Error(`${where}: secret ${m[1]} referenced by \${keychain:${m[1]}} is not in the system keychain; enter it again in the console`);
+      return v as unknown as T;
+    }
     return value.replace(/\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => {
       const v = env[name];
       if (v === undefined) throw new Error(`${where}: environment variable ${name} referenced by \${env:${name}} is not set`);
       return v;
     }) as unknown as T;
   }
-  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`)) as unknown as T;
+  if (Array.isArray(value)) return value.map((v, i) => resolveEnvRefs(v, env, `${where}[${i}]`, secrets, root)) as unknown as T;
   if (value && typeof value === 'object') {
     const out: any = {};
-    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`);
+    for (const [k, v] of Object.entries(value as any)) out[k] = resolveEnvRefs(v, env, `${where}.${k}`, secrets, root);
     return out;
   }
   return value;
@@ -251,6 +278,7 @@ function fromRawEntry(name: string, raw: any, defaultAuth: AuthType): SystemConf
     gitPassword: raw.gitPassword,
     default: raw.default === true || /^(1|true|yes)$/i.test(String(raw.default || '')),
     policy: parsePolicy(raw.policy),
+    expect: parseExpect(raw.expect),
     tls: (() => { try { return parseTlsConfig(raw.tls); } catch (e: any) { throw new Error(`System "${name}": ${e.message}`); } })(),
   };
   // "transport" and "rfc" were ignored before the RFC transport existed, so an
@@ -288,16 +316,60 @@ function fromRawEntry(name: string, raw: any, defaultAuth: AuthType): SystemConf
   return cfg;
 }
 
-function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.ProcessEnv): Map<string, SystemConfig> {
+function parseMap(obj: Record<string, any>, defaultAuth: AuthType, env: NodeJS.ProcessEnv, secrets?: SecretReader): Map<string, SystemConfig> {
   const map = new Map<string, SystemConfig>();
   for (const [name, raw] of Object.entries(obj)) {
     if (name.startsWith('_')) continue; // comment/metadata keys like "_comment"
-    const cfg = fromRawEntry(name, resolveEnvRefs(raw, env, `systems.${name}`), defaultAuth);
+    const cfg = fromRawEntry(name, resolveEnvRefs(raw, env, `systems.${name}`, secrets), defaultAuth);
     validateSystem(cfg);
     map.set(name, cfg);
   }
   if (map.size === 0) throw new Error('No ABAP systems configured: the systems map is empty');
   return map;
+}
+
+/** True inside a Node single executable (node:sea), where paths relative to dist mean nothing. */
+function isSea(): boolean {
+  try { return require('node:sea').isSea(); } catch { return false; }
+}
+
+/**
+ * Where the systems file lives: SAP_SYSTEMS_FILE; else a systems.json next to
+ * the build (source checkouts); else ~/.abap-adt-mcp/systems.json, the file the
+ * plugin points at, also inside the single executable.
+ */
+export function systemsFilePath(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = fs.existsSync): string {
+  if (env.SAP_SYSTEMS_FILE) return env.SAP_SYSTEMS_FILE;
+  const home = path.join(os.homedir(), '.abap-adt-mcp', 'systems.json');
+  if (isSea()) return home;
+  const built = path.resolve(__dirname, '../../systems.json');
+  return exists(built) ? built : home;
+}
+
+/** Which source readSystems uses: inline/legacy environment variables, or the systems file. */
+export function configSource(env: NodeJS.ProcessEnv = process.env): 'env' | 'file' {
+  if (env.SAP_SYSTEMS) return 'env';
+  if (fs.existsSync(systemsFilePath(env))) return 'file';
+  return env.SAP_URL ? 'env' : 'file';
+}
+
+// Any ${env:VAR} resolves, so a file can be checked outside the host that sets the variables.
+const PLACEHOLDER_ENV: NodeJS.ProcessEnv = new Proxy({}, { get: () => 'placeholder' });
+
+/** Validate a raw systems map the way readSystems would; an empty map is allowed (nothing configured yet). */
+export function validateSystemsObject(obj: unknown): void {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('The systems file must hold a JSON object');
+  const entries = Object.entries(obj).filter(([k]) => !k.startsWith('_'));
+  if (entries.length === 0) return;
+  // Validation never reads the keychain: a reference counts as a present value.
+  parseMap(obj as Record<string, any>, 'sso', PLACEHOLDER_ENV, () => 'placeholder');
+}
+
+/** One raw entry as a SystemConfig (connection test of a single entry). */
+export function toSystemConfig(name: string, raw: any): SystemConfig {
+  const cfg = fromRawEntry(name, resolveEnvRefs(raw, PLACEHOLDER_ENV, `systems.${name}`, () => 'placeholder'), 'sso');
+  validateSystem(cfg);
+  return cfg;
 }
 
 /** Read the configured systems. Throws if the configuration is present but invalid. */
@@ -335,7 +407,7 @@ function readSystemsRaw(env: NodeJS.ProcessEnv): Map<string, SystemConfig> {
     return parseMap(obj, defaultAuth, env);
   }
 
-  const filePath = env.SAP_SYSTEMS_FILE || path.resolve(__dirname, '../../systems.json');
+  const filePath = systemsFilePath(env);
   if (fs.existsSync(filePath)) {
     let obj: any;
     try {
@@ -395,8 +467,8 @@ export class NoSystemsConfiguredError extends Error {
     super(
       `No ABAP systems configured: ${systemsFile} does not exist. ` +
       'Ask the agent to set up abap-adt-mcp (skill abap-adt-mcp-setup) or write the file by hand ' +
-      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), then restart the MCP server ' +
-      '(/reload-plugins in Claude Code).'
+      '(docs/CONFIGURATION.md; SAP_SYSTEMS or SAP_URL work too), or open the console (npx abap-adt-mcp ui). ' +
+      'Once the file is saved the running server picks it up within a few seconds (or reload the MCP server).'
     );
     this.name = 'NoSystemsConfiguredError';
   }

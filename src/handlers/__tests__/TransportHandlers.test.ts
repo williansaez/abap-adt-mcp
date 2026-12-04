@@ -79,7 +79,7 @@ describe('transportUnifiedDiff targets', () => {
 
 describe('userTransports and transportDetails on SAP_BASIS 7.40', () => {
   const TREE = `<tm:root xmlns:tm="http://www.sap.com/cts/adt/tm"><tm:workbench tm:category="Workbench"><tm:modifiable tm:status="D">` +
-    `<tm:request tm:number="P03K901865" tm:owner="MLS_BC" tm:desc="TESTE" tm:status="D"><tm:task tm:number="P03K901866" tm:owner="MLS_BC" tm:desc="TESTE" tm:status="D"/></tm:request>` +
+    `<tm:request tm:number="E74K901865" tm:owner="DEVELOPER" tm:desc="Test" tm:status="D"><tm:task tm:number="E74K901866" tm:owner="DEVELOPER" tm:desc="Test" tm:status="D"/></tm:request>` +
     `</tm:modifiable></tm:workbench></tm:root>`;
   function make740() {
     const client: any = {
@@ -93,15 +93,15 @@ describe('userTransports and transportDetails on SAP_BASIS 7.40', () => {
 
   it('lists the requests from the tree without tm:target', async () => {
     const { client, handler } = make740();
-    const text = JSON.stringify(parse(await handler.handle('userTransports', { user: 'MLS_BC' })));
-    expect(text).toContain('P03K901865');
-    expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests', { qs: { user: 'MLS_BC', targets: true } });
+    const text = JSON.stringify(parse(await handler.handle('userTransports', { user: 'DEVELOPER' })));
+    expect(text).toContain('E74K901865');
+    expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests', { qs: { user: 'DEVELOPER', targets: true } });
   });
 
   it('finds the request in the tree, and says so when it is not the user\'s', async () => {
     const { handler } = make740();
-    expect(parse(await handler.handle('transportDetails', { transportNumber: 'P03K901865' })).details).toMatchObject({ 'tm:number': 'P03K901865', tasks: [{ 'tm:number': 'P03K901866' }] });
-    await expect(handler.handle('transportDetails', { transportNumber: 'P03K000001' })).rejects.toThrow(/not among the requests of the logged-on user/);
+    expect(parse(await handler.handle('transportDetails', { transportNumber: 'E74K901865' })).details).toMatchObject({ 'tm:number': 'E74K901865', tasks: [{ 'tm:number': 'E74K901866' }] });
+    await expect(handler.handle('transportDetails', { transportNumber: 'E74K000001' })).rejects.toThrow(/not among the requests of the logged-on user/);
   });
 
   it('keeps the library answer on newer releases', async () => {
@@ -214,5 +214,136 @@ describe('createTransport on /cts/transportrequests (issue #107)', () => {
     const { parseNewRequestNumber } = require('../../lib/transportRequest');
     expect(parseNewRequestNumber('', '/sap/bc/adt/vit/wb/object_type/%20%20%20%20rq/object_name/ABCK903959')).toBe('ABCK903959');
     expect(parseNewRequestNumber('', '/x/y')).toBe('');
+  });
+});
+
+describe('transportRemoveObjects and transportSortAndCompress', () => {
+  const obj = (pgmid: string, type: string, name: string, position: number) => ({ 'tm:pgmid': pgmid, 'tm:type': type, 'tm:name': name, 'tm:position': position });
+  // Request with one entry of its own and two tasks; the second read is what SAP lists after the PUTs.
+  function make(after: (o: any) => boolean, failName?: string) {
+    const tree = () => ({
+      'tm:number': 'ABCK900001', objects: [obj('CORR', 'MERG', 'ABCK900002 COMMENT', 1)],
+      tasks: [
+        { 'tm:number': 'ABCK900002', objects: [obj('R3TR', 'TABL', 'ZTAB_A', 1), obj('R3TR', 'TABL', 'ZOTHER_PKG_TAB', 2), obj('R3TR', 'DOMA', 'ZDOM', 3)] },
+        { 'tm:number': 'ABCK900003', objects: [obj('R3TR', 'DTEL', 'ZDTEL', 1)] }
+      ]
+    });
+    let reads = 0;
+    const client: any = {
+      transportDetails: jest.fn(async () => {
+        const t: any = tree();
+        if (reads++ > 0) { t.objects = t.objects.filter((o: any) => !after(o)); for (const k of t.tasks) k.objects = k.objects.filter((o: any) => !after(o)); }
+        return t;
+      }),
+      httpClient: { request: jest.fn(async (_url: string, opts: any) => {
+        if (failName && String(opts?.body).includes(failName)) throw new Error('Object entry exists more than once; sort and compress first');
+        return { body: '', headers: {} };
+      }) }
+    };
+    return { client, handler: new TransportHandlers(client) };
+  }
+  const puts = (client: any) => client.httpClient.request.mock.calls.filter((c: any[]) => c[1]?.method === 'PUT');
+
+  it('removes named entries from whichever task holds them, by position, and confirms from a re-read', async () => {
+    const { client, handler } = make(o => ['ZTAB_A', 'ZOTHER_PKG_TAB'].includes(o['tm:name']));
+    const res = parse(await handler.handle('transportRemoveObjects', { transportNumber: 'abck900001', objects: [{ type: 'TABL', name: 'ZOTHER_PKG_TAB' }, { type: 'tabl', name: 'ztab_a' }, { type: 'TABL', name: 'ZMISSING' }] }));
+    expect(res.status).toBe('success');
+    expect(res.removed.map((r: any) => r.name).sort()).toEqual(['ZOTHER_PKG_TAB', 'ZTAB_A']);
+    expect(res.notFound).toEqual([{ type: 'TABL', name: 'ZMISSING' }]);
+    const calls = puts(client);
+    expect(calls.map((c: any[]) => c[0])).toEqual(['/sap/bc/adt/cts/transportrequests/ABCK900002', '/sap/bc/adt/cts/transportrequests/ABCK900002']);
+    // Highest position first, so the next position is still valid.
+    expect(calls[0][1].body).toContain('tm:name="ZOTHER_PKG_TAB" tm:position="2"');
+    expect(calls[1][1].body).toBe('<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="ABCK900002" tm:useraction="removeobject"><tm:request><tm:abap_object tm:pgmid="R3TR" tm:type="TABL" tm:name="ZTAB_A" tm:position="1"/></tm:request></tm:root>');
+    expect(calls[0][1].headers).toMatchObject({ 'Content-Type': 'text/plain' });
+  });
+
+  it('all=true covers the request and every task; an entry SAP keeps is reported, with the sort-and-compress hint', async () => {
+    const { client, handler } = make(o => o['tm:name'] !== 'ZDOM', 'ZDOM');
+    const res = parse(await handler.handle('transportRemoveObjects', { transportNumber: 'ABCK900001', all: true }));
+    expect(puts(client)).toHaveLength(4);
+    expect(puts(client).some((c: any[]) => c[1].body.includes('CORR'))).toBe(false);
+    expect(res.status).toBe('partial');
+    expect(res.stillInRequest).toEqual([{ task: 'ABCK900002', pgmid: 'R3TR', type: 'DOMA', name: 'ZDOM' }]);
+    expect(res.failed[0]).toMatchObject({ name: 'ZDOM' });
+    expect(res.hint).toMatch(/transportSortAndCompress/);
+  });
+
+  it('names the request SAP created but left locked when creation fails half way', async () => {
+    const client: any = {
+      username: 'SSO',
+      transportInfo: jest.fn(async () => ({ DEVCLASS: 'ZPKG', TARSYSTEM: '/ABC_ATO/', RECORDING: 'X', TRANSPORTS: [] })),
+      httpClient: { request: jest.fn(async (url: string) => {
+        if (url.endsWith('/systeminformation')) throw new Error('no sysinfo');
+        throw new Error('Internal error: Request ABCK900045 is locked; action canceled');
+      }) }
+    };
+    await expect(new TransportHandlers(client).handle('createTransport', { objSourceUrl: '/sap/bc/adt/packages/zpkg', REQUEST_TEXT: 't', DEVCLASS: 'ZPKG' }))
+      .rejects.toThrow(/request ABCK900045 was created .* dropSession .* transportDelete/);
+  });
+
+  it('refuses a call that names nothing to remove', async () => {
+    const { handler } = make(() => false);
+    await expect(handler.handle('transportRemoveObjects', { transportNumber: 'ABCK900001' })).rejects.toThrow(/objects .* or all=true/);
+  });
+
+  it('sort and compress posts to the task without a body', async () => {
+    const { client, handler } = make(() => false);
+    await handler.handle('transportSortAndCompress', { transportNumber: 'abck900002' });
+    expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests/ABCK900002/sortandcompress', { method: 'POST', headers: { Accept: 'application/vnd.sap.adt.transportorganizer.v1+xml' } });
+  });
+});
+
+describe('transportAddObjects', () => {
+  const obj = (type: string, name: string, position: number) => ({ 'tm:pgmid': 'R3TR', 'tm:type': type, 'tm:name': name, 'tm:position': position });
+  // Request ABCK900001 with one task; added entries show up in the task on the next read.
+  function make(opts: { unclassified?: boolean; silentlyIgnore?: string; refuse?: string } = {}) {
+    const list: any[] = [obj('TABL', 'ZOLD', 1)];
+    let classified = !opts.unclassified;
+    const client: any = {
+      transportDetails: jest.fn(async () => ({ 'tm:number': 'ABCK900001', objects: [], tasks: [{ 'tm:number': 'ABCK900002', objects: [...list] }] })),
+      httpClient: { request: jest.fn(async (_url: string, o: any) => {
+        const body = String(o?.body || '');
+        if (body.includes('changetasktype')) { classified = true; return { body: '' }; }
+        if (body.includes('addobject')) {
+          if (!classified) throw new Error('Changes to objects are only allowed in correction/repair (TK127)');
+          const [, type, name] = /tm:type="([^"]+)" tm:name="([^"]+)"/.exec(body)!;
+          if (name === opts.refuse) throw new Error(`Object ${name} is locked in another request`);
+          if (name !== opts.silentlyIgnore) list.push(obj(type, name, list.length + 1));
+        }
+        return { body: '' };
+      }) }
+    };
+    return { client, handler: new TransportHandlers(client) };
+  }
+  const bodies = (client: any) => client.httpClient.request.mock.calls.map((c: any[]) => c[1]?.body);
+
+  it('adds entries to the first task, skips listed ones and confirms from a re-read', async () => {
+    const { client, handler } = make({ silentlyIgnore: 'ZGHOST' });
+    const res = parse(await handler.handle('transportAddObjects', { transportNumber: 'abck900001', objects: [{ type: 'tabl', name: 'ztab_a' }, { type: 'TABL', name: 'ZOLD' }, { type: 'DOMA', name: 'ZGHOST' }] }));
+    expect(res).toMatchObject({ status: 'partial', task: 'ABCK900002', taskTypeChanged: false });
+    expect(res.added).toEqual([{ pgmid: 'R3TR', type: 'TABL', name: 'ZTAB_A' }]);
+    expect(res.alreadyInRequest).toEqual([{ pgmid: 'R3TR', type: 'TABL', name: 'ZOLD' }]);
+    expect(res.notAdded).toEqual([{ pgmid: 'R3TR', type: 'DOMA', name: 'ZGHOST' }]);
+    expect(client.httpClient.request).toHaveBeenCalledWith('/sap/bc/adt/cts/transportrequests/ABCK900002', {
+      method: 'PUT',
+      body: '<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="ABCK900002" tm:useraction="addobject"><tm:request><tm:abap_object tm:pgmid="R3TR" tm:type="TABL" tm:name="ZTAB_A"/></tm:request></tm:root>',
+      headers: { 'Content-Type': 'text/plain', Accept: 'application/vnd.sap.adt.transportorganizer.v1+xml' }
+    });
+  });
+
+  it('classifies an Unclassified task once, then adds; a refused entry is reported', async () => {
+    const { client, handler } = make({ unclassified: true, refuse: 'ZLOCKED' });
+    const res = parse(await handler.handle('transportAddObjects', { transportNumber: 'ABCK900001', objects: [{ type: 'TABL', name: 'ZA' }, { type: 'TABL', name: 'ZLOCKED' }, { type: 'TABL', name: 'ZB' }] }));
+    expect(res.taskTypeChanged).toBe(true);
+    expect(res.added.map((o: any) => o.name)).toEqual(['ZA', 'ZB']);
+    expect(res.failed).toEqual([expect.objectContaining({ name: 'ZLOCKED', error: expect.stringMatching(/locked/) })]);
+    const changes = bodies(client).filter((b: string) => b?.includes('changetasktype'));
+    expect(changes).toEqual(['<?xml version="1.0" encoding="ASCII"?><tm:root xmlns:tm="http://www.sap.com/cts/adt/tm" tm:number="ABCK900002" tm:useraction="changetasktype"><tm:task tm:number="ABCK900002" tm:type="S"/></tm:root>']);
+  });
+
+  it('refuses a call without objects', async () => {
+    const { handler } = make();
+    await expect(handler.handle('transportAddObjects', { transportNumber: 'ABCK900001', objects: [] })).rejects.toThrow(/type and name/);
   });
 });

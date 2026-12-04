@@ -22,6 +22,11 @@ describe('systemProfile', () => {
     expect(f).toMatchObject({ debugger: true, traces: true, abapGit: true, atc: true, textSearch: true, apiReleases: true, rapGenerator: false, systemInformation: true });
   });
 
+  it('finds the generator toolset through the generator feed when the old root is missing', () => {
+    expect(detectFeatures(new Set([...CLOUD_HREFS, '/sap/bc/adt/repository/generators'])).rapGenerator).toBe(true);
+    expect(detectFeatures(new Set(['/sap/bc/adt/businessservices/generators'])).rapGenerator).toBe(true);
+  });
+
   it('marks a cloud tenant by host and lists the toolsets it cannot serve', () => {
     const p = buildSystemProfile({
       destination: 'DEV', url: 'https://my100001.s4hana.cloud.sap', client: '080', authType: 'sso',

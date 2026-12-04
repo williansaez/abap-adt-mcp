@@ -1,10 +1,13 @@
 /**
- * Optional JSONL audit trail of every tool call: who asked what on which
- * destination, how long it took, and whether it was refused by policy.
- * Enabled with MCP_AUDIT_FILE=<path>. Arguments are summarized (secrets
- * redacted, long values truncated) so the file stays small and safe.
+ * JSONL audit trail of every tool call: who asked what on which destination,
+ * how long it took, and whether it was refused by policy. On by default in
+ * ~/.abap-adt-mcp/audit.jsonl (the console reads it); MCP_AUDIT_FILE=<path>
+ * moves it, MCP_AUDIT_FILE=off turns it off. Arguments are summarized
+ * (secrets redacted, long values truncated) and the file rotates to .1 past
+ * 10 MB, so it stays small and safe.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 export interface AuditRecord {
@@ -23,6 +26,8 @@ export interface AuditRecord {
 
 const SECRET_KEYS = /pass(word)?|secret|token|authorization|cookie|lockhandle/i;
 const MAX_VALUE = 200;
+/** Arguments that carry source code, SQL or object content: only their size is logged. */
+const CONTENT_KEYS = /^(source|code|sqlquery|content|newtext|oldtext|expectedtext|overrides|replacements|jsonset|jsonremove|body|text|condition|fields)$/i;
 
 /** Compact, redacted view of the call arguments. */
 function redactValue(v: unknown, redact: (s: string) => string, depth = 0): unknown {
@@ -46,6 +51,10 @@ export function summarizeArgs(args: any, redact: (s: string) => string): Record<
     for (const [k, v] of Object.entries(args)) {
       if (SECRET_KEYS.test(k)) { out[k] = '[REDACTED]'; continue; }
       if (v === undefined) continue;
+      if (CONTENT_KEYS.test(k) && v !== null && typeof v !== 'number' && typeof v !== 'boolean') {
+        out[k] = `[${typeof v === 'string' ? 'text' : Array.isArray(v) ? 'array' : 'object'} ${typeof v === 'string' ? v.length : JSON.stringify(v).length} chars]`;
+        continue;
+      }
       if (typeof v === 'string') {
         out[k] = v.length > MAX_VALUE ? redact(v.slice(0, MAX_VALUE)) + `…[${v.length} chars]` : redact(v);
       } else if (typeof v === 'number' || typeof v === 'boolean' || v === null) {
@@ -61,10 +70,26 @@ export function summarizeArgs(args: any, redact: (s: string) => string): Record<
   return out;
 }
 
+/** The audit file: MCP_AUDIT_FILE, off for off/0/false/none, else ~/.abap-adt-mcp/audit.jsonl. */
+export function auditFilePath(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string | undefined {
+  const v = env.MCP_AUDIT_FILE?.trim();
+  if (v && /^(off|0|false|none)$/i.test(v)) return undefined;
+  return v || path.join(home, '.abap-adt-mcp', 'audit.jsonl');
+}
+
+export const AUDIT_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Append one line, creating the folder; past maxBytes the file moves to <file>.1 first (one previous generation). Throws on failure. */
+export function appendCapped(file: string, line: string, maxBytes: number = AUDIT_MAX_BYTES): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  try { if (fs.statSync(file).size > maxBytes) fs.renameSync(file, file + '.1'); } catch { /* not there yet */ }
+  fs.appendFileSync(file, line, { mode: 0o600 });
+}
+
 export class AuditLog {
   private warned = false;
   private seq = 0;
-  constructor(private file: string | undefined, private redact: (s: string) => string) {}
+  constructor(private file: string | undefined, private maxBytes = AUDIT_MAX_BYTES) {}
 
   get enabled(): boolean { return !!this.file; }
   nextId(): number { return ++this.seq; }
@@ -79,8 +104,7 @@ export class AuditLog {
       line = JSON.stringify({ ts: new Date().toISOString(), requestId: rec.requestId, tool: rec.tool, outcome: rec.outcome, note: 'record not serializable' }) + '\n';
     }
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      fs.appendFileSync(this.file, line, { mode: 0o600 });
+      appendCapped(this.file, line, this.maxBytes);
     } catch (e: any) {
       if (!this.warned) {
         this.warned = true;

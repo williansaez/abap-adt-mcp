@@ -1,7 +1,8 @@
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient, PackageValueHelpType, session_types } from 'abap-adt-api';
+import { session_types } from 'abap-adt-api';
+import { setDomainProperties } from 'abap-adt-api/build/api/objectcontents';
 import { SAFE_OUTPUT_CHARS, shrinkToFit, hardTruncateJson } from '../lib/responseSizing.js';
 
 export class DdicHandlers extends BaseHandler {
@@ -460,7 +461,13 @@ export class DdicHandlers extends BaseHandler {
             const properties = this.parseJsonArg<any>(args.properties, 'properties');
             const metaData = this.parseJsonArg<any>(args.metaData, 'metaData');
             this.adtclient.stateful = session_types.stateful;
-            await this.adtclient.setDomainProperties(args.domainUrl, properties, metaData, args.lockHandle, args.transport);
+            // SAP requires valueInformation and its fixValues element even when empty; abap-adt-api omits both then.
+            properties.valueInformation = { valueTableRef: '', appendExists: false, fixValues: [], ...(properties.valueInformation || {}) };
+            const h: any = this.adtclient.httpClient;
+            // inherits isStateful and the rest of the HTTP client; only the body changes
+            const withEmptyFixValues = Object.create(h);
+            withEmptyFixValues.request = (url: string, opts: any) => h.request(url, { ...opts, body: withFixValuesElement(opts?.body) });
+            await setDomainProperties(withEmptyFixValues as any, args.domainUrl, properties, metaData, args.lockHandle, args.transport);
             this.trackRequest(startTime, true);
             return { content: [{ type: 'text', text: JSON.stringify({ status: 'success', updated: true, next: 'activateByName' }) }] };
         } catch (error: any) {
@@ -497,4 +504,10 @@ export class DdicHandlers extends BaseHandler {
             throw this.adtFailure(`Failed to set data element properties`, error);
         }
     }
+}
+
+/** Insert an empty <doma:fixValues/> when the domain body has valueInformation without it. */
+export function withFixValuesElement(body: any): any {
+    if (typeof body !== 'string' || /<doma:fixValues[\s/>]/.test(body)) return body;
+    return body.replace('</doma:valueInformation>', '  <doma:fixValues/>\n    </doma:valueInformation>');
 }

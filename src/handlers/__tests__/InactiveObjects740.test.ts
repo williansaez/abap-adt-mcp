@@ -1,7 +1,7 @@
 import { ObjectManagementHandlers } from '../ObjectManagementHandlers';
 import { parseFlatInactiveObjects } from '../../lib/inactiveObjects740';
 
-// Trimmed answer of P03 (SAP_BASIS 740 SP07) for /sap/bc/adt/activation/inactiveobjects.
+// Trimmed answer of E74 (SAP_BASIS 740 SP07) for /sap/bc/adt/activation/inactiveobjects.
 const FLAT = '<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
   '<adtcore:objectReference adtcore:uri="/sap/bc/adt/programs/includes/zmcp_rfc_x_inc" adtcore:type="PROG/I" adtcore:name="ZMCP_RFC_X_INC"/>' +
   '<adtcore:objectReference adtcore:uri="/sap/bc/adt/functions/groups/zmcp_rfc_fg/fmodules/zmcp_rfc_fm" adtcore:type="FUGR/FF" adtcore:name="ZMCP_RFC_FM" adtcore:parentUri="/sap/bc/adt/functions/groups/zmcp_rfc_fg"/>' +
@@ -27,7 +27,7 @@ describe('inactive objects on SAP_BASIS 7.40', () => {
 
 describe('activateObjects', () => {
   it('omits adtcore:parentUri for main objects and keeps it for children', async () => {
-    // An empty parentUri made P03 (7.40) answer "Verificação da condição fracassou".
+    // An empty parentUri made E74 (7.40) answer "Verificação da condição fracassou".
     const sent: any[] = [];
     const client: any = { httpClient: { request: jest.fn(async (_url: string, opts: any) => { sent.push(opts); return { body: '' }; }) } };
     const objects = [

@@ -17,8 +17,8 @@ describe('setup mode', () => {
   let server: any;
   beforeAll(() => { jest.spyOn(console, 'error').mockImplementation(() => undefined); server = new AbapAdtServer(); });
 
-  it('lists only listSystems and healthcheck', () => {
-    expect(server.getToolCatalog().map((t: any) => t.name)).toEqual(['listSystems', 'healthcheck']);
+  it('lists only listSystems, healthcheck and openConsole', () => {
+    expect(server.getToolCatalog().map((t: any) => t.name)).toEqual(['listSystems', 'healthcheck', 'openConsole']);
   });
 
   it('reports needsSetup with the missing file and the next step', async () => {

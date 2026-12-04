@@ -1,6 +1,6 @@
 import { parseObjectTypes740 } from '../objectTypes740';
 
-// Trimmed answer of P03 (SAP_BASIS 740 SP07): data is the bare type or empty.
+// Trimmed answer of E74 (SAP_BASIS 740 SP07): data is the bare type or empty.
 const XML = '<?xml version="1.0" encoding="utf-8"?><nameditem:namedItemList xmlns:nameditem="http://www.sap.com/adt/nameditem"><nameditem:totalItemCount>3</nameditem:totalItemCount>' +
   '<nameditem:namedItem><nameditem:name>CLAS</nameditem:name><nameditem:description>Classe (objetos ABAP)</nameditem:description><nameditem:data>CLAS/OC</nameditem:data></nameditem:namedItem>' +
   '<nameditem:namedItem><nameditem:name>PROG</nameditem:name><nameditem:description>Programa</nameditem:description><nameditem:data/></nameditem:namedItem>' +

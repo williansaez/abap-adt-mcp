@@ -27,10 +27,18 @@ check('server.json packages[0].version', server.packages && server.packages[0] &
 check('.claude-plugin/plugin.json version', plugin.version);
 // The docs pin the npm package and the container tag in their host snippets;
 // a release must move every pin, so each one is checked.
-for (const file of ['docs/CONFIGURATION.md', 'docs/HOSTS.md', '.github/SECURITY.md']) {
+for (const file of ['docs/CONFIGURATION.md', 'docs/HOSTS.md', '.github/SECURITY.md', 'docs/site/template.html', 'docs/index.html', 'docs/de/index.html', 'docs/pt-BR/index.html']) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   for (const m of text.matchAll(/abap-adt-mcp[@:]v?(\d+\.\d+\.\d+)/g)) check(`${file} pin "${m[0]}"`, m[1]);
 }
+// The site shows the version in its header; TOOLS.md and the snapshot say which build generated them.
+for (const file of ["docs/site/template.html", "docs/index.html", "docs/de/index.html", "docs/pt-BR/index.html"]) {
+  const m = fs.readFileSync(path.join(root, file), "utf8").match(/class="v">(\d+\.\d+\.\d+)</);
+  if (!m) problems.push(`${file} shows no version in its header`); else check(`${file} header version`, m[1]);
+}
+const toolsDoc = fs.readFileSync(path.join(root, "docs/TOOLS.md"), "utf8").match(/\(v(\d+\.\d+\.\d+)\)/);
+check("docs/TOOLS.md generated-by version", toolsDoc && toolsDoc[1]);
+check("docs/tools.snapshot.json version", read("docs/tools.snapshot.json").version);
 const args = ((plugin.mcpServers || {})[pkg.name] || {}).args || [];
 const pin = args.find((a) => a.startsWith(`${pkg.name}@`));
 if (!pin) problems.push(`.claude-plugin/plugin.json mcpServers.${pkg.name}.args has no ${pkg.name}@<version> pin (found ${JSON.stringify(args)})`);

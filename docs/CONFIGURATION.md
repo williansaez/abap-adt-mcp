@@ -6,13 +6,13 @@ Related documents: [docs/AUTH.md](AUTH.md) (authentication modes and the SAP-sid
 
 ## 1. Configuration sources and precedence
 
-The server reads its destinations once at startup (`src/lib/systems.ts`), in this order; the first source found wins and the others are ignored:
+The server reads its destinations at startup (`src/lib/systems.ts`) and, when they come from the systems file, again whenever that file changes (checked every 2 s; an invalid file is not applied, see [CONSOLE.md](CONSOLE.md)). The order; the first source found wins and the others are ignored:
 
 | Order | Source | Notes |
 |---|---|---|
 | 1 | `SAP_SYSTEMS` | Inline JSON map with the same shape as `systems.json`. Invalid JSON fails with `SAP_SYSTEMS is not valid JSON: ...`. When set, `SAP_SYSTEMS_FILE` is not even looked at. |
 | 2 | `SAP_SYSTEMS_FILE` | Path to the JSON file. If the file does not exist the loader falls through silently to the legacy variables (source 4), not to the auto-detected `systems.json`, because the variable replaces that path; a typo in the path therefore ends with `No ABAP systems configured`. |
-| 3 | `systems.json` next to the install | Resolved as `../../systems.json` from `dist/lib/` (where the loader lives), that is, the package root: the repository root for a source checkout, the package directory inside the npm cache for an `npx` install (where you will not put it). Useful for source checkouts only. |
+| 3 | `systems.json` in the default place | A `systems.json` in the package root (the repository root of a source checkout) if there is one, else `~/.abap-adt-mcp/systems.json`, the file the console writes and the plugin reads; the standalone executable always uses the second. **Since 3.0.0 this file wins over the legacy `SAP_URL` variables (source 4) as soon as it exists.** If you configured the server with `SAP_URL` and also have that file, remove one of them. |
 | 4 | Legacy single-system variables | `SAP_URL` plus `SAP_CLIENT`, `SAP_LANGUAGE`, `SAP_USER`, `SAP_PASSWORD`, `SAP_TLS_INSECURE`, the `SAP_SSO2_*` set and the `SAP_OAUTH_*` set. One implicit destination named `default` (or the value of `SAP_DEFAULT_DESTINATION`). |
 
 With none of the four the server exits with `[abap-adt-mcp] Fatal: No ABAP systems configured. Provide systems.json, SAP_SYSTEMS, SAP_SYSTEMS_FILE, or SAP_URL.` and status 1. A `.env` file next to `package.json` is loaded with `dotenv` before anything else, so a source checkout can keep the legacy variables there (see [.env.example](env.example)); variables already present in the environment are not overridden by `.env`.
@@ -22,6 +22,18 @@ With none of the four the server exits with `[abap-adt-mcp] Fatal: No ABAP syste
 ### `${env:VAR}` references
 
 Any string anywhere in the map, at any depth, may contain `${env:VAR}` or the shorter `${VAR}`. Every reference is replaced with the environment value before the entry is validated, so it works for `password`, `oauth.clientSecret`, `gitPassword`, `tls.passphrase`, `tls.key` and even `url` or `client`. A variable that is not set aborts startup with `systems.<entry>.<key>: environment variable NAME referenced by ${env:NAME} is not set`: the message names the variable and the key, never a value. Several references in one string are all resolved; the variable name must match `[A-Za-z_][A-Za-z0-9_]*`.
+
+### `${keychain:NAME}` references: the system secret store
+
+A secret can also live in the secret store of the operating system, so that neither the file nor an environment variable holds it: the macOS Keychain, Windows protected storage (DPAPI, readable only by your Windows user, one encrypted file per secret under `~/.abap-adt-mcp/secrets/`), or the Secret Service on Linux (`secret-tool`, from libsecret; without it there is no store and the console asks for environment references instead).
+
+- The console writes it for you: type the password or token in the field, save, and the file keeps something like `"password": "${keychain:ECC.password.9f3a1c0b7d.5e2c91ab}"`. The name is the system, the field, a random part (every save stores a new item, so a failed save never overwrites the one the file points at) and, for `password` and `oauth.clientSecret`, a short hash of the address the secret is sent to.
+- A secret belongs to its entry and to that address. If the file is edited to reuse it under another entry, or to send it to another `url` or `tokenUrl`, the server refuses to read it out and asks you to enter it again. Renaming a system or changing its address in the console moves the secret for you.
+- A secret can be at most 1500 bytes. The store protects the value from backups, git and anyone who only reads the file; a program that runs as you (an agent with a shell) can still ask the operating system for it.
+- It is accepted only as the whole value of `password`, `gitPassword`, `oauth.clientSecret` or `tls.passphrase`. Anywhere else, or mixed into other text, the entry is refused, so a file edit cannot read a stored secret into an address or a command.
+- If the secret is missing from the store (another computer, another Windows user, a deleted item), the server names the entry and the secret and keeps the previous configuration; enter it again in the console.
+- Deleting a system in the console removes its stored secrets.
+- A console opened by the agent (`openConsole`) neither shows nor changes secrets.
 
 ### Validation at startup
 
@@ -51,7 +63,7 @@ Values are coerced leniently; the table says what each key accepts, so a file wr
 |---|---|---|
 | `client` | string or number | Converted to a string, then checked for three digits (`80` fails, `"080"` and `80` are not the same thing: write the leading zero). |
 | `insecureTls`, `default`, `policy.readOnly`, `policy.allowDataPreview`, `policy.allowFreeSql` | JSON `true`; the strings `"1"`, `"true"`, `"yes"` (case-insensitive); the number `1` | Any other present value (`false`, `0`, `"no"`, `"off"`, `null`) counts as `false`. Only an absent key is "unset", which matters for `allowDataPreview` and `allowFreeSql`: an absent key takes the server default (`MCP_ALLOW_DATA_PREVIEW`, `MCP_ALLOW_FREE_SQL`, both off), a present key with any non-true value closes the gate whatever the default. |
-| `policy.deniedTools`, `deniedTables`, `allowedPackages`, `allowedTransports` | JSON array of strings, or one comma-separated string | `"toolset:git,transportRelease"` and `["toolset:git", "transportRelease"]` are equivalent. |
+| `policy.deniedTools`, `deniedTables`, `allowedTables`, `allowedPackages`, `allowedTransports`, `allowedExportPackages` | JSON array of strings, or one comma-separated string | `"toolset:git,transportRelease"` and `["toolset:git", "transportRelease"]` are equivalent. |
 | `tls.*` | string | A file path, or inline PEM text recognised by a `-----BEGIN ...-----` header. Empty or whitespace-only strings are treated as absent. |
 | `transport` | string | Trimmed and compared without regard to case (`"RFC"` is `rfc`). |
 | `rfc.*` | string only | Trimmed; empty strings are treated as absent. A number is refused, so write the instance number as `"00"`. |
@@ -92,8 +104,9 @@ One object per destination; the key is the name you will use in `destination` an
 | `oauth` | object | with `oauth` | `tokenUrl`, `clientId`, `clientSecret` required, `scope` optional. Client-credentials grant: `clientId:clientSecret` go to the token endpoint as HTTP Basic authentication, `scope` in the form body when set. The token is cached until 60 seconds before `expires_in` (3600 seconds when the endpoint omits it), concurrent calls share one token request, and the cache is dropped after a 401 so the retry fetches a fresh one. The token request uses Node's global `fetch`: it is not covered by the destination's `tls` block or by `insecureTls`, and it ignores `HTTPS_PROXY`. |
 | `insecureTls` | boolean | no | Disables certificate verification for this destination's ADT calls only. Announced on stderr at every start: `WARNING: TLS certificate verification disabled (insecureTls) for destination(s): NAME`. Use `tls.ca` instead whenever the certificate's names match the host (next section). |
 | `tls` | object | no | `ca`, `cert`, `key`, `pfx`, `passphrase`, `servername`. `servername` is the name the certificate is verified against (and sent as SNI) when `url` names an IP address or a short hostname; verification stays on (next section). `cert` and `key` go together; `pfx` (PKCS#12) is the alternative, with `passphrase`. The resulting `https.Agent` (keep-alive) is used for basic, OAuth, SSO and SSO2 API calls; the browser window of an SSO login uses its own trust store. |
-| `gitUser`, `gitPassword` | string | no | abapGit remote credentials. Backfilled into `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, `stageRepo`, `pushRepo`, `checkRepo`, `remoteRepoInfo` and `switchRepoBranch` when the call omits `user`/`password`, so the token never has to pass through the model. Explicit arguments win. |
+| `gitUser`, `gitPassword` | string | no | Your login for the Git server that holds the code (GitHub, GitLab); for GitHub the password is a personal access token. Not an abapGit account and not an SAP login. Backfilled into `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, `stageRepo`, `pushRepo`, `checkRepo`, `remoteRepoInfo` and `switchRepoBranch` when the call omits `user`/`password`, so the token never has to pass through the model. Explicit arguments win. |
 | `default` | boolean | no | Marks the entry used when `destination` is omitted. `SAP_DEFAULT_DESTINATION` overrides it. |
+| `expect` | object | no | `sid` (system ID, for example `DEV`) and `user` (SAP user name), each optional. After sign-in the server asks SAP which system answered (`/sap/bc/adt/core/http/systeminformation`, the call Eclipse makes) and refuses every tool of the destination when the system ID, the `client` of the entry or the user is another one, or when the answer cannot be read. Guards against an address that leads to the wrong system. The check needs that service: on a release without it, and over the RFC transport, every tool is refused with a message that says so, so leave `expect` out there. A running server keeps the `expect` it started with: a file edit that drops or changes it applies after a restart or a save in a console you opened yourself. |
 | `transport` | `http`, `rfc` | no | How ADT requests reach the system. `http` (the default) is everything above. `rfc` carries them over an RFC connection instead, for on-premise systems below SAP_BASIS 7.51; it needs the `rfc` block and the SAP NetWeaver RFC SDK, see [RFC transport](#rfc-transport-on-premise-sap_basis-below-751). Any other value is ignored with a warning on stderr, and the destination uses HTTP. |
 | `rfc` | object | with `transport: "rfc"` | RFC connection settings: `ashost`, `sysnr`, `mshost`, `sysid`, `group`, `msserv`, `saprouter`, `gwhost`, `gwserv`, `sdkPath`, `sessions`. All values are strings. With `transport: "rfc"` an unknown key or a non-string value stops the server at startup; without it the whole block is ignored with a warning on stderr. Described in [RFC transport](#rfc-transport-on-premise-sap_basis-below-751). |
 | `policy` | object | no | Server-side guard rails, see [section 3](#3-policy-in-depth). A destination without `policy` is fully writable within the SAP user's authorizations and reads no table data (`tableContents` and `runQuery` are refused until `allowDataPreview` or `allowFreeSql` opens them). |
@@ -401,8 +414,10 @@ A "production must be read-only" requirement in the sense of "the model cannot c
 | `allowDataPreview` | boolean | `true` lets `tableContents` read the rows of a table or CDS entity by name. Absent: refused, unless `MCP_ALLOW_DATA_PREVIEW=1` or `allowFreeSql: true` opens it. `false`: refused, and SQL with it. |
 | `allowFreeSql` | boolean | `true` allows `runQuery` and `tableContents` when it carries `sqlQuery`, and opens table data by name as well. Absent: refused, unless `MCP_ALLOW_FREE_SQL=1`. `false`: refused. |
 | `deniedTables` | globs | Table names that must not be read or referenced. |
+| `allowedTables` | globs | Closed list for `tableContents` and `runQuery`: every table or view the call names must match, and a call whose tables cannot be determined, or that reads through an association path (`\_name`), is refused. Absent or empty: no list. It does not open data by itself (`allowDataPreview` or `allowFreeSql` still decides), and `deniedTables` still applies. |
 | `allowedPackages` | globs | Closed list: writes are only allowed into packages that match; an unknown package is refused. Reads are never gated. |
 | `allowedTransports` | globs | Every transport argument must match; creating transports is refused. |
+| `allowedExportPackages` | globs | `exportPackageSources` is refused unless its `packageName` matches. Absent or empty: any package. Sub-packages of a recursive export follow their root. |
 
 Types are in section 1 (Accepted JSON types). A `policy` object whose keys are all absent counts as no policy.
 
@@ -412,7 +427,7 @@ Patterns are matched case-insensitively against the whole value: `*` matches any
 
 ### Gate order and what each gate covers
 
-Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`, `allowFreeSql`, `allowDataPreview`, `deniedTables`, `allowedPackages`, `allowedTransports`. The two data gates are the only ones that also run on a destination without a `policy` block.
+Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`, `allowedExportPackages`, `allowFreeSql`, `allowDataPreview`, `deniedTables`, `allowedTables`, `allowedPackages`, `allowedTransports`. The two data gates are the only ones that also run on a destination without a `policy` block.
 
 **readOnly.** Always allowed regardless of annotation (`ALWAYS_ALLOWED`): `login`, `logout`, `dropSession`, `listSystems`, `healthcheck`, `systemProfile`, `exportPackageSources`. Everything not annotated read-only is refused: source writes, `lock`, create, delete and activation, `createTransport`, `transportRelease`, `unitTestRun`, `createAtcRun`, `atcSummary`, `runClass`, `runSnippet`, abapGit writes, refactoring executions, debugger and trace writes. Still allowed because they are reads: `runQuery`, `tableContents`, `revisions`, `transportUnifiedDiff`, `grepPackage`, refactoring previews.
 
@@ -433,7 +448,7 @@ Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`
 
 "Absent" takes the value of `MCP_ALLOW_DATA_PREVIEW` or `MCP_ALLOW_FREE_SQL` when that variable is set. The refusal names the key to set; the reasons for the default are in [docs/API-POLICY.md](API-POLICY.md#business-data).
 
-**deniedTables.** The names collected from the call: `ddicEntityName` of `tableContents`; every `FROM` and `JOIN` target of a `sqlQuery` (`tableContents` or `runQuery`); and, best effort, the `FROM`/`JOIN` targets found in the ABAP text of `runSnippet` (`code`), `setObjectSource` and `setMethodSource` (`source`). The scan is a regular expression over the text, so dynamic table names, `editObjectSource` replacements, CDS views over a denied table and `getObjectSource` of code that reads it are not detected. For data that must not leave SAP, rely on the display authorizations of the connected user and pair `deniedTables` with `allowFreeSql: false` and `deniedTools: ["runSnippet"]` or `readOnly`.
+**deniedTables.** The names collected from the call: `ddicEntityName` of `tableContents`; every `FROM` and `JOIN` target of a `sqlQuery` (`tableContents` or `runQuery`); and, best effort, the `FROM`/`JOIN` targets found in the ABAP text of `runSnippet` (`code`), `setObjectSource` and `setMethodSource` (`source`). For `tableContents` and `runQuery` the server also follows a CDS view down to its tables: it reads the DDL source of every view the call names, takes its `FROM`, `JOIN` and projection sources and every association the view reads through or exposes, and repeats this for the views underneath. A view that reads a denied table is refused. So is a call whose sources cannot be followed: a `FROM` or `JOIN` the scan cannot name, a table function, a custom entity, a dictionary view, a view whose DDL source has another name than the view, a name the repository search does not find, more than 10 levels or 150 objects. A view extension (`extend view`) is not read. This costs one search and one source read per view, on destinations that set `deniedTables` only. The scan of ABAP text is a regular expression, so dynamic table names, `editObjectSource` replacements and `getObjectSource` of code that reads the table are not detected. For data that must not leave SAP, rely on the display authorizations of the connected user and pair `deniedTables` with `allowFreeSql: false` and `deniedTools: ["runSnippet"]` or `readOnly`.
 
 **allowedPackages.** Each write tool contributes a package in one of three ways:
 
@@ -516,28 +531,28 @@ Snippets and class runs can read any table the SAP user may read, which is why t
 
 ## 4. Toolsets
 
-Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (173 tools in total):
+Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (194 tools in total):
 
 | Toolset | Tools | Contents | In `focused` |
 |---|---|---|---|
-| `core` | 6 | `listSystems`, `healthcheck`, `systemProfile`, `login`, `logout`, `dropSession` | always |
+| `core` | 8 | `listSystems`, `healthcheck`, `systemProfile`, `compareSystems`, `openConsole`, `login`, `logout`, `dropSession` | always |
 | `source` | 16 | read, write, edit source, lock and unlock, pretty printer, revisions, text elements | yes |
-| `objects` | 27 | search by name and content, structure, create, delete, activate, navigation, export | yes |
-| `transports` | 18 | transport requests, details, diffs, release | yes |
+| `objects` | 31 | search by name and content, structure, create, delete, activate, navigation, export | yes |
+| `transports` | 21 | transport requests, details, diffs, release | yes |
 | `analysis` | 16 | syntax check, completion, where-used, fixes, ABAP documentation, `runClass`, `runSnippet`, `apiReleaseState` | yes |
 | `tests` | 4 | ABAP Unit runs and evaluation | yes |
 | `atc` | 14 | ATC runs, findings, exemptions, quickfixes | yes |
 | `data` | 10 | table contents, SQL, DDIC elements, domains, data elements | yes |
-| `runtime` | 3 | feeds, short dumps and dump details | yes |
+| `runtime` | 7 | feeds, short dumps and dump details, dynamic logpoints | yes |
 | `discovery` | 7 | ADT discovery, object types, feature details | no |
 | `refactoring` | 8 | rename, extract method, change package | no |
-| `rap` | 8 | RAP generator | no |
-| `services` | 4 | OData service bindings | no |
+| `rap` | 10 | RAP generator | no |
+| `services` | 10 | OData service bindings, IAM apps and business catalogs (S/4HANA Cloud) | no |
 | `git` | 10 | abapGit repositories | no |
 | `debugger` | 13 | ADT debugger | no |
 | `traces` | 9 | ABAP runtime traces | no |
 
-Presets: `all` (default, 173 tools) and `focused` (`core` plus the eight toolsets marked yes, 114 tools).
+Presets: `all` (default, 194 tools) and `focused` (`core` plus the eight toolsets marked yes, 127 tools).
 
 `MCP_TOOLSETS` takes either one preset name or a comma-separated list of toolset names; a preset mixed into a list is an error, because `all` and `focused` are not toolset names. `MCP_DISABLED_TOOLSETS` removes toolsets from whatever was selected. `core` is always on: listing it in `MCP_DISABLED_TOOLSETS` has no effect. Unknown names fail at startup with `MCP_TOOLSETS names unknown toolset(s): debuger. Valid: core, source, ...; presets: all, focused`, so a typo cannot silently hide tools. When fewer than all toolsets are active the server logs `Active toolsets: ... (N tools)` on stderr, and `healthcheck` and `listSystems` report `activeToolsets`.
 
@@ -582,6 +597,9 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | Variable | Default | Effect |
 |---|---|---|
 | `MCP_READ_ONLY` | off | Adds `readOnly: true` to every destination's policy on top of the file; redundant and harmless where the file already says so, fixed for the life of the process (section 1). |
+| `MCP_MAX_ROWS` | `1000` | Most rows one `tableContents` or `runQuery` call may ask SAP for. A larger `rowNumber` is cut to this value; the caller cannot raise it. While the server runs the limit only goes down: a higher value written to the settings file applies after a restart or after you save in a console you opened yourself. The same holds for `MCP_MAX_CALLS_PER_MINUTE`. |
+| `MCP_MAX_CALLS_PER_MINUTE` | no limit | Most tool calls to one destination in a minute. Past it the call is refused with the seconds to wait and does not reach SAP. |
+| `MCP_IDENTIFY` | off | `1`, `true` or `yes` sends `User-Agent: abap-adt-mcp/<version>` on every request to SAP, so the people who run the system can tell these calls from those of Eclipse. |
 | `MCP_ALLOW_DATA_PREVIEW` | off | Default of `allowDataPreview` for the destinations that do not state the key: `tableContents` may read table data there. A destination that states `false` stays closed. |
 | `MCP_ALLOW_FREE_SQL` | off | Default of `allowFreeSql` for the destinations that do not state the key: `runQuery` and `sqlQuery` are allowed there, table data by name with them. A destination that states `false`, or `allowDataPreview: false`, stays closed. |
 | `SAP_ALLOW_REENTRANCE_TICKET` | off | Enables the `reentranceTicket` tool, which returns a live logon credential into the conversation; without it the tool answers `reentranceTicket is disabled ...` before calling SAP. |
@@ -604,13 +622,14 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | `MCP_CACHE_DIR` | `~/.abap-adt-mcp/cache` | Directory of the cloudification repository files downloaded by `apiReleaseState` (24-hour lifetime, 15-second download timeout, cached copy used when the download fails). Not in `server.json`. |
 | `MCP_API_CLASSIFICATION_FILES` | unset | Comma list of extra classification files for `apiReleaseState`: a `.json` path inside the `src` folder of SAP's cloudification repository (`partner/objectClassifications_ACME.json`) or an `https` URL. Anything else (`http`, `..`, an absolute path) fails the call by name. Entries are merged into the classifications; a file that cannot be read is listed with its error in `repository.extraFiles` of every answer. |
 | `MCP_EXPORT_ROOT` | `~/.abap-adt-mcp/exports` | The only directory tree `exportPackageSources` may write into; `targetDir` must be an absolute path inside it, compared on real paths so a symlink cannot escape. |
+| `MCP_JSON_SCHEMA_CHECK` | on | `off` stops the check of JSON-format objects (application job catalog entries, number range objects and the other form editor types) against the JSON Schema the system publishes for the type. The check runs before every write of such an object; switch it off only when the schema refuses content the backend accepts. Broken JSON is refused either way. |
 
 **Audit**
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MCP_AUDIT_FILE` | unset (off) | Path of the JSONL audit trail, one record per tool call ([section 7](#7-audit-log-record-format)). The parent directory must be creatable or writable by the user running the server; in a container that user is `node` (section 6). |
-| `MCP_ADT_TRACE_FILE` | unset (off) | Diagnostics only: path of a JSONL file with one line per ADT request of every destination (method, URI, query, status, request and response headers, duration), for a backend that behaves differently from the others. Cookie, Set-Cookie, Authorization, CSRF token and `sap-contextid` values are reduced to their name and length. No response body is kept; for a status of 400 and above the line carries the first 300 characters of the error text (the SAP message), after the same redaction as error messages. A status of 501 marks a failure that got no SAP answer at all (a connection or RFC error). The file is created readable by its owner only. Turn it off again when done: it records every URI the server calls. |
+| `MCP_AUDIT_FILE` | `~/.abap-adt-mcp/audit.jsonl` | `off` (or `0`, `false`, `none`) turns it off. Path of the JSONL audit trail, one record per tool call ([section 7](#7-audit-log-record-format)). The parent directory must be creatable or writable by the user running the server; in a container that user is `node` (section 6). |
+| `MCP_ADT_TRACE_FILE` | unset (off) | Diagnostics only: path of a JSONL file with one line per ADT request of every destination (method, URI, query, status, request and response headers, duration), for a backend that behaves differently from the others. Cookie, Set-Cookie, Authorization, CSRF token and `sap-contextid` values are reduced to their name and length. No response body is kept; for a status of 400 and above the line carries the first 300 characters of the error text (the SAP message), after the same redaction as error messages. A status of 501 marks a failure that got no SAP answer at all (a connection or RFC error). The file is created readable by its owner only. Turn it off again when done: it records every URI the server calls. Without this variable the console turns the same trace on and off with the **Record requests to SAP** switch on its Logs page (HTTP trace tab, a console you open yourself with `npx abap-adt-mcp ui`): the switch keeps the flag file `~/.abap-adt-mcp/trace.on` and the lines go to `~/.abap-adt-mcp/trace.jsonl`, with no restart (the server looks at the flag every 2 seconds). When this variable is set it wins and the switch shows as turned on by the server configuration. Either way the file is capped at 10 MB: past that it moves to `<file>.1` (one previous copy) and a new file starts. |
 
 **HTTP transport**
 
@@ -658,6 +677,31 @@ All variables declared in [server.json](../server.json), plus a few the server r
 | `SAP_OAUTH_TOKEN_URL`, `SAP_OAUTH_CLIENT_ID`, `SAP_OAUTH_CLIENT_SECRET`, `SAP_OAUTH_SCOPE` | OAuth2 client. Read when `SAP_AUTH_TYPE=oauth`, or when `SAP_AUTH_TYPE` is unset and the first three are all present; a missing one under `oauth` fails with `OAuth mode requires environment variables: ...`. |
 
 Legacy mode has no `policy`, `tls` or `gitUser` equivalents (only `MCP_READ_ONLY`, `MCP_ALLOW_DATA_PREVIEW` and `MCP_ALLOW_FREE_SQL` apply); moving to `systems.json` is the way to get them.
+
+### Settings from the console (`settings.json`)
+
+For people who do not work with environment variables, the console has a **Settings** button next to the language selector (`npx abap-adt-mcp ui`). It keeps these options in `~/.abap-adt-mcp/settings.json` (written atomically, mode `0600`, folder `0700`):
+
+| Setting in the console | Key in the file | Variable it stands for |
+|---|---|---|
+| Read-only on all systems | `readOnly` (true or false) | `MCP_READ_ONLY` (set to `true` when on) |
+| Record what the agent does (audit) | `audit` (true or false, default true) | `MCP_AUDIT_FILE` (set to `off` when off) |
+| One switch per toolset | `disabledToolsets` (list of toolset names, never `core`) | `MCP_DISABLED_TOOLSETS` |
+| Time limit for a request to SAP | `requestTimeoutSeconds` (10 to 3600) | `SAP_REQUEST_TIMEOUT_SECONDS` |
+| Folder for exported packages | `exportRoot` (full path) | `MCP_EXPORT_ROOT` |
+| Browser program for sign-in | `browserPath` (full path) | `SAP_BROWSER_PATH` |
+| Name this application to SAP | `identify` (true or false) | `MCP_IDENTIFY` |
+| Most table rows in one call | `maxRows` (1 to 100000, default 1000) | `MCP_MAX_ROWS` |
+| Most calls to one system per minute | `maxCallsPerMinute` (1 to 100000, empty for no limit) | `MCP_MAX_CALLS_PER_MINUTE` |
+| Developer mode | `developer` (true or false) | `MCP_DEVELOPER_MODE` |
+| Eclipse program (on the Developer page) | `eclipsePath` (full path) | `MCP_ECLIPSE_PATH` |
+
+The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
+
+- **A variable set from outside wins.** At startup the server copies a value from the file into its environment only when that variable is not already set (by the host configuration, the shell or a `.env` file). The console shows such a setting as "Fixed by the server configuration" and refuses to change it.
+- **It applies without a restart.** A running server reads the file again a few seconds after it is saved: read-only, the audit log, the toolsets (the client is told the tool list changed; a call to a toolset that was turned off is refused at once either way), the request time limit and the name sent to SAP (each destination reconnects after its calls in flight end), a lower row or call limit, and the two paths. Turning read-only off is the exception: it takes effect after a restart of the server, or when it is saved in a console you opened yourself.
+- **Only from a console you open yourself.** A console opened by the agent (`openConsole`) shows the settings and cannot change them.
+- **A broken file never stops the server.** A file that is not valid JSON, or a value that is not allowed, is ignored and reported once on stderr and as a warning on the Settings screen. Unknown keys are ignored and dropped at the next save.
 
 ## 6. HTTP transport
 
@@ -805,7 +849,7 @@ docker run -d --name abap-adt-mcp \
   -e ECC_PASSWORD \
   -e MCP_HTTP_PORT=2236 -e MCP_HTTP_HOST=0.0.0.0 -e MCP_HTTP_TOKEN="$(openssl rand -hex 32)" \
   -p 127.0.0.1:2236:2236 \
-  ghcr.io/williansaez/abap-adt-mcp:v2.8.4
+  ghcr.io/williansaez/abap-adt-mcp:v3.0.0
 ```
 
 `MCP_HTTP_HOST=0.0.0.0` is needed because the default loopback bind is unreachable through the published port; `-p 127.0.0.1:2236:2236` keeps the port off the network, and the reverse proxy of the previous section points at `127.0.0.1:2236` as before. Without `MCP_HTTP_PORT` the container speaks stdio (`docker run -i`), which is how a desktop host would start it.
@@ -816,7 +860,7 @@ docker run -d --name abap-adt-mcp \
 
 ## 7. Audit log record format
 
-`MCP_AUDIT_FILE=/path/audit.jsonl` appends one JSON object per line per tool call (`src/lib/audit.ts`). The directory is created with mode `0700`, the file with `0600`; a write failure is reported once on stderr and never fails the call (the container case in section 6 is the common way to hit it). Renaming the file for rotation is safe, the next call creates a new one. `listSystems` and `healthcheck` are audited like every other call.
+The audit trail is on by default in `~/.abap-adt-mcp/audit.jsonl`; `MCP_AUDIT_FILE=/path/audit.jsonl` moves it and `MCP_AUDIT_FILE=off` turns it off. It appends one JSON object per line per tool call (`src/lib/audit.ts`). The directory is created with mode `0700`, the file with `0600`; a write failure is reported once on stderr and never fails the call (the container case in section 6 is the common way to hit it). Past 10 MB the server renames the file to `audit.jsonl.1` (replacing an older `.1`) and starts a new one; renaming it yourself is safe too, the next call creates a new one. `listSystems` and `healthcheck` are audited like every other call.
 
 Fields in the order they are written; optional fields are absent, not null:
 
@@ -856,7 +900,7 @@ The server key `abap-adt-mcp` is the prefix of every tool name in Claude Code (`
   "mcpServers": {
     "abap-adt-mcp": {
       "command": "npx",
-      "args": ["-y", "abap-adt-mcp@2.8.4"],
+      "args": ["-y", "abap-adt-mcp@3.0.0"],
       "env": {
         "SAP_SYSTEMS_FILE": "/Users/me/.abap-adt-mcp/systems.json",
         "MCP_TOOLSETS": "focused",
@@ -883,7 +927,7 @@ If the host cannot find `npx` (`spawn npx ENOENT` in its log), put the absolute 
 export ECC_PASSWORD="$(security find-generic-password -s abap-adt-mcp-ECC -w)"
 export SAP_SYSTEMS_FILE="$HOME/.abap-adt-mcp/systems.json"
 export MCP_TOOLSETS=focused
-exec npx -y abap-adt-mcp@2.8.4
+exec npx -y abap-adt-mcp@3.0.0
 ```
 
 `sso` entries need none of this, which is one more reason they are the default for S/4HANA Cloud.
@@ -921,7 +965,7 @@ Or a project `.mcp.json` with the same `mcpServers` object as above. The reposit
                "-v", "/Users/me/.abap-adt-mcp/systems.json:/config/systems.json:ro",
                "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
                "-e", "ECC_PASSWORD",
-               "ghcr.io/williansaez/abap-adt-mcp:v2.8.4"],
+               "ghcr.io/williansaez/abap-adt-mcp:v3.0.0"],
       "env": { "ECC_PASSWORD": "..." }
     }
   }
@@ -941,8 +985,9 @@ Everything the server writes lives under `~/.abap-adt-mcp/` unless a variable re
 | `~/.abap-adt-mcp/sso/<host>/` | first SSO login to that host | `0700` (and the parent) | The Chromium user-data directory of the login window: identity-provider cookies and local storage set when you tick "stay signed in", nothing the server adds. The harvested SAP session cookie is kept in memory only. Delete the directory to log out of a tenant completely or when a login loops; the next `login` opens a fresh window. `SAP_BROWSER_PROFILE_DIR` replaces it with a profile of your own (created without a mode change). |
 | `~/.abap-adt-mcp/http-token` | HTTP transport without `MCP_HTTP_TOKEN` | `0600` | The bearer token; rewritten at every start, so a plain restart already rotates it and nothing has to be deleted first. |
 | `~/.abap-adt-mcp/cache/` | `apiReleaseState` | dir `0700`, file `0600` | One JSON file per edition of SAP's cloudification repository (`raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc`), refreshed after 24 hours, reused when the download fails. Delete to force a download; seed it by hand on an air-gapped host. `MCP_CACHE_DIR` relocates it. |
+| `~/.abap-adt-mcp/settings.json` | the console's Settings screen | file `0600`, dir `0700` | The options saved from the console, read once at every start (an environment variable set from outside wins). Delete it to return to the defaults. See [Settings from the console](#settings-from-the-console-settingsjson). |
 | `~/.abap-adt-mcp/exports/` | `exportPackageSources` | root `0700` | One sub-folder per exported package in abapGit layout plus an `EXPORT.json` manifest. Plain files: delete what you no longer need. `MCP_EXPORT_ROOT` relocates the root. |
-| `MCP_AUDIT_FILE` | audit | dir `0700`, file `0600` | Grows without limit; rotate by renaming. |
+| `MCP_AUDIT_FILE` (default `~/.abap-adt-mcp/audit.jsonl`) | audit | dir `0700`, file `0600` | Rotated to `.1` past 10 MB; one previous generation is kept. |
 
 Things that live only in memory, per destination and per server instance: the SSO cookie jar, the OAuth token, the stateful ADT session, the lock ledger (`listLocks`), the source cache (`MCP_SOURCE_CACHE_TTL_SECONDS`), the objectUrl-to-package memo used by `allowedPackages`, and the capability profile. `logout` and `dropSession` release the locks and clear the source cache for their destination; a session expiry re-authenticates, clears the cache and forgets lock handles (which are invalid anyway, hence `kind: "staleLockHandle"` on the next write); on stdio a `SIGINT`/`SIGTERM` releases everything, and an HTTP session releases everything when it is deleted or expires (see [section 6](#6-http-transport) for what a signal does there).
 

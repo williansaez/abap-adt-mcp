@@ -120,7 +120,7 @@ const OBJECT_TYPES: Array<[RegExp, string]> = [
  * not under the object. abap-adt-api appends /source/<category> to whatever it is
  * given, so the object URL itself must never reach it: on SAP_BASIS 7.40 the
  * program resource serves .../source/symbols as the main source, and a write
- * there replaced the program code (live test on P03). 7.53 (S4D) serves that path
+ * there replaced the program code (live test on E74). 7.53 (S4D) serves that path
  * as the main source as well.
  */
 export function textElementsBaseUrl(objectUrl: string): string {

@@ -4,7 +4,7 @@ import type { ToolDefinition } from '../types/tools';
 import { shrinkToFit, SAFE_OUTPUT_CHARS } from '../lib/responseSizing';
 import { walkPackage } from '../lib/packageWalk';
 import { parseFlatInactiveObjects } from '../lib/inactiveObjects740.js';
-import { activateReferences } from '../lib/activation.js';
+import { activateReferences, withStaleSessionHint } from '../lib/activation.js';
 import { includeMainPrograms, isProgramIncludeWithoutContext } from '../lib/includeContext.js';
 
 interface InactiveObject {
@@ -12,21 +12,6 @@ interface InactiveObject {
   "adtcore:type": string;
   "adtcore:name": string;
   "adtcore:parentUri": string;
-}
-
-interface ActivationResultMessage {
-  objDescr: string;
-  type: string;
-  line: number;
-  href: string;
-  forceSupported: boolean;
-  shortText: string;
-}
-
-interface ActivationResult {
-  success: boolean;
-  messages: ActivationResultMessage[];
-  inactive: InactiveObjectRecord[];
 }
 
 interface InactiveObjectElement extends InactiveObject {
@@ -183,7 +168,7 @@ export class ObjectManagementHandlers extends BaseHandler {
       return {
         content: [{
           type: 'text',
-          text: JSON.stringify(result)
+          text: JSON.stringify(withStaleSessionHint(result))
         }]
       };
     } catch (error: any) {
@@ -212,7 +197,7 @@ export class ObjectManagementHandlers extends BaseHandler {
       return {
         content: [{
           type: 'text',
-          text: JSON.stringify(result)
+          text: JSON.stringify(withStaleSessionHint(result))
         }]
       };
     } catch (error: any) {

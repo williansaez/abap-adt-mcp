@@ -1,6 +1,6 @@
 {
-  "version": "2.8.4",
-  "count": 173,
+  "version": "3.0.0",
+  "count": 194,
   "toolsets": {
     "core": [
       "login",
@@ -8,6 +8,8 @@
       "dropSession",
       "listSystems",
       "healthcheck",
+      "openConsole",
+      "compareSystems",
       "systemProfile"
     ],
     "source": [
@@ -36,6 +38,7 @@
       "reentranceTicket",
       "classIncludes",
       "classComponents",
+      "deletionCheck",
       "deleteObject",
       "activateObjects",
       "activateByName",
@@ -55,7 +58,10 @@
       "whereUsed",
       "cdsViewInfo",
       "sourceTextSearch",
-      "grepPackage"
+      "grepPackage",
+      "jsonObjectType",
+      "createJsonObject",
+      "jsonObjectAction"
     ],
     "transports": [
       "transportDetails",
@@ -71,6 +77,9 @@
       "userTransports",
       "transportsByConfig",
       "transportDelete",
+      "transportRemoveObjects",
+      "transportAddObjects",
+      "transportSortAndCompress",
       "transportRelease",
       "transportSetOwner",
       "transportAddUser",
@@ -141,7 +150,11 @@
     "runtime": [
       "feeds",
       "dumps",
-      "dumpDetails"
+      "dumpDetails",
+      "logpoints",
+      "logpointCreate",
+      "logpointLogs",
+      "logpointDelete"
     ],
     "refactoring": [
       "renameEvaluate",
@@ -154,6 +167,7 @@
       "changePackageExecute"
     ],
     "rap": [
+      "rapGenList",
       "rapGenIsAvailable",
       "rapGenGetSchema",
       "rapGenGetContent",
@@ -161,13 +175,20 @@
       "rapGenValidateContent",
       "rapGenPreview",
       "rapGenGenerate",
+      "rapGenRun",
       "rapGenPublishService"
     ],
     "services": [
       "publishServiceBinding",
       "unPublishServiceBinding",
       "fetchServiceDetails",
-      "bindingDetails"
+      "fioriPreviewUrl",
+      "bindingDetails",
+      "iamServiceDetail",
+      "iamPublishStatus",
+      "createIamObject",
+      "setIamObjectContent",
+      "publishIamObject"
     ],
     "git": [
       "gitRepos",
@@ -393,6 +414,46 @@
       "toolset": "transports",
       "readOnly": false,
       "destructive": true,
+      "required": [
+        "transportNumber"
+      ],
+      "params": [
+        "transportNumber"
+      ]
+    },
+    {
+      "name": "transportRemoveObjects",
+      "toolset": "transports",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "transportNumber"
+      ],
+      "params": [
+        "transportNumber",
+        "objects",
+        "all"
+      ]
+    },
+    {
+      "name": "transportAddObjects",
+      "toolset": "transports",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "transportNumber",
+        "objects"
+      ],
+      "params": [
+        "transportNumber",
+        "objects"
+      ]
+    },
+    {
+      "name": "transportSortAndCompress",
+      "toolset": "transports",
+      "readOnly": false,
+      "destructive": false,
       "required": [
         "transportNumber"
       ],
@@ -867,6 +928,8 @@
         "endLine",
         "newText",
         "expectedText",
+        "jsonSet",
+        "jsonRemove",
         "lockHandle",
         "transport",
         "activate"
@@ -907,6 +970,18 @@
         "lockHandle",
         "transport",
         "activate"
+      ]
+    },
+    {
+      "name": "deletionCheck",
+      "toolset": "objects",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "objectUrls"
+      ],
+      "params": [
+        "objectUrls"
       ]
     },
     {
@@ -1556,6 +1631,20 @@
       ],
       "params": [
         "name",
+        "index"
+      ]
+    },
+    {
+      "name": "fioriPreviewUrl",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "name"
+      ],
+      "params": [
+        "name",
+        "entitySet",
         "index"
       ]
     },
@@ -2290,6 +2379,19 @@
       ]
     },
     {
+      "name": "rapGenList",
+      "toolset": "rap",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "refObjectUri"
+      ],
+      "params": [
+        "refObjectUri",
+        "all"
+      ]
+    },
+    {
       "name": "rapGenIsAvailable",
       "toolset": "rap",
       "readOnly": true,
@@ -2360,7 +2462,8 @@
       "params": [
         "genId",
         "refObjectUri",
-        "content"
+        "content",
+        "packageName"
       ]
     },
     {
@@ -2376,7 +2479,8 @@
       "params": [
         "genId",
         "refObjectUri",
-        "content"
+        "content",
+        "packageName"
       ]
     },
     {
@@ -2394,7 +2498,29 @@
         "genId",
         "refObjectUri",
         "transport",
-        "content"
+        "content",
+        "packageName"
+      ]
+    },
+    {
+      "name": "rapGenRun",
+      "toolset": "rap",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "genId",
+        "refObjectUri",
+        "packageName"
+      ],
+      "params": [
+        "genId",
+        "refObjectUri",
+        "packageName",
+        "transport",
+        "overrides",
+        "dryRun",
+        "activate",
+        "publish"
       ]
     },
     {
@@ -2487,7 +2613,8 @@
         "overwrite",
         "recursive",
         "objectTypes",
-        "maxObjects"
+        "maxObjects",
+        "format"
       ]
     },
     {
@@ -2621,6 +2748,193 @@
       ]
     },
     {
+      "name": "iamServiceDetail",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "appName",
+        "serviceName"
+      ],
+      "params": [
+        "appName",
+        "serviceName",
+        "serviceType"
+      ]
+    },
+    {
+      "name": "iamPublishStatus",
+      "toolset": "services",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "params": [
+        "type",
+        "name"
+      ]
+    },
+    {
+      "name": "createIamObject",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "packageName"
+      ],
+      "params": [
+        "type",
+        "name",
+        "description",
+        "packageName",
+        "transport",
+        "appType",
+        "businessCatalogId",
+        "appId"
+      ]
+    },
+    {
+      "name": "setIamObjectContent",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "type",
+        "name",
+        "content"
+      ],
+      "params": [
+        "type",
+        "name",
+        "content",
+        "lockHandle",
+        "transport"
+      ]
+    },
+    {
+      "name": "publishIamObject",
+      "toolset": "services",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "params": [
+        "type",
+        "name"
+      ]
+    },
+    {
+      "name": "logpoints",
+      "toolset": "runtime",
+      "readOnly": true,
+      "destructive": false,
+      "required": [],
+      "params": [
+        "user"
+      ]
+    },
+    {
+      "name": "logpointCreate",
+      "toolset": "runtime",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "objectSourceUrl",
+        "line"
+      ],
+      "params": [
+        "objectSourceUrl",
+        "line",
+        "type",
+        "subKey",
+        "fields",
+        "condition",
+        "description",
+        "users",
+        "activeHours"
+      ]
+    },
+    {
+      "name": "logpointLogs",
+      "toolset": "runtime",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "location"
+      ],
+      "params": [
+        "location",
+        "maxKeys"
+      ]
+    },
+    {
+      "name": "logpointDelete",
+      "toolset": "runtime",
+      "readOnly": false,
+      "destructive": true,
+      "required": [
+        "location"
+      ],
+      "params": [
+        "location"
+      ]
+    },
+    {
+      "name": "jsonObjectType",
+      "toolset": "objects",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "type"
+      ],
+      "params": [
+        "type"
+      ]
+    },
+    {
+      "name": "createJsonObject",
+      "toolset": "objects",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "type",
+        "name",
+        "description",
+        "packageName"
+      ],
+      "params": [
+        "type",
+        "name",
+        "description",
+        "packageName",
+        "set",
+        "transport",
+        "language",
+        "responsible"
+      ]
+    },
+    {
+      "name": "jsonObjectAction",
+      "toolset": "objects",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "objectUrl"
+      ],
+      "params": [
+        "objectUrl",
+        "action",
+        "apply",
+        "transport",
+        "lockHandle"
+      ]
+    },
+    {
       "name": "listSystems",
       "toolset": "core",
       "readOnly": true,
@@ -2635,6 +2949,29 @@
       "destructive": false,
       "required": [],
       "params": []
+    },
+    {
+      "name": "openConsole",
+      "toolset": "core",
+      "readOnly": false,
+      "destructive": false,
+      "required": [],
+      "params": []
+    },
+    {
+      "name": "compareSystems",
+      "toolset": "core",
+      "readOnly": true,
+      "destructive": false,
+      "required": [
+        "objectSourceUrl",
+        "otherDestination"
+      ],
+      "params": [
+        "objectSourceUrl",
+        "otherDestination",
+        "contextLines"
+      ]
     },
     {
       "name": "systemProfile",

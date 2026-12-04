@@ -2,7 +2,6 @@ import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { BaseHandler } from './BaseHandler.js';
 import { reportProgress } from '../lib/progress.js';
 import type { ToolDefinition } from '../types/tools.js';
-import { ADTClient, UnitTestRunFlags } from 'abap-adt-api';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 
 // Unit test alerts can carry long call stacks (UnitTestAlert.stack) for

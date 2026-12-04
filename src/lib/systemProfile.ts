@@ -4,12 +4,13 @@
  * (S/4HANA Cloud tenants lack several on-prem endpoints).
  */
 
-export const FEATURE_COLLECTIONS: Record<string, string> = {
+export const FEATURE_COLLECTIONS: Record<string, string | string[]> = {
   debugger: '/sap/bc/adt/debugger',
   traces: '/sap/bc/adt/runtime/traces',
   abapGit: '/sap/bc/adt/abapgit/repos',
   atc: '/sap/bc/adt/atc',
-  rapGenerator: '/sap/bc/adt/businessservices/generators',
+  // the generator feed; older releases only have the fixed businessservices root
+  rapGenerator: ['/sap/bc/adt/repository/generators', '/sap/bc/adt/businessservices/generators'],
   serviceBindings: '/sap/bc/adt/businessservices/bindings',
   textSearch: '/sap/bc/adt/repository/informationsystem/textsearch',
   apiReleases: '/sap/bc/adt/apireleases',
@@ -70,8 +71,8 @@ export function collectionHrefs(discovery: any): Set<string> {
 export function detectFeatures(hrefs: Set<string>): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   const arr = [...hrefs];
-  for (const [feature, prefix] of Object.entries(FEATURE_COLLECTIONS)) {
-    out[feature] = arr.some(h => h === prefix || h.startsWith(prefix + '/') || h.startsWith(prefix + '?'));
+  for (const [feature, prefixes] of Object.entries(FEATURE_COLLECTIONS)) {
+    out[feature] = ([] as string[]).concat(prefixes).some(prefix => arr.some(h => h === prefix || h.startsWith(prefix + '/') || h.startsWith(prefix + '?')));
   }
   return out;
 }

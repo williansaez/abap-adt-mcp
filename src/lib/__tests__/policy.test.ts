@@ -25,6 +25,22 @@ describe('policy helpers', () => {
 });
 
 describe('evaluatePolicy gates', () => {
+  it('reads only allowedTables when the list is set, and refuses what it cannot name', async () => {
+    const policy = parsePolicy({ allowFreeSql: true, allowedTables: ['T00*', 'Z*'] })!;
+    expect(await evaluatePolicy(policy, 'tableContents', { ddicEntityName: 't000' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy(policy, 'tableContents', { ddicEntityName: 'MARA' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runQuery', { sqlQuery: 'select * from zfin join mara on 1 = 1' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runQuery', { sqlQuery: 'select 1' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedTables' });
+    expect(await evaluatePolicy(policy, 'runSnippet', { code: 'select * from mara into table @data(x).' }, ctx())).toEqual({ allowed: true });
+  });
+  it('limits exportPackageSources to allowedExportPackages, also on a readOnly destination', async () => {
+    const policy = parsePolicy({ readOnly: true, allowedExportPackages: ['Z*', '$*'] })!;
+    expect(await evaluatePolicy(policy, 'exportPackageSources', { packageName: 'zfin' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy(policy, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toMatchObject({ allowed: false, gate: 'allowedExportPackages' });
+    expect(await evaluatePolicy(policy, 'exportPackageSources', {}, ctx())).toMatchObject({ allowed: false, gate: 'allowedExportPackages' });
+    expect(await evaluatePolicy({ readOnly: true }, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toEqual({ allowed: true });
+    expect(await evaluatePolicy({ allowedExportPackages: [] }, 'exportPackageSources', { packageName: 'SAPBC' }, ctx())).toEqual({ allowed: true });
+  });
   it('allows everything but data reads without a policy', async () => {
     expect(await evaluatePolicy(undefined, 'deleteObject', {}, ctx())).toEqual({ allowed: true });
     expect(await evaluatePolicy(undefined, 'getObjectSource', {}, ctx())).toEqual({ allowed: true });
@@ -144,6 +160,15 @@ describe('evaluatePolicy gates', () => {
     expect((await evaluatePolicy(p, 'getObjectSource', { objectSourceUrl: '/sap/bc/adt/oo/classes/cl_std/source/main' }, c)).allowed).toBe(true);
   });
 
+  it('allowedPackages checks IAM objects by package argument or resolved object package', async () => {
+    const p = { allowedPackages: ['Z*'] };
+    const c = ctx({ '/sap/bc/adt/aps/cloud/iam/sia6/zabc_mbc': 'ZPKG', '/sap/bc/adt/aps/cloud/iam/sia1/sap_cat': 'SAPPKG' });
+    expect((await evaluatePolicy(p, 'createIamObject', { type: 'SIA6', name: 'ZABC_MBC', packageName: 'ZPKG' }, c)).allowed).toBe(true);
+    expect((await evaluatePolicy(p, 'createIamObject', { type: 'SIA6', name: 'ZABC_MBC', packageName: 'SAPPKG' }, c)).gate).toBe('allowedPackages');
+    expect((await evaluatePolicy(p, 'setIamObjectContent', { type: 'SIA6', name: 'ZABC_MBC', content: '' }, c)).allowed).toBe(true);
+    expect((await evaluatePolicy(p, 'publishIamObject', { type: 'SIA1', name: 'SAP_CAT' }, c)).reason).toMatch(/SAPPKG/);
+  });
+
   it('allowedTransports restricts transport arguments and forbids creating new ones', async () => {
     const p = { allowedTransports: ['DEVK9*'] };
     expect((await evaluatePolicy(p, 'setObjectSource', { transport: 'DEVK900001' }, ctx())).allowed).toBe(true);
@@ -216,10 +241,31 @@ describe('systems.json policy parsing', () => {
 
 describe('objectUrlOf and program includes', () => {
   it('keeps a program include as the object and still cuts class includes and sources', () => {
-    // deleteObject of /sap/bc/adt/programs/includes/zmcp_rfc_x_inc locked /sap/bc/adt/programs on P03.
+    // deleteObject of /sap/bc/adt/programs/includes/zmcp_rfc_x_inc locked /sap/bc/adt/programs on E74.
     expect(objectUrlOf('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc')).toBe('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc');
     expect(objectUrlOf('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc/source/main')).toBe('/sap/bc/adt/programs/includes/zmcp_rfc_x_inc');
     expect(objectUrlOf('/sap/bc/adt/oo/classes/zcl_x/includes/testclasses')).toBe('/sap/bc/adt/oo/classes/zcl_x');
     expect(objectUrlOf('/sap/bc/adt/programs/programs/zrep/source/main#start=3')).toBe('/sap/bc/adt/programs/programs/zrep');
+  });
+});
+
+describe("rapGenRun follows the gates of rapGenGenerate", () => {
+  it("is refused in closed allowedPackages mode and checks the transport list", async () => {
+    const c: any = { resolvePackage: async () => undefined };
+    expect(await evaluatePolicy({ allowedPackages: ["Z_OK"] }, "rapGenRun", { packageName: "ZOTHER", transport: "DEVK999999" }, c)).toMatchObject({ allowed: false });
+    expect(await evaluatePolicy({ allowedTransports: ["DEVK900001"] }, "rapGenRun", { packageName: "Z_OK", transport: "DEVK999999" }, c)).toMatchObject({ allowed: false, gate: "allowedTransports" });
+  });
+});
+
+describe('gates added in 3.0.0', () => {
+  const c: any = { resolvePackage: async () => undefined };
+  it('logpoint values are business data: closed until allowDataPreview opens them', async () => {
+    expect(await evaluatePolicy({}, 'logpointLogs', { logpointId: 'x' }, c)).toMatchObject({ allowed: false, gate: 'allowDataPreview' });
+    expect((await evaluatePolicy({ allowDataPreview: true }, 'logpointLogs', { logpointId: 'x' }, c)).allowed).toBe(true);
+  });
+  it('transport entry tools cannot be checked against allowedPackages', async () => {
+    for (const t of ['transportAddObjects', 'transportRemoveObjects']) {
+      expect(await evaluatePolicy({ allowedPackages: ['Z_OK'] }, t, { transportNumber: 'DEVK900001' }, c)).toMatchObject({ allowed: false, gate: 'allowedPackages' });
+    }
   });
 });

@@ -39,7 +39,7 @@ export interface RfcHttpClientOptions {
 
 /**
  * SAP accepted the connection and closed it during the logon, without an
- * answer. Seen on P03 right after all sessions of the user were ended in SM04:
+ * answer. Seen on E74 right after all sessions of the user were ended in SM04:
  * new RFC logons failed this way for well under 90 seconds, then the same
  * ticket worked again. A wrong host or a closed port fails with
  * RFC_COMMUNICATION_FAILURE instead and is not retried.
@@ -345,7 +345,7 @@ export class RfcHttpClient implements HttpClient {
       }
       // Debugger requests keep their context: breakpoints and the attached
       // debuggee live in the ABAP session, and a reset after the breakpoint
-      // POST left the listener with nothing to stop at (P03: SAP GUI runs went
+      // POST left the listener with nothing to stop at (E74: SAP GUI runs went
       // straight through twice).
       if (this.options.sessions === 'split' && slot === this.work && !isRead && !isDebuggerRequest(sadt.uri)) await this.resetQuietly(slot);
       return out;

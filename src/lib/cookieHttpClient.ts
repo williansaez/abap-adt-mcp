@@ -37,6 +37,8 @@ interface HttpClientResponse {
 
 export class CookieHttpClient {
   static readonly MAX_RETRY_WAIT_MS = 5000;
+  /** Headers added to every request (the identity header, when the user chose to send it). */
+  extraHeaders: Record<string, string> = {};
 
   /** Heuristic: a 2xx/3xx HTML document carrying a logon form or SAML/IAS markers. */
   static looksLikeLoginPage(status: number, contentType: unknown, body: string): boolean {
@@ -119,6 +121,7 @@ export class CookieHttpClient {
     // Force our jar's cookies onto every request, overriding the library's
     // (empty) jar so the harvested SSO session authenticates the call.
     headers['Cookie'] = this.cookieHeader();
+    Object.assign(headers, this.extraHeaders);
 
     // Pin every call to the configured client: the harvested SSO cookies alone
     // would land the session in the tenant's default client.

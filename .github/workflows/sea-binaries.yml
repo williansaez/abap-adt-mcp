@@ -1,0 +1,249 @@
+name: Standalone binaries
+
+# Reusable: release.yml calls it on a tag. The other triggers are a dry run (build, ad hoc
+# signature, smoke test of the downloads) that publishes nothing and never sees the signing
+# secrets: those are only read on a tag.
+on:
+  workflow_call:
+    secrets:
+      MACOS_CERT_P12_BASE64: { required: false }
+      MACOS_CERT_PASSWORD: { required: false }
+      APPLE_API_KEY_ID: { required: false }
+      APPLE_API_ISSUER_ID: { required: false }
+      APPLE_API_KEY_P8_BASE64: { required: false }
+      APPLE_TEAM_ID: { required: false }
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/build-sea.js
+      - scripts/secret-probe.js
+      - src/lib/secretStore.ts
+      - src/lib/shortcuts.ts
+      - src/lib/appWindow.ts
+      - src/lib/consoleLock.ts
+      - src/index.ts
+      - .github/workflows/sea-binaries.yml
+      - packaging/**
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: mac-arm64 }
+          - { os: macos-15-intel, target: mac-x64 }
+          - { os: windows-latest, target: win-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      # Node 26 is the first line whose official build has `node --build-sea`.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      # No lifecycle scripts: this job later holds the signing certificate.
+      - run: npm ci --ignore-scripts
+      - run: npm run sea:build
+
+      - name: Sign and notarize (macOS)
+        if: runner.os == 'macOS'
+        env:
+          # A final release tag only: a prerelease (v3.0.0-alpha.1) may ship Mac binaries signed ad hoc.
+          IS_TAG: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+          MACOS_CERT_P12_BASE64: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_P12_BASE64 || '' }}
+          MACOS_CERT_PASSWORD: ${{ github.ref_type == 'tag' && secrets.MACOS_CERT_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_API_ISSUER_ID || '' }}
+          APPLE_API_KEY_P8_BASE64: ${{ github.ref_type == 'tag' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
+          APPLE_TEAM_ID: ${{ github.ref_type == 'tag' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          set -euo pipefail
+          BIN=build/sea/abap-adt-mcp
+          # Only notarization reads the zip: the release carries the disk image.
+          ZIP="$RUNNER_TEMP/abap-adt-mcp-$TARGET.zip"
+          ENT=packaging/macos/entitlements.plist
+          # The application people download: the server goes inside it once it is signed.
+          APP="build/sea/ABAP ADT MCP.app"
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_CERT_PASSWORD" ] || [ -z "$APPLE_API_KEY_ID" ] \
+             || [ -z "$APPLE_API_ISSUER_ID" ] || [ -z "$APPLE_API_KEY_P8_BASE64" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            # A release must never ship Mac binaries that Gatekeeper blocks.
+            if [ "$IS_TAG" = true ]; then echo "signing secrets are missing: refusing to release unsigned Mac binaries" >&2; exit 1; fi
+            codesign --sign - --force --entitlements "$ENT" "$BIN"
+            cp "$BIN" "$APP/Contents/Resources/abap-adt-mcp"
+            codesign --sign - --force "$APP"
+            echo "::warning::Signing secrets are missing: $TARGET is signed ad hoc and NOT notarized (Gatekeeper will block it)."
+            NOTARIZE=0
+          else
+            NOTARIZE=1
+            KC="$RUNNER_TEMP/sign.keychain-db"
+            KC_PW="$(uuidgen)"
+            echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$KC_PW" "$KC"
+            security set-keychain-settings -lut 3600 "$KC"
+            security unlock-keychain -p "$KC_PW" "$KC"
+            security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC" >/dev/null
+            security list-keychains -d user -s "$KC" login.keychain-db
+            IDENTITY="$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | grep "($APPLE_TEAM_ID)" | head -1 | sed -E 's/.*"(.*)".*/\1/')"
+            [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity for the team in the certificate" >&2; exit 1; }
+            codesign --force --timestamp --options runtime --entitlements "$ENT" --sign "$IDENTITY" "$BIN"
+            codesign --verify --strict "$BIN"
+            cp "$BIN" "$APP/Contents/Resources/abap-adt-mcp"
+            codesign --force --timestamp --options runtime --sign "$IDENTITY" "$APP"
+            codesign --verify --strict "$APP"
+          fi
+
+          # Smoke test the signed binary before it is zipped.
+          WANT="$(node -p "require('./package.json').version")"
+          GOT="$("$BIN" --version)"
+          [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
+
+          mkdir -p release
+          [ "$("$APP/Contents/Resources/abap-adt-mcp" --version)" = "$WANT" ] || { echo "the application's server reports another version" >&2; exit 1; }
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          # The disk image people download: the application next to a shortcut to Applications, to drag it there.
+          DMG="abap-adt-mcp-$TARGET.dmg"
+          STAGE="$RUNNER_TEMP/dmg"
+          mkdir -p "$STAGE"
+          ditto "$APP" "$STAGE/ABAP ADT MCP.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "ABAP ADT MCP" -srcfolder "$STAGE" -ov -format UDZO "release/$DMG"
+
+          if [ "$NOTARIZE" = 1 ]; then
+            echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+            RES="$(xcrun notarytool submit "$ZIP" --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --output-format json)"
+            echo "$RES"
+            # notarytool exits 0 for a rejected submission, so read the status.
+            STATUS="$(echo "$RES" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).status')"
+            [ "$STATUS" = Accepted ] || { echo "notarization status: $STATUS" >&2; exit 1; }
+            # The disk image is signed, notarized and carries its own ticket, so it opens without a network check.
+            codesign --force --timestamp --sign "$IDENTITY" "release/$DMG"
+            RES="$(xcrun notarytool submit "release/$DMG" --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait --output-format json)"
+            echo "$RES"
+            STATUS="$(echo "$RES" | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).status')"
+            [ "$STATUS" = Accepted ] || { echo "notarization status of the disk image: $STATUS" >&2; exit 1; }
+            xcrun stapler staple "release/$DMG"
+          fi
+
+      - name: Remove signing material
+        if: always() && runner.os == 'macOS'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Windows binary
+        if: runner.os == 'Windows'
+        run: |
+          WANT="$(node -p "require('./package.json').version")"
+          GOT="$(./build/sea/abap-adt-mcp.exe --version)"
+          [ "$GOT" = "$WANT" ] || { echo "binary reports '$GOT', package.json says '$WANT'" >&2; exit 1; }
+          mkdir -p release
+
+      - name: Windows setup program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          $env:APP_VERSION = node -p "require('./package.json').version"
+          & $iscc /Qp packaging\windows\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'the setup program did not build' }
+          $setup = 'release\abap-adt-mcp-setup-win-x64.exe'
+          if (-not (Test-Path $setup)) { throw 'the setup program was not produced' }
+          # A silent run installs for this user and starts nothing.
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the setup program ended with code $($p.ExitCode)" }
+          $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
+          if (-not (Test-Path $exe)) { throw 'the setup program did not install the executable' }
+          foreach ($f in 'launch.vbs', 'startup.vbs', 'tray.ps1') {
+            if (-not (Test-Path (Join-Path $HOME ".abap-adt-mcp\bin\$f"))) { throw "$f is missing after setup" }
+          }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk'))) { throw 'the setup program created no shortcut' }
+          & $exe uninstall
+          if ($LASTEXITCODE -ne 0) { throw 'uninstall after setup failed' }
+          # The release carries the setup program inside a zip; the smoke test below runs the same program.
+          Compress-Archive -Path $setup -DestinationPath 'release\abap-adt-mcp-win-x64.zip'
+          Move-Item $setup (Join-Path $env:RUNNER_TEMP 'setup.exe')
+
+      # End to end: what a person does with the download, then the console and the uninstall.
+      - name: Installer smoke test (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          VOL="$RUNNER_TEMP/vol"
+          hdiutil attach "release/abap-adt-mcp-$TARGET.dmg" -nobrowse -readonly -mountpoint "$VOL"
+          SERVER="$VOL/ABAP ADT MCP.app/Contents/Resources/abap-adt-mcp"
+          # Twice: the second run is the update path.
+          "$SERVER" install
+          "$SERVER" install
+          hdiutil detach "$VOL"
+          EXE="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
+          [ "$("$EXE" --version)" = "$(node -p "require('./package.json').version")" ]
+          test -x "$HOME/Applications/ABAP ADT MCP.app/Contents/MacOS/launcher"
+          test -e "$HOME/Desktop/ABAP ADT MCP"
+          open "$HOME/Applications/ABAP ADT MCP.app" 2>/dev/null || nohup "$EXE" ui --exit-when-closed >/dev/null 2>&1 &
+          for i in $(seq 1 30); do [ -f "$HOME/.abap-adt-mcp/console.lock" ] && break; sleep 1; done
+          PORT="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.abap-adt-mcp/console.lock","utf8")).port')"
+          curl -sS -o /dev/null "http://127.0.0.1:$PORT/"
+          # The system secret store: a runner Keychain can be locked, so a failure only warns here.
+          node scripts/secret-probe.js || echo "::warning::the Keychain round trip failed on this runner"
+          "$EXE" uninstall
+          test ! -e "$HOME/Applications/ABAP ADT MCP.app"
+          pkill -f "$EXE ui" || true
+          pkill -f "ABAP ADT MCP.app" || true
+
+      - name: Installer smoke test (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'setup.exe'
+          $lock = Join-Path $HOME '.abap-adt-mcp\console.lock'
+          $exe = Join-Path $HOME '.abap-adt-mcp\bin\abap-adt-mcp.exe'
+          # Twice: the second run is the update path, over a running executable.
+          foreach ($run in 1, 2) {
+            $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the setup program ended with code $($p.ExitCode)" }
+            # What the shortcut runs: the notification area icon, which starts the console.
+            Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + (Join-Path $HOME '.abap-adt-mcp\bin\launch.vbs') + '"')
+            for ($i = 0; $i -lt 30 -and -not (Test-Path $lock); $i++) { Start-Sleep 1 }
+          }
+          if (-not (Test-Path $exe)) { throw 'executable not installed' }
+          foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+            if (-not (Test-Path (Join-Path $d 'ABAP ADT MCP.lnk'))) { throw "shortcut missing in $d" }
+          }
+          $port = (Get-Content -Raw $lock | ConvertFrom-Json).port
+          Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/" | Out-Null
+          # The notification area icon: its script parses and its process runs.
+          $trayFile = Join-Path $HOME '.abap-adt-mcp\bin\tray.ps1'
+          $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($trayFile, [ref]$null, [ref]$errs) | Out-Null
+          if ($errs.Count) { throw "tray.ps1 does not parse: $($errs[0].Message)" }
+          if (-not (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' })) { throw 'the tray script is not running' }
+          # Windows protected storage (DPAPI) must round-trip a secret with awkward characters.
+          node scripts/secret-probe.js
+          if ($LASTEXITCODE -ne 0) { throw 'the secret store did not round-trip' }
+          & $exe uninstall
+          if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ABAP ADT MCP.lnk')) { throw 'shortcut left behind' }
+          Get-Process abap-adt-mcp -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error

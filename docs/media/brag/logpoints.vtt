@@ -1,0 +1,66 @@
+WEBVTT
+
+NOTE Captions for the abap-adt-mcp brag film 'logpoints'. On-screen text, English.
+
+00:00.250 --> 00:03.750
+TOOL SHORT · LOGPOINTS
+
+00:00.400 --> 00:03.900
+Wrong company code.
+
+00:01.900 --> 00:05.400
+Only in the nightly job.
+
+00:05.740 --> 00:09.240
+◌✓findObjectPathZCL_ORDER_SERVICE
+
+00:06.280 --> 00:09.780
+◌✓logpointCreateline 88 · log LV_BUKRS
+
+00:06.820 --> 00:10.320
+◌✓logpoints1 active · DEVELOPER
+
+00:07.790 --> 00:11.290
+no code change · no transport · nothing activated
+
+00:09.290 --> 00:12.790
+Logpointline 88 · activeLogsLV_BUKRSExpiresafter 24 hours
+
+00:09.890 --> 00:13.390
+A probe in a running program.
+
+00:15.280 --> 00:18.780
+◌✓logpointLogs3 keys · 41 calls
+
+00:15.820 --> 00:19.320
+◌✓logpointDeleteline 88 · logs removed
+
+00:16.380 --> 00:19.880
+logpointLogs reads data · the system policy must open it
+
+00:18.010 --> 00:21.510
+LV_BUKRS = 100038 callsLV_BUKRS = 20002 callsLV_BUKRS = ' '1 call · the bug
+
+00:18.610 --> 00:22.110
+The empty one is the bug.
+
+00:22.370 --> 00:25.700
+Logpoints, read.
+
+00:22.770 --> 00:25.700
+Values from a running program. No code change, no transport.
+
+00:23.390 --> 00:25.700
+logpointCreate
+
+00:23.510 --> 00:25.700
+logpoints
+
+00:23.630 --> 00:25.700
+logpointLogs
+
+00:23.750 --> 00:25.700
+logpointDelete
+
+00:24.350 --> 00:25.700
+github.com/williansaez/abap-adt-mcp

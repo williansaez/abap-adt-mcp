@@ -84,9 +84,11 @@ production system stays safe even if the host auto-approves everything.
 | `deniedTools` | Tool names, globs or `toolset:<name>` refused outright (`toolset:git`, `transportRelease`). |
 | `allowDataPreview` | `true` lets `tableContents` read table data by name. Off unless stated. |
 | `allowFreeSql` | `true` allows `runQuery` and `tableContents` with `sqlQuery`, and table data by name. Off unless stated. |
-| `deniedTables` | Glob list; applies to `tableContents`, to every table in a `runQuery` `FROM`/`JOIN`, and (best effort, by scanning the ABAP text) to `runSnippet` code and `setObjectSource`/`setMethodSource` sources. Dynamic SQL and views over the table are not detected. |
+| `deniedTables` | Glob list; applies to `tableContents`, to every table in a `runQuery` `FROM`/`JOIN`, and (best effort, by scanning the ABAP text) to `runSnippet` code and `setObjectSource`/`setMethodSource` sources. `tableContents` and `runQuery` also refuse a CDS view that reads a denied table, and a view whose tables cannot be determined. Dynamic SQL is not detected. |
+| `allowedTables` | Glob list; closed list for `tableContents` and `runQuery`. Absent or empty: no list. Does not open data by itself. |
 | `allowedPackages` | Closed list of globs. `createObject` (`parentName` or `parentPath`), `gitCreateRepo`, `runSnippet` and `activatePackage` check their package argument; source writes, `lock`, `deleteObject`, `activateByName`, `activateObjects` (each object), `renameExecute`/`extractMethodExecute` (the refactored object), DDIC/text writes resolve the object's package through `transportInfo` (cached until an object is created, deleted, renamed or moved); an unresolvable package is refused. `gitPullRepo`, `rapGenGenerate`, `rapGenPublishService`, `publishServiceBinding`/`unPublishServiceBinding` cannot derive their target package from their arguments and are refused whenever `allowedPackages` is set. |
 | `allowedTransports` | Globs for every `transport`/`transportNumber` argument; `createTransport` and `resolveTransport(createIfMissing)` are refused. |
+| `allowedExportPackages` | Globs for the `packageName` of `exportPackageSources`. Absent or empty: any package. |
 
 `MCP_READ_ONLY=1` in the environment makes every destination `readOnly` on top of its own
 policy. Refusals come back as errors with `kind: "policyDenied"` and name the gate, so the

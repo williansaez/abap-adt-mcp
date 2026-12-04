@@ -1,0 +1,2 @@
+Montserrat (The Montserrat Project Authors) and JetBrains Mono (The JetBrains Mono Project Authors),
+latin subsets, variable weight. Both under the SIL Open Font License 1.1: https://openfontlicense.org

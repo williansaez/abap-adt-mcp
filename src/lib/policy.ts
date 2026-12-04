@@ -9,8 +9,10 @@
  *     "allowDataPreview": true,               // tableContents may read table and CDS rows (off unless stated)
  *     "allowFreeSql": true,                   // runQuery and tableContents with sqlQuery (off unless stated; implies allowDataPreview)
  *     "deniedTables": ["PA*", "HR*", "USR02"],
+ *     "allowedTables": ["T00*", "Z*"],        // tableContents and runQuery read only these (closed list)
  *     "allowedPackages": ["Z*", "$*"],        // writes only inside these packages (closed mode)
- *     "allowedTransports": ["DEVK9*"]         // writes/releases only with these transports; no new ones
+ *     "allowedTransports": ["DEVK9*"],        // writes/releases only with these transports; no new ones
+ *     "allowedExportPackages": ["Z*", "$*"]   // exportPackageSources only copies these packages to disk
  *   }
  * MCP_READ_ONLY=1 in the environment makes every destination readOnly.
  *
@@ -58,11 +60,13 @@ export interface SystemPolicy {
   allowDataPreview?: boolean;
   allowFreeSql?: boolean;
   deniedTables?: string[];
+  allowedTables?: string[];
   allowedPackages?: string[];
   allowedTransports?: string[];
+  allowedExportPackages?: string[];
 }
 
-export type PolicyGate = 'readOnly' | 'deniedTools' | 'allowDataPreview' | 'allowFreeSql' | 'deniedTables' | 'allowedPackages' | 'allowedTransports';
+export type PolicyGate = 'readOnly' | 'deniedTools' | 'allowDataPreview' | 'allowFreeSql' | 'deniedTables' | 'allowedTables' | 'allowedPackages' | 'allowedTransports' | 'allowedExportPackages';
 
 export interface PolicyDecision {
   allowed: boolean;
@@ -74,7 +78,7 @@ export interface PolicyDecision {
 const ALWAYS_ALLOWED = new Set(['login', 'logout', 'dropSession', 'listSystems', 'healthcheck', 'systemProfile', 'exportPackageSources']);
 
 /** Write tools whose target package cannot be determined from their arguments: refused in closed allowedPackages mode. */
-const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
+const UNRESOLVABLE_WRITES = new Set(['gitPullRepo', 'rapGenGenerate', 'rapGenRun', 'transportAddObjects', 'transportRemoveObjects', 'publishServiceBinding', 'unPublishServiceBinding', 'rapGenPublishService']);
 
 /** Tools whose target object (by URL) decides the package for allowedPackages. */
 const OBJECT_URL_ARGS: Record<string, string> = {
@@ -89,16 +93,18 @@ const OBJECT_URL_ARGS: Record<string, string> = {
   setDataElementProperties: 'dataElementUrl',
   setTextElements: 'objectUrl',
   changePackagePreview: 'objectUrl',
+  jsonObjectAction: 'objectUrl',
 };
 
 /** Tools that take a transport request as argument. */
 const TRANSPORT_ARGS: Record<string, string> = {
   setObjectSource: 'transport', editObjectSource: 'transport', setMethodSource: 'transport', createObject: 'transport', deleteObject: 'transport',
-  atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport',
+  atcApplyQuickfix: 'transport', gitPullRepo: 'transport', gitCreateRepo: 'transport', rapGenGenerate: 'transport', rapGenRun: 'transport',
   createTestInclude: 'transport', runSnippet: 'transport', setDomainProperties: 'transport', setDataElementProperties: 'transport',
-  setTextElements: 'transport', changePackagePreview: 'transport',
+  setTextElements: 'transport', changePackagePreview: 'transport', createIamObject: 'transport', setIamObjectContent: 'transport',
+  createJsonObject: 'transport', jsonObjectAction: 'transport',
   transportRelease: 'transportNumber', transportDelete: 'transportNumber', transportSetOwner: 'transportNumber',
-  transportAddUser: 'transportNumber',
+  transportAddUser: 'transportNumber', transportRemoveObjects: 'transportNumber', transportAddObjects: 'transportNumber', transportSortAndCompress: 'transportNumber',
 };
 
 export function parsePolicy(raw: any): SystemPolicy | undefined {
@@ -111,8 +117,10 @@ export function parsePolicy(raw: any): SystemPolicy | undefined {
     allowDataPreview: bool(raw.allowDataPreview),
     allowFreeSql: bool(raw.allowFreeSql),
     deniedTables: list(raw.deniedTables),
+    allowedTables: list(raw.allowedTables),
     allowedPackages: list(raw.allowedPackages),
     allowedTransports: list(raw.allowedTransports),
+    allowedExportPackages: list(raw.allowedExportPackages),
   };
   return Object.values(p).some(v => v !== undefined) ? p : undefined;
 }
@@ -138,19 +146,33 @@ export function objectUrlOf(url: string): string {
 /** Table names referenced by a SELECT (FROM / JOIN targets, joins with aliases). */
 export function tablesInSql(sql: string): string[] {
   const names = new Set<string>();
-  const re = /\b(?:from|join)\s+([A-Za-z_/][\w/]*)/gi;
+  const re = /\b(?:from|join)[\s(]+([A-Za-z_/][\w/]*)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(String(sql || '')))) names.add(m[1].toUpperCase());
   return [...names];
 }
 
+/** What a query for rows reads; `unclear` when a FROM or JOIN has no name the scan can read (a comment in between, an unknown form). */
+function rowSources(toolName: string, a: any): { tables: string[]; unclear: boolean; path: boolean } {
+  const tables: string[] = [];
+  if (toolName === 'tableContents' && a.ddicEntityName) tables.push(String(a.ddicEntityName).toUpperCase());
+  // Literals are emptied first: a FROM inside one is text, not a source.
+  const sql = String(a.sqlQuery || '').replace(/'[^']*'|`[^`]*`/g, "''");
+  tables.push(...tablesInSql(sql));
+  const keywords = (sql.match(/\b(?:from|join)\b/gi) || []).length;
+  const named = (sql.match(/\b(?:from|join)[\s(]+[A-Za-z_/][\w/]*/gi) || []).length;
+  return { tables, unclear: keywords !== named || !tables.length, path: sql.includes('\\') };
+}
+
 export interface PolicyContext {
   /** Resolve the package (DEVCLASS) of an existing object; undefined when unknown. */
   resolvePackage: (objectUrl: string) => Promise<string | undefined>;
+  /** Every view and table the named ones read (src/lib/cdsBase.ts); absent where the caller cannot ask SAP. */
+  reachedNames?: (roots: string[]) => Promise<{ names: string[] } | { unresolved: string }>;
 }
 
 /** Tools that return table or CDS rows, the business data of the system. */
-const DATA_TOOLS = new Set(['tableContents', 'runQuery']);
+const DATA_TOOLS = new Set(['tableContents', 'runQuery', 'logpointLogs']);
 
 export interface DataAccess {
   allowDataPreview: boolean;
@@ -176,8 +198,8 @@ export function summarizePolicy(policy: SystemPolicy | undefined): Record<string
 
 /**
  * Decide whether `toolName(args)` may run on a destination with `policy`.
- * Gates run in order: readOnly, deniedTools, allowFreeSql, allowDataPreview,
- * deniedTables, allowedPackages (closed: unknown package => denied),
+ * Gates run in order: readOnly, deniedTools, allowedExportPackages, allowFreeSql, allowDataPreview,
+ * deniedTables, allowedTables, allowedPackages (closed: unknown package => denied),
  * allowedTransports. A destination without a policy passes every gate except
  * the two data gates, which are closed until the policy opens them.
  */
@@ -193,6 +215,10 @@ export async function evaluatePolicy(
   }
   if (deniedToolMatches(policy.deniedTools, toolName)) {
     return deny('deniedTools', `${toolName} is listed in deniedTools`);
+  }
+  // shortcut: only the package named in the call is checked; sub-packages of a recursive export follow their root. Resolve each sub-package if a root may hold packages outside the list.
+  if (toolName === 'exportPackageSources' && policy.allowedExportPackages?.length && !matchesAny(policy.allowedExportPackages, String(a.packageName || ''))) {
+    return deny('allowedExportPackages', `package ${String(a.packageName || '').toUpperCase()} is not in allowedExportPackages (${policy.allowedExportPackages.join(', ')})`);
   }
   if (DATA_TOOLS.has(toolName)) {
     const access = dataAccess(policy);
@@ -219,11 +245,33 @@ export async function evaluatePolicy(
     if ((toolName === 'setObjectSource' || toolName === 'setMethodSource') && a.source) tables.push(...tablesInSql(String(a.source)));
     const hit = tables.find(t => matchesAny(policy.deniedTables, t));
     if (hit) return deny('deniedTables', `table ${hit} is in deniedTables`);
+    // A CDS view over a denied table returns the same rows: follow what the two row tools read, down to the tables.
+    if (toolName === 'tableContents' || toolName === 'runQuery') {
+      const read = rowSources(toolName, a);
+      if (read.unclear) return deny('deniedTables', `could not determine every table read by ${toolName}, and deniedTables is set`);
+      const reached = ctx.reachedNames ? await ctx.reachedNames(read.tables) : { names: [] };
+      if ('unresolved' in reached) return deny('deniedTables', `deniedTables is set and what this query reads could not be followed down to its tables (${reached.unresolved})`);
+      const under = reached.names.find(t => matchesAny(policy.deniedTables, t));
+      if (under) return deny('deniedTables', `${read.tables.join(', ')} reads ${under}, which is in deniedTables`);
+    }
+  }
+  // Closed list for the two tools that return rows; code the model writes is left to deniedTables.
+  if (policy.allowedTables?.length && (toolName === 'tableContents' || toolName === 'runQuery')) {
+    const { tables, unclear, path } = rowSources(toolName, a);
+    if (unclear) return deny('allowedTables', `could not determine every table read by ${toolName}, and allowedTables is closed`);
+    // A path reads the target of an association, which the query does not name.
+    if (path) return deny('allowedTables', `the query reads through an association path (\\_name), and allowedTables is closed: name the view in FROM or JOIN`);
+    const miss = tables.find(t => !matchesAny(policy.allowedTables, t));
+    if (miss) return deny('allowedTables', `table ${miss} is not in allowedTables (${policy.allowedTables.join(', ')})`);
   }
   if (policy.allowedPackages?.length) {
     let pkg: string | undefined;
     let where = '';
     if (toolName === 'createObject') { pkg = a.parentName || String(a.parentPath || '').match(/\/packages\/([^/?#]+)/)?.[1]; where = 'parentName'; }
+    else if (toolName === 'createIamObject' || toolName === 'createJsonObject') { pkg = a.packageName; where = 'packageName'; }
+    else if ((toolName === 'setIamObjectContent' || toolName === 'publishIamObject') && a.type && a.name) {
+      pkg = await ctx.resolvePackage(`/sap/bc/adt/aps/cloud/iam/${String(a.type).toLowerCase()}/${encodeURIComponent(String(a.name).toLowerCase())}`); where = 'object package';
+    }
     else if (toolName === 'runSnippet') { pkg = a.packageName || '$TMP'; where = 'packageName'; }
     else if (toolName === 'activatePackage') { pkg = a.packageName; where = 'packageName'; }
     else if (toolName === 'activateObjects') {

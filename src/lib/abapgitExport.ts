@@ -37,6 +37,44 @@ export function abapgitFileName(objectName: string, objectType: string, include?
   return `${base}${ext}`;
 }
 
+// ABAP file formats (https://github.com/SAP/abap-file-formats): other extensions for CDS and behavior sources.
+const AFF_EXT: Record<string, string> = {
+  'CLAS/OC': '.clas.abap',
+  'INTF/OI': '.intf.abap',
+  'PROG/P': '.prog.abap',
+  'PROG/I': '.prog.abap',
+  'DDLS/DF': '.ddls.acds',
+  'DCLS/DL': '.dcls.acds',
+  'DDLX/EX': '.ddlx.acds',
+  'BDEF/BDO': '.bdef.abdl',
+  'SRVD/SRV': '.srvd.acds',
+  'FUGR/FF': '.func.abap',
+  'FUGR/I': '.reps.abap',
+};
+
+/** The file formats write a namespace in brackets: /ACME/CL_X -> (acme)cl_x */
+export function affBaseName(objectName: string): string {
+  return objectName.toLowerCase().replace(/^\/([^/]+)\//, '($1)');
+}
+
+/** File name in the ABAP file formats layout. `include` is the ADT include name of a class (definitions, implementations, macros, testclasses). */
+export function affFileName(objectName: string, objectType: string, include?: string, functionGroup?: string): string | undefined {
+  const ext = AFF_EXT[objectType];
+  if (!ext) return undefined;
+  const base = affBaseName(objectName);
+  if (include && objectType === 'CLAS/OC') return `${base}.clas.${include}.abap`;
+  if (objectType === 'FUGR/FF' || objectType === 'FUGR/I') {
+    if (!functionGroup) return undefined;
+    return `${affBaseName(functionGroup)}.fugr.${base}${ext}`;
+  }
+  return `${base}${ext}`;
+}
+
+/** The one file of an object that is kept as JSON: zjob_cat.sajc.json */
+export function affJsonFileName(objectName: string, objectType: string): string {
+  return `${affBaseName(objectName)}.${objectType.split('/')[0].toLowerCase()}.json`;
+}
+
 export const CLASS_INCLUDES: Array<{ include: 'locals_imp' | 'locals_def' | 'testclasses' | 'macros'; adtInclude: string }> = [
   { include: 'locals_def', adtInclude: 'definitions' },
   { include: 'locals_imp', adtInclude: 'implementations' },
