@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.0.0] - Unreleased
+## [3.0.0] - 2026-12-04 - Local console and installers
 
 ### Upgrading from 2.8
 
@@ -14,7 +14,7 @@ Most installations need no change. These behave differently from 2.8.4:
 - **The RAP generator tools are stricter.** `rapGenGenerate` needs a package, validates and previews first and refuses when an object would not be created new; the `rapGen*` tools refuse while explicit locks are held; `rapGenPreview` returns the nested tree of newer releases.
 - **Policy.** `rapGenRun`, `transportAddObjects` and `transportRemoveObjects` follow `allowedPackages` and `allowedTransports` like the other write tools (the last two are refused when `allowedPackages` is set, since their package cannot be derived). `logpointLogs` returns runtime values and needs `allowDataPreview`; `logpointCreate` defaults to your own user.
 - **Secrets in the console.** A password or token typed in the console is stored in the system's secret store (macOS Keychain, Windows protected storage, Secret Service on Linux) and the file keeps `${keychain:NAME}`. Environment references keep working. Existing files need no change.
-- **A console opened by the agent** (`openConsole`) can no longer change secret references, the address of a password or OAuth entry, or put `${env:...}` in a non-secret field, and a system it adds starts read-only.
+- **A console opened by the agent** (`openConsole`) can no longer change secret references, the address of a password or OAuth entry, or put `${env:...}` in a non-secret field, and a system it adds starts read-only. A system you add in the console yourself, or import from SAP Logon, also starts read-only until you clear the option or pick a profile.
 
 ### Added
 
