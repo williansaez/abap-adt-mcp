@@ -37,6 +37,13 @@ describe('classifyAdtError', () => {
     expect(classifyAdtError({ message: 'x', properties: { ideUser: 'OTHER' } }).kind).toBe('locked');
   });
 
+  it('points an HTTP destination with a refused lock handle to the RFC transport', () => {
+    const e = { message: 'Resource INCLUDE ZX is not locked (invalid lock handle: ABC) | type: ExceptionResourceInvalidLockHandle', status: 423 };
+    expect(classifyAdtError(e, { transport: 'http' }).hint).toMatch(/below 7\.51.*"transport": "rfc".*docs\/RFC\.md/);
+    // Over RFC the session is kept, so the release is not the cause.
+    expect(classifyAdtError(e, { transport: 'rfc' }).hint).not.toMatch(/7\.51/);
+  });
+
   it('detects transport, authorization, not found and throttling', () => {
     expect(classifyAdtError({ message: 'Object is not assigned to a transport request' }).kind).toBe('transportRequired');
     expect(classifyAdtError({ message: 'Request failed with status code 409' }).kind).toBe('transportRequired');

@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-12-09
+
+### Fixed
+
+- **A refused lock handle on an HTTP destination now names the older-release cause.** On-premise systems with SAP_BASIS below 7.51 (SAP ERP 6.0 EHP7 and EHP8 among others) do not keep a lock between HTTP or HTTPS requests, so every write fails with 423 `invalid lock handle` however often the object is locked again. The hint of that error only asked for a new lock, which could not succeed. It now says so and points to `"transport": "rfc"` and [docs/RFC.md](docs/RFC.md) (#127).
+
 ## [3.0.0] - 2026-12-04 - Local console and installers
 
 ### Upgrading from 2.8
