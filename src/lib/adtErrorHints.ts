@@ -211,6 +211,9 @@ function networkHint(ctx: AdtErrorContext | undefined): string {
  * SAP did send carries the exception namespace, the response, or the
  * "Error 500:" text of an empty body.
  */
+/** SAP_BASIS below 7.51 ignores the stateful session over HTTP: the lock ends with its own request. */
+const OLD_RELEASE_LOCK_HINT = 'If the handle is refused although the lock was taken just before in this same session, and every write on this destination fails this way, the system is an older on-premise release (SAP_BASIS below 7.51, such as SAP ERP 6.0 EHP7 or EHP8): its ADT does not keep a lock between HTTP or HTTPS requests, so locking again cannot help. Writes there need "transport": "rfc" on the destination in systems.json and the SAP NetWeaver RFC SDK (docs/RFC.md); reads keep working as they are. Tell the user instead of retrying.';
+
 const CONTEXT_LOST_HINT = 'The stateful SAP session ended (ICM: "Session Timed Out", ICMENOSESSION), usually after a while without calls. The server opened a new session and retried once; locks held in the old session are gone, so lock again before writing (listLocks shows what the server still holds). If this error still surfaces, call login for the destination.';
 
 /**
@@ -337,5 +340,8 @@ export function classifyAdtError(input: unknown, context?: AdtErrorContext): Adt
   void lower;
 
   if (kind === 'unknown') return { kind, status };
+  if (kind === 'staleLockHandle' && context?.transport === 'http') {
+    return { kind, status, hint: `${HINTS.staleLockHandle.hint} ${OLD_RELEASE_LOCK_HINT}`, nextTools: [...HINTS.staleLockHandle.nextTools, 'systemProfile'] };
+  }
   return { kind, status, ...HINTS[kind as Exclude<AdtErrorKind, 'unknown' | 'tlsCertificate' | 'network'>] };
 }
