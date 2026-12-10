@@ -20,6 +20,7 @@ import { probe } from '../lib/selfCheck.js';
 import { loginProfileDir } from '../lib/browserLogin.js';
 import { openFolder } from '../lib/openBrowser.js';
 import { readLiveLock } from '../lib/consoleLock.js';
+import { REPO, newer, latestVersion as githubLatest } from '../lib/selfUpdate.js';
 import { PAGE_HTML } from './page.js';
 import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychainRef, isSecretRef } from './schema.js';
 import { MAX_SECRET_BYTES, newSecretName, secretNameFits, secretStore, SecretStore } from '../lib/secretStore.js';
@@ -35,7 +36,6 @@ import { openEclipse } from '../lib/capture/eclipse.js';
 import { readSettings, settableToolsets, settingsState, SettingsValidationError, writeSettings } from '../lib/settings.js';
 import { TOOLSETS } from '../toolManifest.js';
 
-const REPO = 'williansaez/abap-adt-mcp';
 
 export interface ConsoleOptions {
   systemsFile: string;
@@ -58,6 +58,8 @@ export interface ConsoleOptions {
   about?: { version: string; build?: string; program?: string };
   /** The version of the latest release, asked only when the user presses "Check for updates"; tests replace it. */
   latestVersion?: () => Promise<string>;
+  /** Installs the latest release and restarts the console after the answer is sent; absent outside the standalone application. */
+  update?: { install: () => Promise<void> };
   /** Shows a folder in the file manager; tests replace it. */
   openFolder?: (dir: string) => void;
   /** Takes the installed application off this computer (Windows); absent where there is nothing to uninstall. The caller ends the process. */
@@ -393,6 +395,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       tools: (await hosts.states().catch(() => [])).filter((h) => h.connected).map((h) => h.name),
       systems: Object.keys(readStore(file).raw).filter((n) => !n.startsWith('_')).length,
       dataDir,
+      canInstall: !!opts.update,
     };
   };
   // Eclipse capture (developer mode): a proxy that lives as long as this console.
@@ -407,17 +410,8 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
   const systemHosts = () => Object.values(readStore(file).raw).flatMap((e: any) => { try { return [new URL(String(e?.url)).hostname.toLowerCase()]; } catch { return []; } });
   // The CA bundles of the systems (tls.ca), so the capture reaches a system behind a company CA. insecureTls is not honoured: such a system is not captured.
   const systemCas = () => Object.values(readStore(file).raw).flatMap((e: any) => { try { const ca = loadPemMaterial(e?.tls?.ca, 'ca'); return ca ? [ca] : []; } catch { return []; } });
-  const newer = (a: string, b: string) => { // true when version a is later than b; numbers only, "v" and suffixes ignored
-    const n = (v: string) => v.replace(/^v/, '').split(/[.+-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
-    const [x, y] = [n(a), n(b)];
-    for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-    return false;
-  };
-  const latestVersion = opts.latestVersion ?? (async () => {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'abap-adt-mcp' }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    return String(((await res.json()) as any).tag_name || '');
-  });
+  const latestVersion = opts.latestVersion ?? githubLatest;
+  let installing = false;
 
   async function route(req: http.IncomingMessage): Promise<unknown> {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -476,6 +470,14 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       try { latest = await latestVersion(); } catch (e: any) { throw new HttpError(502, `Could not ask for the latest version: ${e?.message || e}`); }
       const current = opts.about?.version ?? '';
       return { current, latest: latest.replace(/^v/, ''), newer: newer(latest, current), url: `https://github.com/${REPO}/releases/latest` };
+    }
+    // Downloads, checks and installs the latest release, then the console starts again from the new program.
+    if (url.pathname === '/api/about/update/install' && req.method === 'POST') {
+      if (!opts.update) throw new HttpError(409, 'This program cannot update itself: it was not started from the installed application.');
+      if (installing) throw new HttpError(409, 'An update is already being installed.');
+      installing = true;
+      try { await opts.update.install(); } catch (e: any) { installing = false; throw new HttpError(502, String(e?.message || e)); }
+      return { restarting: true };
     }
     if (url.pathname === '/api/uninstall' && req.method === 'POST') {
       if (!opts.policyEditable) throw new HttpError(403, 'The application can only be uninstalled from a console you open yourself.');

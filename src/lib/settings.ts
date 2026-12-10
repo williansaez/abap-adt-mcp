@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { TOOLSETS } from '../toolManifest.js';
 
-export type SettingKey = 'readOnly' | 'audit' | 'identify' | 'disabledToolsets' | 'requestTimeoutSeconds' | 'maxRows' | 'maxCallsPerMinute' | 'exportRoot' | 'browserPath' | 'developer' | 'eclipsePath';
+export type SettingKey = 'readOnly' | 'audit' | 'identify' | 'disabledToolsets' | 'requestTimeoutSeconds' | 'maxRows' | 'maxCallsPerMinute' | 'exportRoot' | 'browserPath' | 'developer' | 'eclipsePath' | 'autoUpdate';
 export type SettingValue = boolean | number | string | string[];
 export type SettingSource = 'file' | 'env' | 'default';
 export type SettingValues = Partial<Record<SettingKey, SettingValue>>;
@@ -113,6 +113,13 @@ const DEFS: Def[] = [
     fromEnv: (raw) => /^(1|true|yes)$/i.test(raw.trim()),
   },
   { key: 'eclipsePath', env: 'MCP_ECLIPSE_PATH', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
+  {
+    // The installed application downloads new releases by itself and installs them at its next start (lib/selfUpdate.ts).
+    key: 'autoUpdate', env: 'MCP_AUTO_UPDATE', default: false,
+    parse: (raw) => (raw === undefined || raw === null ? undefined : bool(raw)),
+    toEnv: (v) => (v ? 'true' : undefined),
+    fromEnv: (raw) => /^(1|true|yes)$/i.test(raw.trim()),
+  },
 ];
 
 export const settingsFile = (home: string) => path.join(home, '.abap-adt-mcp', 'settings.json');
