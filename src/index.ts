@@ -27,13 +27,15 @@ import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError
 import { watchSystemsFile } from './lib/systemsWatch.js';
 import { holdPolicies, policyHeld } from './lib/policyFloor.js';
 import { startupMode } from './lib/startupMode.js';
-import { applySettings, settingsFile } from './lib/settings.js';
+import { applySettings, settingsFile, settingsState } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
 import { readLiveLock, writeLock, removeLock, stopProcess, killHungConsole, serverLockPath } from './lib/consoleLock.js';
 import { runBridge, appPathFile } from './lib/bridge.js';
 import { installShortcuts, uninstallShortcuts, uninstallApp, closeConsoleWindow, relaunchInstalled, binDir } from './lib/shortcuts.js';
+import { spawn } from 'child_process';
+import { assetFor, bundleOf, clearStaged, download, install as installUpdate, latestVersion, newer, readStaged, restartConsole, stagedFile } from './lib/selfUpdate.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -1284,6 +1286,26 @@ async function runConsole(): Promise<void> {
     else if (killHungConsole(lock.pid)) console.error(`[abap-adt-mcp] the console that was open (${lock.pid}) did not answer and was ended`);
     removeLock(lock.pid);
   }
+  // The installed program after an update: the application bundle in place, else the copy in the user's folder.
+  const updatedExe = bundleOf(process.execPath) ? process.execPath : path.join(binDir(), process.platform === 'win32' ? 'abap-adt-mcp.exe' : 'abap-adt-mcp');
+  const canUpdate = isSea() && !!assetFor();
+  // An update downloaded in the background ("update by itself") is installed now, before the console opens,
+  // and the new program runs in place of this one with the same arguments and the same stdin and stdout.
+  const staged = canUpdate && !process.env.ABAP_ADT_MCP_UPDATED ? readStaged() : undefined;
+  if (staged) {
+    let done = false;
+    if (newer(staged.version, PACKAGE_VERSION)) {
+      try { await installUpdate(await stagedFile()); done = true; console.error(`[abap-adt-mcp] updated to ${staged.version}`); }
+      catch (e: any) { console.error(`[abap-adt-mcp] the update to ${staged.version} was not installed: ${e?.message || e}`); }
+    }
+    clearStaged();
+    if (done) {
+      const child = spawn(updatedExe, process.argv.slice(2), { stdio: 'inherit', env: { ...process.env, ABAP_ADT_MCP_UPDATED: '1' }, windowsHide: true });
+      child.on('exit', (code) => process.exit(code ?? 0));
+      for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig));
+      return;
+    }
+  }
   // Double click on the downloaded executable: set up the shortcuts once, from outside bin.
   if (process.argv.length <= 2 && isSea() && path.dirname(process.execPath) !== binDir()) {
     let installed = false;
@@ -1314,7 +1336,25 @@ async function runConsole(): Promise<void> {
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()
       ? { uninstall: async () => { await uninstallApp(); setTimeout(() => { closeConsoleWindow().finally(() => process.exit(0)); }, 3000); } } : {}),
     onSetupDone: () => { startMcp().catch((e) => console.error(`[abap-adt-mcp] the MCP server did not start: ${e?.message || e}`)); },
+    // About, "Install update": the answer goes back to the page first, then the console starts again from the new program.
+    ...(canUpdate ? { update: { install: async () => {
+      const v = await latestVersion();
+      if (!newer(v, PACKAGE_VERSION)) throw new Error(`Version ${PACKAGE_VERSION} is already the latest.`);
+      await installUpdate(await download(v));
+      clearStaged();
+      setTimeout(() => { restartConsole({ exe: updatedExe, closeWindow: closeConsoleWindow }).catch((e) => console.error(`[abap-adt-mcp] could not start the updated console: ${e?.message || e}`)); }, 500);
+    } } } : {}),
   });
+  // "Update by itself": a minute after the start, then once a day, the latest release is downloaded and waits for the next start.
+  if (canUpdate) {
+    const fetchUpdate = async () => {
+      if (settingsState(process.env, os.homedir()).find((st) => st.key === 'autoUpdate')?.value !== true) return;
+      try { const v = await latestVersion(); if (newer(v, PACKAGE_VERSION) && readStaged()?.version !== v) { await download(v); console.error(`[abap-adt-mcp] version ${v} was downloaded; it is installed at the next start`); } }
+      catch (e: any) { console.error(`[abap-adt-mcp] the update check failed: ${e?.message || e}`); }
+    };
+    setTimeout(fetchUpdate, 60_000).unref();
+    setInterval(fetchUpdate, 24 * 60 * 60_000).unref();
+  }
   writeLock({ pid: process.pid, port: h.port, token: h.token, build });
   if (fs.existsSync(path.join(os.homedir(), '.abap-adt-mcp', 'hosts-asked'))) await startMcp();
   const appAt = process.argv.indexOf('--app');

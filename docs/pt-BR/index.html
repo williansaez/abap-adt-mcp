@@ -242,7 +242,7 @@
 
   <nav class="top" aria-label="Página">
     <div class="wrap">
-      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.1</span></a>
+      <a class="wordmark" href="#top"><span class="rule"></span>abap-adt-mcp <span class="v">3.0.2</span></a>
       <ul>
         <li><a href="#console">Console</a></li>
         <li><a href="#setup">Instalar</a></li>
@@ -261,7 +261,7 @@
     <div>
       <h1>O seu MCP ABAP, ainda <em>melhor e mais completo</em>.</h1>
       <p class="lede">O abap-adt-mcp agora é um aplicativo para Mac e Windows que põe o seu agente de IA para trabalhar nos seus sistemas SAP. Você cadastra os sistemas no aplicativo, entra pelo navegador e define a política de escrita: quem decide o que o agente pode alterar é você. Auditoria de cada chamada, trace das requisições ao SAP e 194 ferramentas, do código-fonte ao transporte.</p>
-      <p class="getnote">Versão 3.0.1. Não precisa de Node.js nem de direitos de administrador. O aplicativo para Mac é assinado e autenticado pela Apple.</p>
+      <p class="getnote">Versão 3.0.2. Não precisa de Node.js nem de direitos de administrador. O aplicativo para Mac é assinado e autenticado pela Apple.</p>
       <div class="facts"><span><b>194 ferramentas</b>, 16 conjuntos</span><span>S/4HANA Cloud e on-premise</span><span>MIT</span></div>
     </div>
     <figure class="shot"><div class="frame"><img fetchpriority="high" src="../media/console/pt-BR-systems.webp" width="2240" height="1260" alt="Lista de quatro sistemas SAP com endereço, mandante, tipo de entrada e um botão Testar conexão em cada um" /></div></figure>
@@ -467,7 +467,7 @@
   -v "$PWD/systems.json:/config/systems.json:ro" \
   -e SAP_SYSTEMS_FILE=/config/systems.json \
   ghcr.io/williansaez/abap-adt-mcp:latest</code></pre></div></div>
-        <div><h3>Versão fixada</h3><p><code>npx -y abap-adt-mcp</code> busca a release mais nova a cada início. Para um rollout controlado, fixe-a e verifique a atestação de proveniência que a publicação confiável anexa.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>npx -y abap-adt-mcp@3.0.1
+        <div><h3>Versão fixada</h3><p><code>npx -y abap-adt-mcp</code> busca a release mais nova a cada início. Para um rollout controlado, fixe-a e verifique a atestação de proveniência que a publicação confiável anexa.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>npx -y abap-adt-mcp@3.0.2
 npm audit signatures</code></pre></div></div>
         <div><h3>A partir do código</h3><p>Um <code>systems.json</code> ao lado do checkout é lido automaticamente. Aponte o host para <code>dist/index.js</code>.</p><div class="code"><button type="button" class="copy" data-state="idle" data-done="Copiado" data-fail="Selecione e copie">Copiar</button><pre class="sh"><code>git clone https://github.com/williansaez/abap-adt-mcp.git
 cd abap-adt-mcp &amp;&amp; npm ci &amp;&amp; npm run build</code></pre></div></div>

@@ -695,6 +695,7 @@ For people who do not work with environment variables, the console has a **Setti
 | Most calls to one system per minute | `maxCallsPerMinute` (1 to 100000, empty for no limit) | `MCP_MAX_CALLS_PER_MINUTE` |
 | Developer mode | `developer` (true or false) | `MCP_DEVELOPER_MODE` |
 | Eclipse program (on the Developer page) | `eclipsePath` (full path) | `MCP_ECLIPSE_PATH` |
+| Update the installed application by itself | `autoUpdate` (true or false) | `MCP_AUTO_UPDATE` |
 
 The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
 
@@ -849,7 +850,7 @@ docker run -d --name abap-adt-mcp \
   -e ECC_PASSWORD \
   -e MCP_HTTP_PORT=2236 -e MCP_HTTP_HOST=0.0.0.0 -e MCP_HTTP_TOKEN="$(openssl rand -hex 32)" \
   -p 127.0.0.1:2236:2236 \
-  ghcr.io/williansaez/abap-adt-mcp:v3.0.1
+  ghcr.io/williansaez/abap-adt-mcp:v3.0.2
 ```
 
 `MCP_HTTP_HOST=0.0.0.0` is needed because the default loopback bind is unreachable through the published port; `-p 127.0.0.1:2236:2236` keeps the port off the network, and the reverse proxy of the previous section points at `127.0.0.1:2236` as before. Without `MCP_HTTP_PORT` the container speaks stdio (`docker run -i`), which is how a desktop host would start it.
@@ -900,7 +901,7 @@ The server key `abap-adt-mcp` is the prefix of every tool name in Claude Code (`
   "mcpServers": {
     "abap-adt-mcp": {
       "command": "npx",
-      "args": ["-y", "abap-adt-mcp@3.0.1"],
+      "args": ["-y", "abap-adt-mcp@3.0.2"],
       "env": {
         "SAP_SYSTEMS_FILE": "/Users/me/.abap-adt-mcp/systems.json",
         "MCP_TOOLSETS": "focused",
@@ -927,7 +928,7 @@ If the host cannot find `npx` (`spawn npx ENOENT` in its log), put the absolute 
 export ECC_PASSWORD="$(security find-generic-password -s abap-adt-mcp-ECC -w)"
 export SAP_SYSTEMS_FILE="$HOME/.abap-adt-mcp/systems.json"
 export MCP_TOOLSETS=focused
-exec npx -y abap-adt-mcp@3.0.1
+exec npx -y abap-adt-mcp@3.0.2
 ```
 
 `sso` entries need none of this, which is one more reason they are the default for S/4HANA Cloud.
@@ -965,7 +966,7 @@ Or a project `.mcp.json` with the same `mcpServers` object as above. The reposit
                "-v", "/Users/me/.abap-adt-mcp/systems.json:/config/systems.json:ro",
                "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
                "-e", "ECC_PASSWORD",
-               "ghcr.io/williansaez/abap-adt-mcp:v3.0.1"],
+               "ghcr.io/williansaez/abap-adt-mcp:v3.0.2"],
       "env": { "ECC_PASSWORD": "..." }
     }
   }

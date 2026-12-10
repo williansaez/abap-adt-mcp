@@ -584,7 +584,7 @@ describe('console server: settings', () => {
     const h = await start(scratch());
     const res = await call(h, 'GET', '/api/settings');
     expect(res.status).toBe(200);
-    expect(res.body.settings.map((s: any) => s.key)).toEqual(['readOnly', 'audit', 'identify', 'disabledToolsets', 'requestTimeoutSeconds', 'maxRows', 'maxCallsPerMinute', 'exportRoot', 'browserPath', 'developer', 'eclipsePath']);
+    expect(res.body.settings.map((s: any) => s.key)).toEqual(['readOnly', 'audit', 'identify', 'disabledToolsets', 'requestTimeoutSeconds', 'maxRows', 'maxCallsPerMinute', 'exportRoot', 'browserPath', 'developer', 'eclipsePath', 'autoUpdate']);
     expect(res.body.settings.every((s: any) => s.source === 'default')).toBe(true);
     expect(res.body.toolsets).toContain('debugger');
     expect(res.body.toolsets).not.toContain('core');
@@ -763,6 +763,34 @@ describe('console server: connected tools', () => {
       expect((await call(h, 'POST', '/api/about/folder')).body).toEqual({ opened: true });
       expect(opened).toEqual([path.join(home, '.abap-adt-mcp')]);
     } finally { await h.close(); }
+  });
+
+  it('about: installs the update only in the standalone application, one at a time, and reports a failure', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'adtconsole-up-'));
+    const file = tmpFile({});
+    const base = { systemsFile: file, secrets: null, env: { SAP_SYSTEMS_FILE: file }, home, policyEditable: true, hosts: { states: async () => [], set: async () => { throw new Error('no'); } } };
+    const plain = await startConsole(base);
+    try {
+      expect((await call(plain, 'GET', '/api/about')).body.canInstall).toBe(false);
+      expect((await call(plain, 'POST', '/api/about/update/install')).status).toBe(409);
+    } finally { await plain.close(); }
+    let runs = 0, release: () => void = () => undefined;
+    const h = await startConsole({ ...base, update: { install: () => new Promise<void>((ok) => { runs++; release = ok; }) } });
+    try {
+      expect((await call(h, 'GET', '/api/about')).body.canInstall).toBe(true);
+      const first = call(h, 'POST', '/api/about/update/install');
+      await new Promise((r) => setTimeout(r, 50));
+      expect((await call(h, 'POST', '/api/about/update/install')).status).toBe(409); // a second press while the first runs
+      release();
+      expect((await first).body).toEqual({ restarting: true });
+      expect(runs).toBe(1);
+    } finally { await h.close(); }
+    const bad = await startConsole({ ...base, update: { install: () => Promise.reject(new Error('SHA256SUMS lists no file')) } });
+    try {
+      const r = await call(bad, 'POST', '/api/about/update/install');
+      expect(r.status).toBe(502);
+      expect(r.body.error).toContain('SHA256SUMS');
+    } finally { await bad.close(); }
   });
 
   it('lists the tools, connects one, and refuses a console opened by the agent', async () => {

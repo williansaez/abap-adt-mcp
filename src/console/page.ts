@@ -220,12 +220,11 @@ legend{margin-bottom:6px}
 .sw .st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-weight:500}
 .sw .st>.ic{color:var(--muted)}
 .sw .sd{grid-column:1;max-width:64ch;color:var(--muted);font-size:13px;line-height:18px}
-.sw input{grid-column:2;grid-row:1/3;-webkit-appearance:none;appearance:none;position:relative;flex:none;width:36px;height:20px;margin:1px 0 0;border-radius:999px;background:var(--field);cursor:pointer;transition:background-color .12s ease-out}
+.sw input{grid-column:2;grid-row:1/3;-webkit-appearance:none;appearance:none;position:relative;flex:none;width:36px;height:20px;margin:1px 0 0;border-radius:999px;background:var(--fail);cursor:pointer;transition:background-color .12s ease-out}
 .sw input::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .12s ease-out}
-.sw input:checked{background:var(--primary)}
+.sw input:checked{background:var(--ok)}
 .sw input:checked::before{transform:translateX(16px)}
-.sw input:disabled{background:var(--control);cursor:default}
-.sw input:disabled:checked{background:var(--muted)}
+.sw input:disabled{opacity:.45;cursor:default}
 
 /* list field: tags with an input, example patterns, tool picker */
 .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:var(--h);padding:5px 8px;border:1px solid var(--field);border-radius:var(--r-ctl);background:var(--surface);cursor:text}
@@ -436,6 +435,13 @@ const t = (k) => (M[lang] && M[lang][k]) || M.en[k] || k;
 // A placeholder must not pass for a value: it always reads as an example.
 const eg = (v) => t('phEg') + ' ' + v;
 const EXAMPLE_URL = 'https:' + '//my-sap-host:44300';
+// null for an http or https address; a bare host or IP gets its own message, since only the scheme is missing.
+function urlError(v) {
+  let u = null;
+  try { u = new URL(v); } catch (e) { /* not an address */ }
+  if (u && (u.protocol === 'https:' || u.protocol === 'http:')) return null;
+  return { key: v.includes('://') ? 'errUrl' : 'errUrlScheme', ex: EXAMPLE_URL };
+}
 const tf = (k, vars) => { let s = t(k); for (const n of Object.keys(vars || {})) s = s.split('{' + n + '}').join(String(vars[n])); return s; };
 // A path under the user's folder, shown the short way.
 const home = (p) => { const parts = String(p || '').split(String.fromCharCode(92)).join('/').split('/'); return parts[1] === 'Users' || parts[1] === 'home' ? '~/' + parts.slice(3).join('/') : String(p || ''); };
@@ -807,6 +813,15 @@ function helpEl(f) {
   const err = editing.draft.errors[f.key], h = helpText(f);
   return err ? errEl(f, err) : h ? $('p', { class: 'hint', id: fid(f) + '-d' }, h) : null;
 }
+// An error shown while the user is still in the form, in place: a rebuild would move the focus they just gave.
+function showError(f, err) {
+  editing.draft.errors[f.key] = err;
+  const w = document.querySelector('[data-f="' + f.key + '"]');
+  if (!w) return;
+  const inp = w.querySelector('[data-k="in-' + f.key + '"]'), old = document.getElementById(fid(f) + '-d'), el = errEl(f, err);
+  if (inp) { inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', fid(f) + '-d'); }
+  if (old) old.replaceWith(el); else w.append(el);
+}
 // An error goes away on the next change of its field; the help line returns.
 function clearError(f) {
   const d = editing.draft;
@@ -958,7 +973,7 @@ function renderField(f) {
   } else {
     const attrs = { class: 'input mono', id, type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-k': k('in'), 'aria-describedby': did, 'aria-invalid': bad, 'aria-required': isRequired(f) ? 'true' : null, disabled: lock,
       oninput: (ev) => { setValue(f, ev.target.value); paintSummaries(); if (f.key === 'name') for (const p of secretPaint) p(); } };
-    if (f.key === 'url') Object.assign(attrs, { placeholder: eg(EXAMPLE_URL), inputmode: 'url' });
+    if (f.key === 'url') Object.assign(attrs, { placeholder: eg(EXAMPLE_URL), inputmode: 'url', onblur: (ev) => { const v = ev.target.value.trim(), e = v && urlError(v); if (e) showError(f, e); } });
     if (f.key === 'client' || f.type === 'number') attrs.inputmode = 'numeric';
     if (f.key === 'language') attrs.maxlength = '2';
     control = $('input', attrs);
@@ -1235,7 +1250,7 @@ function validate() {
     }
     if (!v) { if (isRequired(f)) bad('errRequired'); continue; }
     if (f.secret) { if (v !== '***' && !REF_RE.test(v) && !KC_RE.test(v) && !hasStore()) bad('errSecret', { ref: refFor(f) }); continue; }
-    if (f.key === 'url') { let u = null; try { u = new URL(v); } catch (e) { /* not an address */ } if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) bad('errUrl', null, EXAMPLE_URL); continue; }
+    if (f.key === 'url') { const e = urlError(v); if (e) bad(e.key, null, e.ex); continue; }
     if (f.type === 'number') {
       const r = RANGE[f.key] || [0, Number.MAX_SAFE_INTEGER], n = Number(v);
       if (!/^[0-9]+$/.test(v) || n < r[0] || n > r[1]) bad('errNumber', { min: r[0], max: r[1] });
@@ -1444,10 +1459,9 @@ function impValidate() {
     else if (!NAME_RE.test(name)) err.name = { key: 'errName' };
     else if (taken.has(name.toLowerCase()) || seen.has(name.toLowerCase())) err.name = { key: 'errNameTaken' };
     seen.add(name.toLowerCase());
-    let u = null;
-    if (url) { try { u = new URL(url); } catch (e) { /* not an address */ } }
     if (!url && r.needsUrl) err.url = { key: 'importNoUrlHint' };
-    else if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) err.url = { key: 'errUrl', ex: EXAMPLE_URL };
+    else if (!url) err.url = { key: 'errUrl', ex: EXAMPLE_URL };
+    else { const e = urlError(url); if (e) err.url = e; }
     if (client && !CLIENT_RE.test(client)) err.client = { key: 'errClient' };
     r.err = err;
     if (Object.keys(err).length) bad.push(r);
@@ -1944,7 +1958,7 @@ function logsScreen(page, r) {
 // ---- Settings (#/settings) -----------------------------------------------------
 // ST: what GET /api/settings answered, what the user changed since (draft, by key), and the last answer to Save.
 const ST = { data: null, loading: false, err: null, draft: {}, hosts: {}, hostChanged: {}, fieldErr: {}, busy: false, saved: false, ask: null, save: null };
-const ST_KIND = { readOnly: 'switch', audit: 'switch', identify: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', maxRows: 'text', maxCallsPerMinute: 'text', exportRoot: 'text', browserPath: 'text', developer: 'switch' };
+const ST_KIND = { readOnly: 'switch', audit: 'switch', identify: 'switch', disabledToolsets: 'list', requestTimeoutSeconds: 'text', maxRows: 'text', maxCallsPerMinute: 'text', exportRoot: 'text', browserPath: 'text', developer: 'switch', autoUpdate: 'switch' };
 const stRow = (key) => ST.data.settings.find((x) => x.key === key);
 const stFixed = (key) => stRow(key).source === 'env';
 const stEditable = () => !!(ST.data && ST.data.editable);
@@ -2097,7 +2111,7 @@ function settingsScreen(page) {
   const exportEg = win ? 'C:' + bs + 'Users' + bs + 'me' + bs + 'sap-exports' : '/Users/me/sap-exports';
   const browserEg = win ? 'C:' + bs + 'Program Files' + bs + 'Google' + bs + 'Chrome' + bs + 'Application' + bs + 'chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   page.append(...banners, head(t('settingsTitle')), $('p', { class: 'sub' }, t('settingsSub')), ...(ST.ask ? [stAsk()] : []),
-    ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d))] : []),
+    ...(d.autostart && d.autostart.supported ? [stSection('sApp', 'sAppText', autoSwitch(d), stSwitch('autoUpdate'))] : []),
     ...((d.hosts || []).some((h) => h.installed) ? [stSection('sHosts', 'sHostsText', $('div', { class: 'frlist' }, d.hosts.filter((h) => h.installed).map((h) => hostSwitch(d, h))))] : []),
     stSection('sSafety', 'sSafetyText', stSwitch('readOnly'), stSwitch('audit'), stSwitch('identify'), stText('maxRows', '1000'), stText('maxCallsPerMinute', '60')),
     stSection('sTools', 'sToolsText', stNote('disabledToolsets'), $('div', { class: 'switches' }, d.toolsets.map(stToolset)), $('p', { class: 'hint' }, t('settingsCoreNote'))),
@@ -2125,7 +2139,7 @@ const abLine = (key, ...value) => $('div', { class: 'abline' }, $('span', { clas
 const abReport = (d) => ['ABAP ADT MCP ' + d.version + (d.build ? ' (' + d.build + ')' : ''), d.os,
   tf('abReportCounts', { systems: d.systems, tools: d.tools.length }), t(d.mcp.running ? 'abReportMcpOn' : 'abReportMcpOff')].join(String.fromCharCode(10));
 function aboutScreen(page) {
-  if (shown !== 'about') { Object.assign(AB, { data: null, err: null, upd: null, updBusy: false, updErr: null, copied: false }); abFetch(); }
+  if (shown !== 'about') { Object.assign(AB, { data: null, err: null, upd: null, updBusy: false, updErr: null, inst: null, copied: false }); abFetch(); }
   const d = AB.data;
   page.append(head(t('aboutTitle')));
   if (!d) {
@@ -2138,8 +2152,16 @@ function aboutScreen(page) {
     try { AB.upd = await api('POST', '/api/about/update'); } catch (e) { if (e.status !== 401) { AB.upd = null; AB.updErr = e.message; } }
     AB.updBusy = false; abDraw();
   } }, AB.updBusy ? icon('spin', 'lamp busy') : icon('refresh'), t('abCheck'));
+  // The installed application installs the new version itself; npx, Docker and a copy run by hand get the download page.
+  const install = $('button', { class: 'btn small primary', type: 'button', 'data-k': 'ab-install', disabled: AB.inst === 'busy', onclick: async () => {
+    AB.inst = 'busy'; AB.updErr = null; abDraw();
+    try { await api('POST', '/api/about/update/install'); AB.inst = 'done'; } catch (e) { if (e.status !== 401) { AB.inst = null; AB.updErr = e.message; } }
+    abDraw();
+  } }, AB.inst === 'busy' ? [icon('spin', 'lamp busy'), t('abInstalling')] : t('abInstall'));
   const result = AB.updErr ? $('span', { class: 'abnote t-fail', role: 'alert' }, AB.updErr)
+    : AB.inst === 'done' ? $('span', { class: 'abnote t-ok', role: 'status' }, icon('ok'), t('abRestarting'))
     : !AB.upd ? null
+    : AB.upd.newer && d.canInstall ? $('span', { class: 'abnote', role: 'status' }, tf('abNewer', { v: AB.upd.latest }), ' ', install)
     : AB.upd.newer ? $('span', { class: 'abnote', role: 'status' }, tf('abNewer', { v: AB.upd.latest }), ' ', $('a', { class: 'learn', href: AB.upd.url, target: '_blank', rel: 'noopener noreferrer' }, t('abGet')))
     : $('span', { class: 'abnote t-ok', role: 'status' }, icon('ok'), t('abUpToDate'));
   page.append($('section', { class: 'card abid' },

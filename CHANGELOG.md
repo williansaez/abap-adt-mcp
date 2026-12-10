@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.2] - 2026-12-10
+
+### Fixed
+
+- **The installed application updates itself.** In About, **Install now** downloads the new version from the GitHub release, checks it against `SHA256SUMS` (on macOS also the Developer ID signature, the team and Gatekeeper), installs it the way the setup program does and opens the console again. Before, the button only opened the download page. The new **Update by itself** switch (Settings, Application; `autoUpdate`, `MCP_AUTO_UPDATE`) downloads new versions in the background and installs them at the next start. The npm package and the Docker image update as before.
+- **Switches show their state in color in the console:** green when on, red when off. A locked switch keeps its color, dimmed. Gray and black were hard to tell apart on some screens.
+- **The system address is checked when you leave the field.** An address typed without `http://` or `https://`, such as an IP address with a port, gets a message that names what is missing, before you save.
+
 ## [3.0.1] - 2026-12-09
 
 ### Fixed
