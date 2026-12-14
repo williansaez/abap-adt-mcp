@@ -3,6 +3,12 @@ import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 
+/** The variables container of a watchpoint, as debuggerChildVariables expects it (SAP dumps on "@WATCHPOINTS.<id>"). */
+function withValuesParent(watchpoints: any): any {
+    const list = Array.isArray(watchpoints) ? watchpoints : [];
+    return list.map((w: any) => (w && w.id !== undefined ? { ...w, valuesParent: `@WATCHPOINTS./sap/bc/adt/debugger/watchpoints/${w.id}` } : w));
+}
+
 export class DebugHandlers extends BaseHandler {
     getTools(): ToolDefinition[] {
         return [
@@ -345,6 +351,54 @@ export class DebugHandlers extends BaseHandler {
                     },
                     required: ['variableName', 'value']
                 }
+            },
+            {
+                name: 'debuggerCreateWatchpoint',
+                description: 'Creates a watchpoint in the attached debug session (after debuggerAttach): the debuggee stops at the next statement that changes the variable, or, with a condition, when the condition becomes true. Then call debuggerStep stepContinue; when it stops, debuggerStackTrace shows where. Read the recent and current value with debuggerChildVariables, parent [valuesParent] from this result (the form is "@WATCHPOINTS./sap/bc/adt/debugger/watchpoints/<id>"; "@WATCHPOINTS.<id>" makes SAP dump and ends the debug session). Watchpoints live only in the current debug session (not for background jobs, which never stop).',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        variableName: {
+                            type: 'string',
+                            description: 'Variable to watch, as the debugger names it, e.g. LV_X, LS_HEAD-STATUS, LT_ITEMS, MO_OBJ->MV_ATTR'
+                        },
+                        condition: {
+                            type: 'string',
+                            description: "Optional ABAP condition; stop only when it is true, e.g. LV_X = 'B' or LINES( LT_ITEMS ) > 2",
+                            optional: true
+                        },
+                        active: {
+                            type: 'boolean',
+                            description: 'Create it active (default true)',
+                            optional: true
+                        }
+                    },
+                    required: ['variableName']
+                }
+            },
+            {
+                name: 'debuggerChangeWatchpoint',
+                description: 'Changes the condition of a watchpoint or (de)activates it, in the attached debug session. id is the watchpoint id (or URI) from debuggerCreateWatchpoint. A new condition replaces the watchpoint: SAP returns a new id, use it (and its valuesParent) from then on; (de)activating keeps the id.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', description: 'Watchpoint id or URI from debuggerCreateWatchpoint' },
+                        condition: { type: 'string', description: 'New condition (empty string clears it)', optional: true },
+                        active: { type: 'boolean', description: 'Activate (true) or deactivate (false)', optional: true }
+                    },
+                    required: ['id']
+                }
+            },
+            {
+                name: 'debuggerDeleteWatchpoint',
+                description: 'Deletes a watchpoint from the attached debug session. SAP also answers success for an id that does not exist, so after a condition change pass the new id.',
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', description: 'Watchpoint id or URI from debuggerCreateWatchpoint' }
+                    },
+                    required: ['id']
+                }
             }
         ];
     }
@@ -377,6 +431,12 @@ export class DebugHandlers extends BaseHandler {
                 return this.handleDebuggerGoToStack(args);
             case 'debuggerSetVariableValue':
                 return this.handleDebuggerSetVariableValue(args);
+            case 'debuggerCreateWatchpoint':
+                return this.handleWatchpoint('create', args);
+            case 'debuggerChangeWatchpoint':
+                return this.handleWatchpoint('change', args);
+            case 'debuggerDeleteWatchpoint':
+                return this.handleWatchpoint('delete', args);
             default:
                 throw new McpError(ErrorCode.MethodNotFound, `Unknown debug tool: ${toolName}`);
         }
@@ -769,6 +829,42 @@ export class DebugHandlers extends BaseHandler {
         } catch (error: any) {
             this.trackRequest(startTime, false);
             throw this.adtFailure(`Failed to set variable value`, error);
+        }
+    }
+
+    /** Watchpoint ids come back as URIs (/sap/bc/adt/debugger/watchpoints/<id>); the API wants the bare id. */
+    private watchpointId(value: any): string {
+        const id = String(value || '').trim();
+        if (!id) throw new McpError(ErrorCode.InvalidParams, 'id is required');
+        const bare = id.replace(/^@WATCHPOINTS\./, '').replace(/^.*\/debugger\/watchpoints\//, '');
+        try { return decodeURIComponent(bare); } catch { return bare; }
+    }
+
+    async handleWatchpoint(action: 'create' | 'change' | 'delete', args: any): Promise<any> {
+        const startTime = performance.now();
+        try {
+            let result: any;
+            if (action === 'create') {
+                const variableName = String(args.variableName || '').trim();
+                if (!variableName) throw new McpError(ErrorCode.InvalidParams, 'variableName is required');
+                const watchpoints = withValuesParent(await this.adtclient.debuggerCreateWatchpoint(variableName.toUpperCase(), args.condition ?? '', args.active ?? true));
+                result = {
+                    watchpoints,
+                    next: 'debuggerStep stepContinue: the debuggee stops where the value changes (or the condition becomes true); debuggerDeleteWatchpoint when done.',
+                };
+            } else if (action === 'change') {
+                result = { watchpoints: withValuesParent(await this.adtclient.debuggerChangeWatchpoint(this.watchpointId(args.id), args.condition, args.active)) };
+            } else {
+                const id = this.watchpointId(args.id);
+                await this.adtclient.debuggerDeleteWatchpoint(id);
+                result = { deleted: id };
+            }
+            this.trackRequest(startTime, true);
+            return { content: [{ type: 'text', text: JSON.stringify({ status: 'success', ...result }) }] };
+        } catch (error: any) {
+            this.trackRequest(startTime, false);
+            if (error instanceof McpError) throw error;
+            throw this.adtFailure(`Failed to ${action} watchpoint`, error);
         }
     }
 }

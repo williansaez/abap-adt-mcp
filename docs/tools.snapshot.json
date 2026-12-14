@@ -1,6 +1,6 @@
 {
-  "version": "3.0.2",
-  "count": 194,
+  "version": "3.0.3",
+  "count": 197,
   "toolsets": {
     "core": [
       "login",
@@ -215,7 +215,10 @@
       "debuggerChildVariables",
       "debuggerStep",
       "debuggerGoToStack",
-      "debuggerSetVariableValue"
+      "debuggerSetVariableValue",
+      "debuggerCreateWatchpoint",
+      "debuggerChangeWatchpoint",
+      "debuggerDeleteWatchpoint"
     ],
     "traces": [
       "tracesList",
@@ -1939,6 +1942,46 @@
       "params": [
         "variableName",
         "value"
+      ]
+    },
+    {
+      "name": "debuggerCreateWatchpoint",
+      "toolset": "debugger",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "variableName"
+      ],
+      "params": [
+        "variableName",
+        "condition",
+        "active"
+      ]
+    },
+    {
+      "name": "debuggerChangeWatchpoint",
+      "toolset": "debugger",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "id"
+      ],
+      "params": [
+        "id",
+        "condition",
+        "active"
+      ]
+    },
+    {
+      "name": "debuggerDeleteWatchpoint",
+      "toolset": "debugger",
+      "readOnly": false,
+      "destructive": false,
+      "required": [
+        "id"
+      ],
+      "params": [
+        "id"
       ]
     },
     {

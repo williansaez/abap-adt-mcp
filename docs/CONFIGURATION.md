@@ -531,7 +531,7 @@ Snippets and class runs can read any table the SAP user may read, which is why t
 
 ## 4. Toolsets
 
-Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (194 tools in total):
+Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publishing fewer of them keeps the tool schemas from consuming the chat's context window. The numbers below come from [docs/TOOLS.md](TOOLS.md), which is generated from the live `tools/list` response (197 tools in total):
 
 | Toolset | Tools | Contents | In `focused` |
 |---|---|---|---|
@@ -549,10 +549,10 @@ Tools are grouped into 16 toolsets (`TOOLSETS` in `src/toolManifest.ts`). Publis
 | `rap` | 10 | RAP generator | no |
 | `services` | 10 | OData service bindings, IAM apps and business catalogs (S/4HANA Cloud) | no |
 | `git` | 10 | abapGit repositories | no |
-| `debugger` | 13 | ADT debugger | no |
+| `debugger` | 16 | ADT debugger | no |
 | `traces` | 9 | ABAP runtime traces | no |
 
-Presets: `all` (default, 194 tools) and `focused` (`core` plus the eight toolsets marked yes, 127 tools).
+Presets: `all` (default, 197 tools) and `focused` (`core` plus the eight toolsets marked yes, 127 tools).
 
 `MCP_TOOLSETS` takes either one preset name or a comma-separated list of toolset names; a preset mixed into a list is an error, because `all` and `focused` are not toolset names. `MCP_DISABLED_TOOLSETS` removes toolsets from whatever was selected. `core` is always on: listing it in `MCP_DISABLED_TOOLSETS` has no effect. Unknown names fail at startup with `MCP_TOOLSETS names unknown toolset(s): debuger. Valid: core, source, ...; presets: all, focused`, so a typo cannot silently hide tools. When fewer than all toolsets are active the server logs `Active toolsets: ... (N tools)` on stderr, and `healthcheck` and `listSystems` report `activeToolsets`.
 
@@ -850,7 +850,7 @@ docker run -d --name abap-adt-mcp \
   -e ECC_PASSWORD \
   -e MCP_HTTP_PORT=2236 -e MCP_HTTP_HOST=0.0.0.0 -e MCP_HTTP_TOKEN="$(openssl rand -hex 32)" \
   -p 127.0.0.1:2236:2236 \
-  ghcr.io/williansaez/abap-adt-mcp:v3.0.2
+  ghcr.io/williansaez/abap-adt-mcp:v3.0.3
 ```
 
 `MCP_HTTP_HOST=0.0.0.0` is needed because the default loopback bind is unreachable through the published port; `-p 127.0.0.1:2236:2236` keeps the port off the network, and the reverse proxy of the previous section points at `127.0.0.1:2236` as before. Without `MCP_HTTP_PORT` the container speaks stdio (`docker run -i`), which is how a desktop host would start it.
@@ -901,7 +901,7 @@ The server key `abap-adt-mcp` is the prefix of every tool name in Claude Code (`
   "mcpServers": {
     "abap-adt-mcp": {
       "command": "npx",
-      "args": ["-y", "abap-adt-mcp@3.0.2"],
+      "args": ["-y", "abap-adt-mcp@3.0.3"],
       "env": {
         "SAP_SYSTEMS_FILE": "/Users/me/.abap-adt-mcp/systems.json",
         "MCP_TOOLSETS": "focused",
@@ -928,7 +928,7 @@ If the host cannot find `npx` (`spawn npx ENOENT` in its log), put the absolute 
 export ECC_PASSWORD="$(security find-generic-password -s abap-adt-mcp-ECC -w)"
 export SAP_SYSTEMS_FILE="$HOME/.abap-adt-mcp/systems.json"
 export MCP_TOOLSETS=focused
-exec npx -y abap-adt-mcp@3.0.2
+exec npx -y abap-adt-mcp@3.0.3
 ```
 
 `sso` entries need none of this, which is one more reason they are the default for S/4HANA Cloud.
@@ -966,7 +966,7 @@ Or a project `.mcp.json` with the same `mcpServers` object as above. The reposit
                "-v", "/Users/me/.abap-adt-mcp/systems.json:/config/systems.json:ro",
                "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
                "-e", "ECC_PASSWORD",
-               "ghcr.io/williansaez/abap-adt-mcp:v3.0.2"],
+               "ghcr.io/williansaez/abap-adt-mcp:v3.0.3"],
       "env": { "ECC_PASSWORD": "..." }
     }
   }
