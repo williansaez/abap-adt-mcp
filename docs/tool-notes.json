@@ -1484,7 +1484,7 @@
   "tracesCreateConfiguration": {
     "when": "Create a trace request after `tracesSetParameters`: one `config` object with `description`, `traceUser`, `traceClient`, `processType` (`HTTP`, `DIALOG`, `RFC`, `BATCH`, `SHARED_OBJECTS_AREA`, `ANY`), `objectType` (`FUNCTION_MODULE`, `URL`, `TRANSACTION`, `REPORT`, `SHARED_OBJECTS_AREA`, `ANY`), `expires`, `maximalExecutions`, `parametersId` and optional `server` (`*` for all, the default).",
     "returns": "`{status, result: TraceRequestList {title, contributorName, contributorRole, requests: [...]}}` including the new request.",
-    "pitfalls": "Same object-not-string caveat as `tracesSetParameters` (a JSON string fails with a TypeError on `processType` before any call); an `objectType` that is not valid for the `processType` is rejected by the library before any call (`traceProcessObjects`). Delete the request with `tracesDeleteConfiguration` once done, otherwise it keeps tracing executions for that user.",
+    "pitfalls": "`config` may be JSON text or an object; `parametersId` is required. On SSO or OAuth destinations pass `traceUser`: the session has no SAP user name of its own and the request is refused without it. An `objectType` that is not valid for the `processType` is rejected by the library before any call (`traceProcessObjects`). Delete the request with `tracesDeleteConfiguration` once done, otherwise it keeps tracing executions for that user.",
     "seeAlso": [
       "tracesSetParameters",
       "tracesListRequests",
@@ -1555,7 +1555,7 @@
   "tracesSetParameters": {
     "when": "Define what a new trace records (`allProceduralUnits`, `allMiscAbapStatements`, `allInternalTableEvents`, `allDynproEvents`, `allDbEvents`, `sqlTrace`, `withRfcTracing`, `allSystemKernelEvents`, `aggregate`, `explicitOnOff`, `description`, `maxSizeForTraceFile`, `maxTimeForTracing`) before `tracesCreateConfiguration`.",
     "returns": "`{status, result: the parameters URI SAP returns in its Location header}`; that value is the `parametersId` of `tracesCreateConfiguration`. 'trace configuration not set' means SAP answered without a Location.",
-    "pitfalls": "The handler forwards `parameters` unparsed and the library serializes it field by field into XML, so a JSON string yields a document full of `undefined`: pass an object with all thirteen fields.",
+    "pitfalls": "`parameters` may be JSON text or an object; omitted fields take the defaults listed in the parameter description. Text that is not a JSON object is refused before any call.",
     "seeAlso": [
       "tracesCreateConfiguration",
       "tracesListRequests"

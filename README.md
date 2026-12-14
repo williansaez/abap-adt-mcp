@@ -9,12 +9,12 @@ English · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Deutsch](docs/i1
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MCP Registry](https://img.shields.io/badge/MCP%20registry-listed-informational)](https://registry.modelcontextprotocol.io/?search=abap-adt-mcp)
 
-abap-adt-mcp is now a Mac and Windows application that puts your AI agent to work in your SAP systems. Add your systems in the app, sign in through the browser and set the write policy: you decide what the agent may change. An audit log of every call, a trace of the requests to SAP, and **194 tools**, from source code to transport.
+abap-adt-mcp is now a Mac and Windows application that puts your AI agent to work in your SAP systems. Add your systems in the app, sign in through the browser and set the write policy: you decide what the agent may change. An audit log of every call, a trace of the requests to SAP, and **197 tools**, from source code to transport.
 
 ![The console editing a SAP system: a read-only switch, the packages and transports the agent may use, table data access and blocked tables](docs/media/console/en-policy.png)
 
 - **Installed in minutes.** Download, open, connect your tool with a switch. No Node, no administrator, no file to edit.
-- **194 tools.** Ask in one sentence and get a complete process, from code to the released transport request.
+- **197 tools.** Ask in one sentence and get a complete process, from code to the released transport request.
 - **What you do in Eclipse, the agent does for you.** The same ADT services, on S/4HANA Cloud and on-premise, now in an application that is simpler to use.
 - **New: complete flows, without opening Eclipse.** The RAP generator from start to finish, a Custom Business Configuration from the generator to the app, and application jobs created and filled in one request.
 
@@ -98,7 +98,7 @@ Production and on-prem systems come in [step 4](#4-add-production-and-on-prem-sy
 
 ### 2. Register the server in your host
 
-The package is on npm as [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` fetches it. Claude Desktop, no terminal: first block. Claude Code: one command. VS Code, Cursor and others: pointer below. Every entry passes the server two settings: `SAP_SYSTEMS_FILE` (where `systems.json` is) and `MCP_TOOLSETS=focused`, which publishes the 127 everyday development tools instead of all 194 so the tool schemas do not eat the chat's context (drop it when you need the debugger, traces, abapGit, RAP or refactoring).
+The package is on npm as [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` fetches it. Claude Desktop, no terminal: first block. Claude Code: one command. VS Code, Cursor and others: pointer below. Every entry passes the server two settings: `SAP_SYSTEMS_FILE` (where `systems.json` is) and `MCP_TOOLSETS=focused`, which publishes the 127 everyday development tools instead of all 197 so the tool schemas do not eat the chat's context (drop it when you need the debugger, traces, abapGit, RAP or refactoring).
 
 **Claude Desktop**, no terminal needed. The switch in the [application](#install-the-application) writes this entry for you; by hand:
 
@@ -334,7 +334,7 @@ Names in **bold** carry `destructiveHint: true` (27 tools): they overwrite, dele
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
 | `runtime` (7)<br>Runtime errors & logpoints | `feeds`, `dumps`, `dumpDetails`, `logpoints`, `logpointCreate`, `logpointLogs`, **`logpointDelete`** |
 
-**Only with `MCP_TOOLSETS=all` or by toolset name (67 tools)**
+**Only with `MCP_TOOLSETS=all` or by toolset name (70 tools)**
 
 | Toolset | Tools |
 |---|---|
@@ -343,7 +343,7 @@ Names in **bold** carry `destructiveHint: true` (27 tools): they overwrite, dele
 | `rap` (10)<br>RAP generation | `rapGenList`, `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenRun`, `rapGenPublishService` |
 | `services` (10)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `fioriPreviewUrl`, `bindingDetails`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, **`setIamObjectContent`**, `publishIamObject` |
 | `git` (10)<br>abapGit | `gitRepos`, `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, **`gitUnlinkRepo`**, `stageRepo`, **`pushRepo`**, `checkRepo`, `remoteRepoInfo`, `switchRepoBranch` |
-| `debugger` (13)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`** |
+| `debugger` (16)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`**, `debuggerCreateWatchpoint`, `debuggerChangeWatchpoint`, `debuggerDeleteWatchpoint` |
 | `traces` (9)<br>Traces | `tracesList`, `tracesListRequests`, `tracesHitList`, `tracesDbAccess`, `tracesStatements`, `tracesSetParameters`, `tracesCreateConfiguration`, **`tracesDeleteConfiguration`**, **`tracesDelete`** |
 <!-- toolsets:end -->
 
@@ -423,6 +423,7 @@ This server grows with the people who run it against real landscapes and send ba
 
 - [João Gementi](https://github.com/JoaoVTGementi) contributed the headless `sso2` mode: a named on-prem user who already authenticates through SNC connects without a browser and without a stored password. João also tightened the cookie client, which now refuses any request that would carry the SAP session off its configured origin.
 - [Harusakii](https://github.com/Harusakii) fixed the tool calls that hung forever after the machine was locked or asleep (request timeouts, idle sockets closed, suspend detection). Harusakii also fixed the stateful session that SAP had ended: until then every later call failed with 400 until a restart.
+- [firmpotsawat](https://github.com/firmpotsawat) traced why dynamic logpoints failed on executable programs and why their logs read empty, made the trace configuration tools use their input, and added the watchpoint tools, all checked against a live system ([#130](https://github.com/williansaez/abap-adt-mcp/issues/130)).
 - [Alexandre Leite](https://github.com/Dregus) reported the Secure Login Client scenario that opened milestone 2.1.0 and tested the on-prem authentication paths.
 - [Marcello Urbani](https://github.com/marcellourbani) wrote [abap-adt-api](https://github.com/marcellourbani/abap-adt-api), the library this server uses to talk to ADT.
 - The original `mcp-abap-abap-adt-api` server by [mario-andreschak](https://github.com/mario-andreschak) is where this project started.

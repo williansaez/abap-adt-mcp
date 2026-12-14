@@ -35,6 +35,16 @@ describe('LogpointHandlers', () => {
     expect(JSON.parse(res.content[0].text).location).toBe('/sap/bc/adt/dlp/logpoints/ABC');
   });
 
+  it('uses an executable program itself as main program, sends state A and no empty include type', async () => {
+    const c = client();
+    await new LogpointHandlers(c).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/programs/programs/zdemo_prog/source/main', line: 30, subKey: 'SY-DBCNT', users: 'dev1' });
+    const body = c.createLogpoint.mock.calls[0][0];
+    expect(c.mainPrograms).not.toHaveBeenCalled();
+    expect(body.location.mainProgram).toEqual({ uri: '/sap/bc/adt/programs/programs/zdemo_prog', type: 'PROG/P', name: 'ZDEMO_PROG' });
+    expect(body.location.includePosition).toEqual({ uri: '/sap/bc/adt/programs/programs/zdemo_prog/source/main#start=30,0', name: 'ZDEMO_PROG' });
+    expect(body.activation.state).toBe('A');
+  });
+
   it('asks SAP for the main program of a program include', async () => {
     const c = client();
     await new LogpointHandlers(c).handle('logpointCreate', { objectSourceUrl: '/sap/bc/adt/programs/includes/zinc/source/main', line: 3, type: 'StackTrace', users: 'dev1' });
@@ -48,8 +58,23 @@ describe('LogpointHandlers', () => {
     await expect(h.handle('logpointCreate', { objectSourceUrl: '/x/source/main', line: 0, subKey: 'A' })).rejects.toThrow(/line/);
   });
 
-  it('reads keys and their logged values', async () => {
-    const res = await new LogpointHandlers(client()).handle('logpointLogs', { location: '/sap/bc/adt/dlp/logpoints/ABC' });
-    expect(JSON.parse(res.content[0].text).entries).toEqual([{ key: 'K1', calls: 2, lastCall: 't', fields: [{ name: 'LV_X', kind: 'E', values: ['42'] }] }]);
+  it('collects server logs first, then reads keys and their logged values', async () => {
+    const c = client();
+    c.getLogServers = jest.fn(async () => ['srv_00']);
+    c.getLogKeys = jest.fn(async () => [{ value: 'K1', calls: 2, lastCall: 't', generatedAt: 't', links: [{ rel: 'http://www.sap.com/adt/relations/dlp/logfields', href: '/x' }] }]);
+    const res = await new LogpointHandlers(c).handle('logpointLogs', { location: '/sap/bc/adt/dlp/logpoints/ABC' });
+    const out = JSON.parse(res.content[0].text);
+    expect(c.getLogServers.mock.invocationCallOrder[0]).toBeLessThan(c.getLogKeys.mock.invocationCallOrder[0]);
+    expect(out.collectedServers).toEqual(['srv_00']);
+    expect(out.entries).toEqual([{ key: 'K1', calls: 2, lastCall: 't', fields: [{ name: 'LV_X', kind: 'E', values: ['42'] }] }]);
+  });
+
+  it('returns SimpleVariable keys without a log-fields link, and still reads when collection fails', async () => {
+    const c = client();
+    c.getLogServers = jest.fn(async () => { throw new Error('no auth'); });
+    c.getLogKeys = jest.fn(async () => [{ value: 3, calls: 2, lastCall: 't', generatedAt: 't', links: [] }]);
+    const out = JSON.parse((await new LogpointHandlers(c).handle('logpointLogs', { location: 'L' })).content[0].text);
+    expect(c.getLogPointLogs).not.toHaveBeenCalled();
+    expect(out.entries).toEqual([{ key: 3, calls: 2, lastCall: 't', fields: [] }]);
   });
 });

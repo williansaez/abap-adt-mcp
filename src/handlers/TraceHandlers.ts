@@ -3,6 +3,49 @@ import { BaseHandler } from './BaseHandler.js';
 import type { ToolDefinition } from '../types/tools.js';
 import { SAFE_OUTPUT_CHARS, shrinkToFit } from '../lib/responseSizing.js';
 
+const TRACE_PARAMETER_DEFAULTS = {
+    allMiscAbapStatements: false, allProceduralUnits: true, allInternalTableEvents: false, allDynproEvents: false,
+    description: 'MCP trace', aggregate: true, explicitOnOff: false, withRfcTracing: true, allSystemKernelEvents: false,
+    sqlTrace: true, allDbEvents: true, maxSizeForTraceFile: 30720, maxTimeForTracing: 1800,
+};
+
+/** MCP clients send these arguments as JSON text; abap-adt-api needs objects (it read fields of a string before). */
+function jsonArg(value: any, name: string): Record<string, any> {
+    if (value && typeof value === 'object') return value;
+    if (typeof value !== 'string' || !value.trim()) return {};
+    try {
+        const parsed = JSON.parse(value);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch { /* reported below */ }
+    throw new McpError(ErrorCode.InvalidParams, `${name} must be a JSON object`);
+}
+
+export function traceParameters(value: any) {
+    return { ...TRACE_PARAMETER_DEFAULTS, ...jsonArg(value, 'parameters') };
+}
+
+export function traceConfig(value: any, client: { username?: string; client?: string }) {
+    const c = jsonArg(value, 'config');
+    if (!c.parametersId) throw new McpError(ErrorCode.InvalidParams, 'config.parametersId is required: call tracesSetParameters first and pass the URI it returns');
+    const processType = String(c.processType || 'ANY').toUpperCase();
+    const objectType = String(c.objectType || 'ANY').toUpperCase();
+    // SSO/OAuth sessions carry a placeholder user name: a trace for it would never record anything.
+    const traceUser = String(c.traceUser || client.username || '').toUpperCase();
+    if (!traceUser || ['SSO', 'SSO2', 'OAUTH', 'BROWSER'].includes(traceUser)) throw new McpError(ErrorCode.InvalidParams, 'config.traceUser is required: this session has no SAP user name of its own (pass the SAP user to trace)');
+    const expires = c.expires ? new Date(c.expires) : new Date(Date.now() + 3600_000);
+    if (isNaN(expires.getTime())) throw new McpError(ErrorCode.InvalidParams, 'config.expires must be an ISO date/time');
+    return {
+        ...c,
+        processType, objectType,
+        traceUser,
+        traceClient: String(c.traceClient || client.client || ''),
+        description: c.description || `MCP ${processType} ${objectType}`,
+        maximalExecutions: Number(c.maximalExecutions) || 1,
+        expires: expires.toISOString(),
+        server: c.server || '*',
+    } as any;
+}
+
 export class TraceHandlers extends BaseHandler {
     getTools(): ToolDefinition[] {
         return [
@@ -129,7 +172,7 @@ export class TraceHandlers extends BaseHandler {
                     properties: {
                         parameters: {
                             type: 'string',
-                            description: 'The trace parameters.'
+                            description: 'JSON object (string or object) with the SAT trace parameters; omitted keys use defaults: {"description":"MCP trace","allProceduralUnits":true,"sqlTrace":true,"allDbEvents":true,"allMiscAbapStatements":false,"allInternalTableEvents":false,"allDynproEvents":false,"aggregate":true,"explicitOnOff":false,"withRfcTracing":true,"allSystemKernelEvents":false,"maxSizeForTraceFile":30720,"maxTimeForTracing":1800}. Returns the parametersId (URI) for tracesCreateConfiguration.'
                         }
                     },
                     required: ['parameters']
@@ -143,7 +186,7 @@ export class TraceHandlers extends BaseHandler {
                     properties: {
                         config: {
                             type: 'string',
-                            description: 'The trace configuration.'
+                            description: 'JSON object (string or object): {"parametersId": "<URI from tracesSetParameters>", "processType": "BATCH"|"DIALOG"|"HTTP"|"RFC"|"SHARED_OBJECTS_AREA"|"ANY", "objectType": "REPORT"|"TRANSACTION"|"URL"|"FUNCTION_MODULE"|"SHARED_OBJECTS_AREA"|"ANY", "traceUser": "<SAP user, default logged-on user>", "traceClient": "<default connected client>", "description": "...", "maximalExecutions": 1, "expires": "<ISO time, default now+1h>", "server": "*"}. Allowed pairs: BATCH→REPORT, DIALOG→TRANSACTION|REPORT, HTTP→URL, RFC→FUNCTION_MODULE, ANY→any. A background job is traced with processType BATCH + objectType REPORT; read the result with tracesList / tracesHitList / tracesDbAccess, then tracesDeleteConfiguration.'
                         }
                     },
                     required: ['config']
@@ -412,7 +455,7 @@ export class TraceHandlers extends BaseHandler {
     async handleTracesSetParameters(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const result = await this.adtclient.tracesSetParameters(args.parameters);
+            const result = await this.adtclient.tracesSetParameters(traceParameters(args.parameters));
             this.trackRequest(startTime, true);
             return {
                 content: [
@@ -427,6 +470,7 @@ export class TraceHandlers extends BaseHandler {
             };
         } catch (error: any) {
             this.trackRequest(startTime, false);
+            if (error instanceof McpError) throw error;
             throw this.adtFailure(`Failed to set trace parameters`, error);
         }
     }
@@ -434,7 +478,7 @@ export class TraceHandlers extends BaseHandler {
     async handleTracesCreateConfiguration(args: any): Promise<any> {
         const startTime = performance.now();
         try {
-            const result = await this.adtclient.tracesCreateConfiguration(args.config);
+            const result = await this.adtclient.tracesCreateConfiguration(traceConfig(args.config, this.adtclient as any));
             this.trackRequest(startTime, true);
             return {
                 content: [
@@ -449,6 +493,7 @@ export class TraceHandlers extends BaseHandler {
             };
         } catch (error: any) {
             this.trackRequest(startTime, false);
+            if (error instanceof McpError) throw error;
             throw this.adtFailure(`Failed to create trace configuration`, error);
         }
     }

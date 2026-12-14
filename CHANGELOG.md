@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.0.3] - 2026-12-14
+
+### Added
+
+- **Watchpoints in the debugger:** `debuggerCreateWatchpoint`, `debuggerChangeWatchpoint` and `debuggerDeleteWatchpoint` (toolset `debugger`). In an attached debug session the program stops at the statement that changes a variable, or when a condition on it becomes true. The result carries `valuesParent`, which `debuggerChildVariables` reads for the recent and the current value. A new condition replaces the watchpoint and returns a new id. Tool counts are now 197 with `all` and 127 with `focused`.
+
+### Fixed
+
+- **`logpointCreate` works on executable programs and no longer makes SAP dump.** The source of an executable program is now its own main program, as for classes, instead of an `.../mainprograms` lookup that answers 404 for a program. The request no longer sends an empty object type and now sends the activation state, which SAP requires. Before, both made `/sap/bc/adt/dlp/logpoints` answer 500 with a short dump, on programs and on classes.
+- **`logpointLogs` shows calls right after the program ran.** Logs stay in each application server's memory until they are collected, so the tool now collects them first, as ADT in Eclipse does on refresh. Keys of a `SimpleVariable` logpoint, which carry no logged fields, no longer fail the call.
+- **`tracesSetParameters` and `tracesCreateConfiguration` use their input.** Both took the JSON text as it came and passed it on unparsed, so every call failed or sent empty values. They now accept a JSON object, as text or as an object, and fill the defaults listed in the parameter description. `parametersId` is required, and on SSO or OAuth destinations so is `traceUser`. A trace of a background job is `processType` `BATCH` with `objectType` `REPORT`.
+
+Contributed by [firmpotsawat](https://github.com/firmpotsawat) in [#130](https://github.com/williansaez/abap-adt-mcp/issues/130).
+
 ## [3.0.2] - 2026-12-10
 
 ### Fixed

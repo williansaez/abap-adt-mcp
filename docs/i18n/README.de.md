@@ -9,12 +9,12 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 [![MCP Registry](https://img.shields.io/badge/MCP%20registry-listed-informational)](https://registry.modelcontextprotocol.io/?search=abap-adt-mcp)
 
-abap-adt-mcp ist jetzt eine Anwendung für Mac und Windows, die Ihren KI-Agenten in Ihren SAP-Systemen arbeiten lässt. Sie legen die Systeme in der Anwendung an, melden sich im Browser an und bestimmen die Schreibrichtlinie: Was der Agent ändern darf, entscheiden Sie. Ein Audit-Protokoll jedes Aufrufs, ein Trace der Anfragen an SAP und **194 Tools**, vom Quelltext bis zum Transport.
+abap-adt-mcp ist jetzt eine Anwendung für Mac und Windows, die Ihren KI-Agenten in Ihren SAP-Systemen arbeiten lässt. Sie legen die Systeme in der Anwendung an, melden sich im Browser an und bestimmen die Schreibrichtlinie: Was der Agent ändern darf, entscheiden Sie. Ein Audit-Protokoll jedes Aufrufs, ein Trace der Anfragen an SAP und **197 Tools**, vom Quelltext bis zum Transport.
 
 ![Die Konsole beim Bearbeiten eines SAP-Systems: der Schalter für Nur-Lesen, die Pakete und Transporte, die der Agent verwenden darf, der Zugriff auf Tabellendaten und die gesperrten Tabellen](../../docs/media/console/en-policy.png)
 
 - **In Minuten installiert.** Herunterladen, öffnen, Werkzeug per Schalter verbinden. Ohne Node, ohne Administrator, ohne Datei zu bearbeiten.
-- **194 Tools.** Ein Satz genügt für einen vollständigen Ablauf, vom Code bis zum freigegebenen Transportauftrag.
+- **197 Tools.** Ein Satz genügt für einen vollständigen Ablauf, vom Code bis zum freigegebenen Transportauftrag.
 - **Was Sie in Eclipse tun, erledigt der Agent für Sie.** Dieselben ADT-Dienste, in S/4HANA Cloud und On-Premise, jetzt in einer Anwendung, die einfacher zu bedienen ist.
 - **Neu: vollständige Abläufe, ohne Eclipse zu öffnen.** Der RAP-Generator von Anfang bis Ende, eine Custom Business Configuration vom Generator bis zur App, und Anwendungsjobs in einer Anfrage angelegt und befüllt.
 
@@ -98,7 +98,7 @@ Produktiv- und On-Premise-Systeme kommen in [Schritt 4](#4-produktiv--und-on-pre
 
 ### 2. Registrieren Sie den Server in Ihrem Host
 
-Das Paket liegt auf npm als [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` holt es. Claude Desktop, ohne Terminal: erster Block. Claude Code: ein Befehl. VS Code, Cursor und andere: Verweis unten. Jeder Eintrag übergibt dem Server zwei Einstellungen: `SAP_SYSTEMS_FILE` (wo `systems.json` liegt) und `MCP_TOOLSETS=focused`, das die 127 Entwicklungs-Tools für den Alltag statt aller 194 veröffentlicht, damit die Tool-Schemata den Kontext des Chats nicht aufbrauchen (weglassen, wenn Sie Debugger, Traces, abapGit, RAP oder Refactoring brauchen).
+Das Paket liegt auf npm als [`abap-adt-mcp`](https://www.npmjs.com/package/abap-adt-mcp); `npx` holt es. Claude Desktop, ohne Terminal: erster Block. Claude Code: ein Befehl. VS Code, Cursor und andere: Verweis unten. Jeder Eintrag übergibt dem Server zwei Einstellungen: `SAP_SYSTEMS_FILE` (wo `systems.json` liegt) und `MCP_TOOLSETS=focused`, das die 127 Entwicklungs-Tools für den Alltag statt aller 197 veröffentlicht, damit die Tool-Schemata den Kontext des Chats nicht aufbrauchen (weglassen, wenn Sie Debugger, Traces, abapGit, RAP oder Refactoring brauchen).
 
 **Claude Desktop**, ohne Terminal. Der Schalter in der [Anwendung](#die-anwendung-installieren) schreibt diesen Eintrag für Sie; von Hand:
 
@@ -334,7 +334,7 @@ Namen in **Fettschrift** tragen `destructiveHint: true` (27 Tools): sie übersch
 | `data` (10)<br>Data access & DDIC | `annotationDefinitions`, `ddicElement`, `ddicRepositoryAccess`, `packageSearchHelp`, `getDomainProperties`, **`setDomainProperties`**, `getDataElementProperties`, **`setDataElementProperties`**, `tableContents`, `runQuery` |
 | `runtime` (7)<br>Runtime errors & logpoints | `feeds`, `dumps`, `dumpDetails`, `logpoints`, `logpointCreate`, `logpointLogs`, **`logpointDelete`** |
 
-**Nur mit `MCP_TOOLSETS=all` oder über den Toolset-Namen (67 Tools)**
+**Nur mit `MCP_TOOLSETS=all` oder über den Toolset-Namen (70 Tools)**
 
 | Toolset | Tools |
 |---|---|
@@ -343,7 +343,7 @@ Namen in **Fettschrift** tragen `destructiveHint: true` (27 Tools): sie übersch
 | `rap` (10)<br>RAP generation | `rapGenList`, `rapGenIsAvailable`, `rapGenGetSchema`, `rapGenGetContent`, `rapGenValidateInitial`, `rapGenValidateContent`, `rapGenPreview`, `rapGenGenerate`, `rapGenRun`, `rapGenPublishService` |
 | `services` (10)<br>Business services | `publishServiceBinding`, **`unPublishServiceBinding`**, `fetchServiceDetails`, `fioriPreviewUrl`, `bindingDetails`, `iamServiceDetail`, `iamPublishStatus`, `createIamObject`, **`setIamObjectContent`**, `publishIamObject` |
 | `git` (10)<br>abapGit | `gitRepos`, `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, **`gitUnlinkRepo`**, `stageRepo`, **`pushRepo`**, `checkRepo`, `remoteRepoInfo`, `switchRepoBranch` |
-| `debugger` (13)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`** |
+| `debugger` (16)<br>Debugger | `debuggerListeners`, `debuggerListen`, `debuggerDeleteListener`, `debuggerSetBreakpoints`, `debuggerDeleteBreakpoints`, `debuggerAttach`, `debuggerSaveSettings`, `debuggerStackTrace`, `debuggerVariables`, `debuggerChildVariables`, `debuggerStep`, `debuggerGoToStack`, **`debuggerSetVariableValue`**, `debuggerCreateWatchpoint`, `debuggerChangeWatchpoint`, `debuggerDeleteWatchpoint` |
 | `traces` (9)<br>Traces | `tracesList`, `tracesListRequests`, `tracesHitList`, `tracesDbAccess`, `tracesStatements`, `tracesSetParameters`, `tracesCreateConfiguration`, **`tracesDeleteConfiguration`**, **`tracesDelete`** |
 <!-- toolsets:end -->
 
@@ -423,6 +423,7 @@ Dieser Server wächst mit den Menschen, die ihn in echten Systemlandschaften bet
 
 - [João Gementi](https://github.com/JoaoVTGementi) hat den Modus `sso2` ohne Browser beigetragen: Ein benannter On-Premise-Benutzer, der sich bereits über SNC authentifiziert, verbindet sich ohne Browser und ohne gespeichertes Kennwort. João hat außerdem den Cookie-Client gehärtet, der nun jede Anfrage ablehnt, die die SAP-Sitzung aus ihrem konfigurierten Origin heraustragen würde.
 - [Harusakii](https://github.com/Harusakii) hat die Tool-Aufrufe behoben, die nach dem Sperren oder Ruhezustand des Rechners für immer hingen (Zeitlimit für Anfragen, Schließen ungenutzter Sockets, Erkennung des Ruhezustands). Harusakii hat außerdem die vom SAP-System beendete zustandsbehaftete Sitzung behoben: Bis dahin scheiterte jeder weitere Aufruf mit 400, bis zum Neustart.
+- [firmpotsawat](https://github.com/firmpotsawat) hat ermittelt, warum dynamische Logpoints in ausführbaren Programmen scheiterten und warum ihre Protokolle leer blieben, hat die Tools zur Trace-Konfiguration ihre Eingabe verwenden lassen und die Watchpoint-Tools hinzugefügt, alles an einem echten System geprüft ([#130](https://github.com/williansaez/abap-adt-mcp/issues/130)).
 - [Alexandre Leite](https://github.com/Dregus) hat das Secure-Login-Client-Szenario gemeldet, das den Meilenstein 2.1.0 eröffnet hat, und die On-Premise-Authentifizierungswege getestet.
 - [Marcello Urbani](https://github.com/marcellourbani) schrieb [abap-adt-api](https://github.com/marcellourbani/abap-adt-api), die Bibliothek, über die dieser Server mit ADT spricht.
 - Der ursprüngliche Server `mcp-abap-abap-adt-api` von [mario-andreschak](https://github.com/mario-andreschak) ist der Ausgangspunkt dieses Projekts.

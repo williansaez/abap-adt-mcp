@@ -47,7 +47,7 @@ export const TOOL_ROUTES: Record<HandlerKey, string[]> = {
   debug: ['debuggerListeners', 'debuggerListen', 'debuggerDeleteListener', 'debuggerSetBreakpoints',
     'debuggerDeleteBreakpoints', 'debuggerAttach', 'debuggerSaveSettings', 'debuggerStackTrace',
     'debuggerVariables', 'debuggerChildVariables', 'debuggerStep', 'debuggerGoToStack',
-    'debuggerSetVariableValue'],
+    'debuggerSetVariableValue', 'debuggerCreateWatchpoint', 'debuggerChangeWatchpoint', 'debuggerDeleteWatchpoint'],
   rename: ['renameEvaluate', 'renamePreview', 'renameExecute'],
   atc: ['atcCustomizing', 'atcCheckVariant', 'createAtcRun', 'atcWorklists', 'atcUsers',
     'atcExemptProposal', 'atcRequestExemption', 'isProposalMessage', 'atcContactUri', 'atcChangeContact',

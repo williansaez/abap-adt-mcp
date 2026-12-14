@@ -111,11 +111,15 @@ export class LogpointHandlers extends BaseHandler {
         const hours = Math.min(168, Math.max(1, Number(args.activeHours) || 24));
 
         const sourceUrl = String(args.objectSourceUrl).split('#')[0];
-        // Classes are their own main program; mainPrograms answers for program and function group includes.
+        // Classes and executable programs are their own main program (SAP answers 404 on .../mainprograms for a program);
+        // mainPrograms answers for program and function group includes.
         const cls = sourceUrl.match(/^(\/sap\/bc\/adt\/oo\/classes\/([^/]+))/);
+        const prog = sourceUrl.match(/^(\/sap\/bc\/adt\/programs\/programs\/([^/]+))/);
         const mains: any[] = cls
             ? [{ 'adtcore:uri': cls[1], 'adtcore:type': 'CLAS/OC', 'adtcore:name': decodeURIComponent(cls[2]).toUpperCase() }]
-            : await this.adtclient.mainPrograms(sourceUrl);
+            : prog
+                ? [{ 'adtcore:uri': prog[1], 'adtcore:type': 'PROG/P', 'adtcore:name': decodeURIComponent(prog[2]).toUpperCase() }]
+                : await this.adtclient.mainPrograms(sourceUrl);
         const main = mains?.[0];
         if (!main) throw new McpError(ErrorCode.InvalidRequest, `No main program found for ${sourceUrl}; pass the source URL of an include that belongs to a program, class or function group`);
         const includeName = sourceUrl.split('/').filter(Boolean).slice(-3).find((p: string) => !/^(source|main|includes)$/.test(p)) || '';
@@ -132,11 +136,14 @@ export class LogpointHandlers extends BaseHandler {
         } as any);
         const location = await this.adtclient.createLogpoint({
             location: {
-                includePosition: { uri: `${sourceUrl}#start=${line},0`, type: '', name: includeName.toUpperCase() },
+                // No type attribute: SAP's SADT_OBJECT_REFERENCE dumps (CX_ST_COND_CHECK_FAIL) on an empty adtcore:type.
+                includePosition: { uri: `${sourceUrl}#start=${line},0`, name: includeName.toUpperCase() } as any,
                 mainProgram: { uri: main['adtcore:uri'], type: main['adtcore:type'], name: main['adtcore:name'] },
             },
             definition,
             activation: {
+                // SDLP_ADT_LOGPOINT requires the state attribute (dumps CX_ST_MATCH_ATTRIBUTE without it); 'A' = IF_DLP_DYNAMIC_LOGPOINT=>c_status_active.
+                state: 'A',
                 activeUntil: new Date(Date.now() + hours * 3600_000).toISOString(),
                 users,
             },
@@ -145,12 +152,17 @@ export class LogpointHandlers extends BaseHandler {
     }
 
     private async logs(location: string, maxKeys: number) {
+        // Logs sit in each server's shared memory until collected (Eclipse does this on refresh): without it fresh calls read as 0.
+        let collectedServers: string[] | undefined;
+        try { collectedServers = await this.adtclient.getLogServers(); } catch { /* reading what is already persisted still works */ }
         const keys = await this.adtclient.getLogKeys(location, maxKeys);
         const entries = [];
         for (const key of keys.slice(0, maxKeys)) {
-            const logs = await this.adtclient.getLogPointLogs(location, key);
-            entries.push({ key: key.value, calls: key.calls, lastCall: key.lastCall, fields: logs.fields.map(f => ({ name: f.name, kind: f.kind, values: f.values.map(v => v.value) })) });
+            // SimpleVariable logs only the key (subKey value): such keys carry no log-fields link.
+            const hasFields = (key.links || []).some((l: any) => String(l.rel || '').includes('/dlp/logfields'));
+            const logs = hasFields ? await this.adtclient.getLogPointLogs(location, key) : { fields: [] as any[] };
+            entries.push({ key: key.value, calls: key.calls, lastCall: key.lastCall, fields: logs.fields.map(f => ({ name: f.name, kind: f.kind, values: f.values.map((v: any) => v.value) })) });
         }
-        return { status: 'success', location, keys: keys.length, entries };
+        return { status: 'success', location, collectedServers, keys: keys.length, entries };
     }
 }

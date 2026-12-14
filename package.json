@@ -1,6 +1,6 @@
 {
   "name": "abap-adt-mcp",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "mcpName": "io.github.williansaez/abap-adt-mcp",
   "main": "dist/index.js",
   "bin": {
@@ -43,7 +43,8 @@
   "contributors": [
     "mario-andreschak (original mcp-abap-abap-adt-api)",
     "João Gementi (https://github.com/JoaoVTGementi)",
-    "Harusakii (https://github.com/Harusakii)"
+    "Harusakii (https://github.com/Harusakii)",
+    "firmpotsawat (https://github.com/firmpotsawat)"
   ],
   "description": "ABAP development from Claude and other MCP hosts: read and write source, transports, unit tests, ATC, dumps, debugger. Multi-system, with server-side guard rails.",
   "license": "MIT",
