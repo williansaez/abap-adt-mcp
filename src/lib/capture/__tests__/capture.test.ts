@@ -13,13 +13,13 @@ import { bodyText, clearCaptures, isSapHost, listCaptures, readCapture, startCap
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
 
 // One request through the proxy: CONNECT, then TLS that trusts only `ca`.
-function viaProxy(proxyPort: number, target: string, ca: string | undefined, opts: https.RequestOptions, body?: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+function viaProxy(proxyPort: number, target: string, ca: string, opts: https.RequestOptions, body?: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
   return new Promise((resolve, reject) => {
     const c = http.request({ host: '127.0.0.1', port: proxyPort, method: 'CONNECT', path: target });
     c.on('error', reject);
     c.on('connect', (_res, socket) => {
       const [host] = target.split(':');
-      const secure = tls.connect({ socket, servername: host, ...(ca ? { ca } : { rejectUnauthorized: false }) }, () => {
+      const secure = tls.connect({ socket, servername: host, ca }, () => {
         const r = https.request({ ...opts, host, createConnection: () => secure }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (d) => chunks.push(d));
@@ -122,7 +122,7 @@ describe('capture proxy', () => {
     const sap = https.createServer(origin.leaf('localhost'), (req, res) => {
       let b = ''; req.on('data', (d) => (b += d));
       req.on('end', () => {
-        res.setHeader('set-cookie', ['SAP_SESSIONID=topsecret', 'sap-usercontext=x']);
+        res.setHeader('set-cookie', ['SAP_SESSIONID=topsecret; Secure; HttpOnly', 'sap-usercontext=x; Secure; HttpOnly']);
         res.setHeader('content-type', 'application/xml');
         res.setHeader('content-encoding', 'gzip');
         res.end(zlib.gzipSync(`<echo path="${req.url}" body="${b}"/>`));
