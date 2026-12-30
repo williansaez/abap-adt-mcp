@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Dependencies with known vulnerabilities are updated:** `ws` 8.23.4, which the browser sign-in uses, and `js-yaml` and `glob` in the development tools.
+
 ## [3.0.4] - 2026-12-30
 
 ### Changed
