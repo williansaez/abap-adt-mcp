@@ -194,7 +194,7 @@ jobs:
           # Twice: the second run is the update path.
           "$SERVER" install
           "$SERVER" install
-          hdiutil detach "$VOL"
+          hdiutil detach "$VOL" -force
           EXE="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
           [ "$("$EXE" --version)" = "$(node -p "require('./package.json').version")" ]
           test -x "$HOME/Applications/ABAP ADT MCP.app/Contents/MacOS/launcher"
