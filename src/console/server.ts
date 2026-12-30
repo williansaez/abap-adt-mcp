@@ -20,6 +20,7 @@ import { probe } from '../lib/selfCheck.js';
 import { loginProfileDir } from '../lib/browserLogin.js';
 import { openFolder } from '../lib/openBrowser.js';
 import { readLiveLock } from '../lib/consoleLock.js';
+import { originKey } from '../lib/policyFloor.js';
 import { REPO, newer, latestVersion as githubLatest } from '../lib/selfUpdate.js';
 import { PAGE_HTML } from './page.js';
 import { FIELDS, PROTECTED_FIELDS, SECRET_FIELDS, getField, isEnvRef, isKeychainRef, isSecretRef } from './schema.js';
@@ -70,8 +71,8 @@ export interface ConsoleOptions {
   capturePort?: number;
   /** Starts Eclipse for the capture; tests replace it. */
   openEclipse?: typeof openEclipse;
-  /** Called on every authenticated POST /api/alive (the page's heartbeat). */
-  onAlive?: () => void;
+  /** Called on every authenticated POST /api/alive (the page's heartbeat); `visible` is false while its window is hidden. */
+  onAlive?: (visible: boolean) => void;
   /** Called after the user saved systems or settings in a console they opened themselves (never when policyEditable is false). */
   onSaved?: () => void;
   /** Called when the first-run setup (which tools use this application) is answered. */
@@ -139,7 +140,6 @@ function protectedView(entry: any): Record<string, unknown> {
 const isProtected = (entry: any) => PROTECTED_FIELDS.some((k) => getField(entry, k) !== undefined);
 /** An entry of the systems map, never a property every object inherits (toString, constructor). */
 const own = (raw: Record<string, any>, name: string) => (Object.prototype.hasOwnProperty.call(raw, name) ? raw[name] : undefined);
-const originOf = (url: unknown) => { try { return new URL(String(url)).origin; } catch { return undefined; } };
 
 function readBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -278,17 +278,17 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
         if (from && isProtected(current)) throw new HttpError(403, locked);
         if (from && SECRET_FIELDS.some((k) => getField(current, k))) throw new HttpError(403, 'A system that holds a secret cannot be renamed in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui).');
         // A second entry for the same system would bypass the restrictions of the first.
-        const origin = originOf(next.url);
-        const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originOf((v as any)?.url) === origin);
+        const origin = originKey(next.url);
+        const shadowed = Object.entries(snap.raw).find(([k, v]) => k !== currentName && isProtected(v) && originKey((v as any)?.url) === origin);
         if (origin && shadowed) throw new HttpError(403, `${locked} "${shadowed[0]}" already points to this system with its own restrictions.`);
         // Credentials stay where they are: an agent could otherwise point a secret at its own host, or read the
-        // server's environment by writing ${env:NAME} into an address.
+        // server's environment by writing ${env:NAME} or ${NAME} into an address.
         const before = current ?? {};
         if (SECRET_FIELDS.some((k) => getField(next, k) !== getField(before, k))) {
           throw new HttpError(403, 'Secret references are read-only in a console opened by the agent. Open the console yourself (npx abap-adt-mcp ui) to change them.');
         }
         for (const [path, value] of stringLeaves(next)) {
-          if ((value.includes('${env:') || value.includes('${keychain:')) && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
+          if (value.includes('${') && !SECRET_FIELDS.includes(path) && value !== getField(before, path)) {
             throw new HttpError(403, `${path}: environment references are only accepted in secret fields when the console is opened by the agent.`);
           }
         }
@@ -395,7 +395,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
       tools: (await hosts.states().catch(() => [])).filter((h) => h.connected).map((h) => h.name),
       systems: Object.keys(readStore(file).raw).filter((n) => !n.startsWith('_')).length,
       dataDir,
-      canInstall: !!opts.update,
+      canInstall: !!opts.update && opts.policyEditable,
     };
   };
   // Eclipse capture (developer mode): a proxy that lives as long as this console.
@@ -419,7 +419,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     const name = m ? decodeURIComponent(m[1]) : '';
     if (url.pathname === '/api/state' && req.method === 'GET') return state();
     if (url.pathname === '/api/schema' && req.method === 'GET') return { fields: FIELDS };
-    if (url.pathname === '/api/alive' && req.method === 'POST') { opts.onAlive?.(); return { ok: true }; }
+    if (url.pathname === '/api/alive' && req.method === 'POST') { const body = await readBody(req); opts.onAlive?.(body?.visible !== false); return { ok: true }; }
     if (url.pathname === '/api/launch' && req.method === 'POST') return { url: launchUrl() };
     if (m && !m[2] && req.method === 'PUT') return put(name, await readBody(req));
     if (m && !m[2] && req.method === 'DELETE') return remove(name, url.searchParams.get('version') || '');
@@ -473,6 +473,7 @@ export function startConsole(opts: ConsoleOptions): Promise<ConsoleHandle> {
     }
     // Downloads, checks and installs the latest release, then the console starts again from the new program.
     if (url.pathname === '/api/about/update/install' && req.method === 'POST') {
+      if (!opts.policyEditable) throw new HttpError(403, 'Updates can only be installed from a console you open yourself (npx abap-adt-mcp ui).');
       if (!opts.update) throw new HttpError(409, 'This program cannot update itself: it was not started from the installed application.');
       if (installing) throw new HttpError(409, 'An update is already being installed.');
       installing = true;

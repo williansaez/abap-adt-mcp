@@ -100,6 +100,20 @@ describe('capture proxy', () => {
     expect(bodyText(Buffer.alloc(0), undefined, false)).toBe('(empty)');
   });
 
+  it('ends the client side when the system cuts an answer short', async () => {
+    const dir = tmp();
+    const sap = http.createServer((_req, res) => { res.writeHead(200, { 'content-length': '1000' }); res.write('part'); setTimeout(() => res.socket!.destroy(), 50); });
+    await new Promise<void>((r) => sap.listen(0, '127.0.0.1', r));
+    const proxy = await startCapture({ dir, port: 0, ca: loadCa(path.join(dir, 'ca')), intercept: () => false });
+    try {
+      const outcome = await new Promise<string>((done) => {
+        const q = http.request({ host: '127.0.0.1', port: proxy.port, path: `http://127.0.0.1:${(sap.address() as any).port}/x` }, (r) => { r.resume(); r.on('error', () => undefined); r.on('close', () => done(r.complete ? 'complete' : 'cut')); });
+        q.end();
+      });
+      expect(outcome).toBe('cut');
+    } finally { await proxy.close(); await new Promise((r) => sap.close(r)); }
+  });
+
   it('records ADT calls of an opened host without secrets, and tunnels the rest untouched', async () => {
     const dir = tmp();
     const ca = loadCa(path.join(dir, 'ca'));
@@ -130,6 +144,12 @@ describe('capture proxy', () => {
 
       await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '/sap/bc/adt/discovery' });
       await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '/sap/public/ping' });
+
+      // A path that reads like another host stays on the opened host.
+      const steered = await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '//other.invalid/x' });
+      expect(steered.status).toBe(200);
+      expect(zlib.gunzipSync(Buffer.from(steered.text, 'latin1')).toString()).toContain('path="//other.invalid/x"');
+      expect((await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: 'https://other.invalid/x' })).status).toBe(400);
 
       const list = listCaptures(capDir);
       expect(list).toHaveLength(1); // discovery and non-ADT paths are not kept

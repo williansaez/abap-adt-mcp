@@ -114,11 +114,11 @@ const DEFS: Def[] = [
   },
   { key: 'eclipsePath', env: 'MCP_ECLIPSE_PATH', default: '', parse: pathValue, toEnv: (v) => (v as string) || undefined, fromEnv: (raw) => raw },
   {
-    // The installed application downloads new releases by itself and installs them at its next start (lib/selfUpdate.ts).
-    key: 'autoUpdate', env: 'MCP_AUTO_UPDATE', default: false,
+    // The installed application downloads new releases by itself and installs them when it is not in use (lib/selfUpdate.ts).
+    key: 'autoUpdate', env: 'MCP_AUTO_UPDATE', default: true,
     parse: (raw) => (raw === undefined || raw === null ? undefined : bool(raw)),
-    toEnv: (v) => (v ? 'true' : undefined),
-    fromEnv: (raw) => /^(1|true|yes)$/i.test(raw.trim()),
+    toEnv: (v) => (v ? undefined : 'false'),
+    fromEnv: (raw) => !/^(off|0|false|no|none)$/i.test(raw.trim()),
   },
 ];
 
@@ -189,6 +189,13 @@ export function applySettings(env: NodeJS.ProcessEnv, home: string, onWarning?: 
     applied.push(d.key);
   }
   return applied;
+}
+
+/** A copy of `env` without what applySettings put there, for a program that takes over from this one: it reads the file itself, and would take those values for ones fixed from outside. */
+export function outsideEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  for (const name of mine(env)) delete out[name];
+  return out;
 }
 
 /** Every setting with its value and where it comes from: a variable set from outside ('env', fixed), the file, or the default. */

@@ -116,7 +116,8 @@ Requirements & behaviour:
   (no browser is downloaded).
 - The login window is **not incognito**: it uses a dedicated persistent profile per
   host (`~/.abap-adt-mcp/sso/<host>`), so ticking "stay signed in" at the IdP makes
-  subsequent logins silent. It only *looks* empty on first use. To reuse a custom
+  subsequent logins silent. It only *looks* empty on first use. Optional browser components that
+  older versions let the browser download there are removed when the server starts; the session stays. To reuse a custom
   browser profile (e.g. a separate Chrome profile with saved SAP passwords/passkeys),
   set `SAP_BROWSER_PROFILE_DIR` to its directory. The browser's *default* profile is
   rejected on purpose: Chrome 136+ blocks automation on it, it is locked while your

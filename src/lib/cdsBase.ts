@@ -15,7 +15,8 @@ const CARD = '(?:(?:exact\\s+)?(?:one|many)\\s+to\\s+(?:exact\\s+)?(?:one|many)\
 const ALWAYS = [new RegExp(`\\b(?:from|join)[\\s(]+${NAME}`, 'gi'), new RegExp(`\\bprojection\\s+on\\s+${NAME}`, 'gi'), new RegExp(`\\bhierarchy\\s*\\([\\s\\S]*?\\bsource\\s+${NAME}`, 'gi')];
 const ASSOCIATION = new RegExp(`\\b(?:association|composition)\\b(?:\\s*\\[[^\\]]*\\])?\\s+(?:of|to)\\s+${CARD}(?:parent\\s+)?${NAME}(?:\\s+as\\s+(\\w+))?`, 'gi');
 const REDIRECT = new RegExp(`\\bredirected\\s+to\\s+(?:composition\\s+child\\s+|parent\\s+)?${NAME}`, 'gi');
-const DEFINES = (name: string) => new RegExp(`\\b(?:view(?:\\s+entity)?|hierarchy|function|entity)\\s+${name.replace(/[/]/g, '\\/')}(?![\\w/])`, 'i');
+const escapeRe = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+const DEFINES = (name: string) => new RegExp(`\\b(?:view(?:\\s+entity)?|hierarchy|function|entity)\\s+${escapeRe(name)}(?![\\w/])`, 'i');
 
 /** A DDL source without its comments, with every string literal emptied (one pass: a comment mark inside a literal is text, and the reverse). */
 const bare = (ddl: string) => String(ddl || '').replace(/'[^'\n]*'|\/\*[\s\S]*?\*\/|(?:\/\/|--).*$/gm, (m) => (m[0] === "'" ? "''" : ' '));
@@ -33,7 +34,7 @@ export function ddlReads(ddl: string): { names: string[] } | { unresolved: strin
   // Associations are declared before the element list; a name in or after the list reads or exposes them.
   const elements = text.slice(Math.max(0, text.indexOf('{')));
   for (const m of text.matchAll(ASSOCIATION)) {
-    if (new RegExp(`(?<![\\w/])${(m[2] || m[1]).replace(/[/]/g, '\\/')}(?![\\w/])`, 'i').test(elements)) names.add(m[1].toUpperCase());
+    if (new RegExp(`(?<![\\w/])${escapeRe(m[2] || m[1])}(?![\\w/])`, 'i').test(elements)) names.add(m[1].toUpperCase());
   }
   for (const m of text.matchAll(REDIRECT)) names.add(m[1].toUpperCase());
   // shortcut: a view extension (extend view) in another DDL source is not read, upgrade when ADT names the extensions of a view

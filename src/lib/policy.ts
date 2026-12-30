@@ -267,7 +267,17 @@ export async function evaluatePolicy(
   if (policy.allowedPackages?.length) {
     let pkg: string | undefined;
     let where = '';
-    if (toolName === 'createObject') { pkg = a.parentName || String(a.parentPath || '').match(/\/packages\/([^/?#]+)/)?.[1]; where = 'parentName'; }
+    if (toolName === 'createObject' && /^FUGR\/(FF|I)$/i.test(String(a.objtype || ''))) {
+      // The parent of a function module or include is its group: the package is the one of the group.
+      const groups = [a.parentName ? `/sap/bc/adt/functions/groups/${encodeURIComponent(String(a.parentName).toLowerCase())}` : '', a.parentPath ? objectUrlOf(String(a.parentPath)) : ''].filter(Boolean);
+      if (!groups.length) return deny('allowedPackages', 'could not determine the function group of the object, and allowedPackages is closed');
+      for (const g of new Set(groups.map((u) => u.toLowerCase()))) {
+        const p = await ctx.resolvePackage(g);
+        if (!p) return deny('allowedPackages', `could not determine the package of the function group ${g}, and allowedPackages is closed`);
+        if (!matchesAny(policy.allowedPackages, p)) return deny('allowedPackages', `package ${p} (${g}) is not in allowedPackages`);
+      }
+    }
+    else if (toolName === 'createObject') { pkg = a.parentName || String(a.parentPath || '').match(/\/packages\/([^/?#]+)/)?.[1]; where = 'parentName'; }
     else if (toolName === 'createIamObject' || toolName === 'createJsonObject') { pkg = a.packageName; where = 'packageName'; }
     else if ((toolName === 'setIamObjectContent' || toolName === 'publishIamObject') && a.type && a.name) {
       pkg = await ctx.resolvePackage(`/sap/bc/adt/aps/cloud/iam/${String(a.type).toLowerCase()}/${encodeURIComponent(String(a.name).toLowerCase())}`); where = 'object package';
@@ -277,7 +287,7 @@ export async function evaluatePolicy(
     else if (toolName === 'activateObjects') {
       let objects: any[] = [];
       try { objects = typeof a.objects === 'string' ? JSON.parse(a.objects) : (a.objects || []); } catch { objects = []; }
-      for (const o of objects.slice(0, 50)) {
+      for (const o of objects) {
         const uri = o?.['adtcore:uri'] || o?.uri;
         const p = uri ? await ctx.resolvePackage(objectUrlOf(String(uri))) : undefined;
         if (!p) return deny('allowedPackages', `could not determine the package of ${uri || 'an object'} in activateObjects, and allowedPackages is closed`);

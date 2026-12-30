@@ -5,7 +5,8 @@
  * the setup programs do it (lib/shortcuts.ts installShortcuts, packaging/windows/setup.iss).
  *
  * Two ways in: the About screen installs at once and restarts the console; the "update by itself" setting
- * downloads in the background, and the next start installs the downloaded file before the console opens.
+ * downloads in the background and installs once nobody uses the application (autoUpdater), or at the next
+ * start, before the console opens, when that comes first.
  */
 import crypto from 'crypto';
 import fs from 'fs';
@@ -13,7 +14,8 @@ import os from 'os';
 import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
+import { outsideEnv } from './settings.js';
 import { binDir, defaultRun, Runner } from './shortcuts.js';
 
 export const REPO = 'williansaez/abap-adt-mcp';
@@ -175,22 +177,75 @@ export async function install(file: string, opts: { exe?: string; home?: string;
   }
 }
 
+export const IDLE_BEFORE_UPDATE = 30 * 60_000;
+const CHECK_EVERY = 24 * 60 * 60_000, RETRY_AFTER = 60 * 60_000;
+
 /**
- * Starts the updated program in place of this one, from a console that is open. macOS application: the
- * application opens again (its window loads the new console). Elsewhere: the new console takes over from
+ * "Update by itself", called once a minute. Closing the window leaves the application running, so waiting
+ * for its next start could mean weeks: the downloaded version is installed when the application has been
+ * idle for IDLE_BEFORE_UPDATE. The setting is read every time, so turning it on takes effect at once.
+ */
+export function autoUpdater(o: {
+  on: () => boolean; idleMs: () => number; staged: () => string | undefined;
+  /** Downloads a later release, if there is one. */
+  fetch: () => Promise<void>;
+  /** Installs the downloaded release; it must not be offered again when that fails. */
+  install: () => Promise<void>;
+  restart: () => Promise<void>;
+  log: (m: string) => void;
+}): (now?: number) => Promise<void> {
+  let working = false, installed = false, restarted = false, nextCheck = 0;
+  const idle = () => o.idleMs() >= IDLE_BEFORE_UPDATE;
+  return async (now = Date.now()) => {
+    if (working || restarted || !(installed || o.on())) return;
+    working = true;
+    try {
+      if (!installed && now >= nextCheck) {
+        nextCheck = now + RETRY_AFTER;
+        await o.fetch();
+        nextCheck = now + CHECK_EVERY;
+      }
+      if (!installed && o.staged() && idle()) {
+        nextCheck = now + CHECK_EVERY; // a release that cannot be installed is not downloaded again every hour
+        await o.install();
+        installed = true;
+      }
+      // Someone may have come back while it was installing: the restart waits for them.
+      if (installed && idle()) { restarted = true; await o.restart(); }
+    } catch (e: any) { o.log(`the update did not complete: ${e?.message || e}`); } finally { working = false; }
+  };
+}
+
+/** The process of the macOS application: a parent of this one, not always the direct one (an update installed at the start runs the new program as a child of the old). */
+export function appPid(launcher: string, from = process.ppid, ps = (pid: number) => execFileSync('ps', ['-o', 'ppid=,command=', '-p', String(pid)], { encoding: 'utf8', timeout: 3000 })): number | undefined {
+  for (let pid = from, i = 0; pid > 1 && i < 4; i++) {
+    let m: RegExpExecArray | null;
+    try { m = /^\s*(\d+)\s+(.*)/.exec(ps(pid)); } catch { return undefined; }
+    if (!m) return undefined;
+    if (m[2] === launcher || m[2].startsWith(launcher + ' ')) return pid;
+    pid = Number(m[1]);
+  }
+  return undefined;
+}
+
+/**
+ * Starts the updated program in place of this one, from a console that is open; with `background`, without
+ * showing its window. macOS application: the application opens again (its window loads the new console). Elsewhere: the new console takes over from
  * this one (lib/consoleLock.ts), and on Windows the notification area icon follows it.
  */
-export function restartConsole(opts: { argv?: string[]; exe?: string; closeWindow?: () => Promise<void> } = {}): Promise<void> {
+export function restartConsole(opts: { argv?: string[]; exe?: string; closeWindow?: () => Promise<void>; background?: boolean } = {}): Promise<void> {
   const { argv = process.argv, exe = process.execPath } = opts;
   const at = argv.indexOf('--app'), launcher = at >= 0 ? argv[at + 1] : undefined;
+  const env = outsideEnv(process.env);
+  delete env.ABAP_ADT_MCP_UPDATED; // it belongs to this run: the next start must see a waiting update
   const bundle = launcher && /^(.*\.app)\/Contents\/MacOS\/[^/]+$/.exec(launcher)?.[1];
   if (process.platform === 'darwin' && argv.includes('--native') && bundle) {
-    spawn('/bin/sh', ['-c', 'sleep 1; /usr/bin/open "$0"', bundle], { detached: true, stdio: 'ignore' }).unref();
+    spawn('/bin/sh', ['-c', 'sleep 1; /usr/bin/open "$0" "$@"', bundle, ...(opts.background ? ['--args', '--background'] : [])], { detached: true, stdio: 'ignore', env }).unref();
     // The application ends; this process follows when its end of stdin closes.
-    try { process.kill(process.ppid, 'SIGTERM'); } catch { process.exit(0); }
+    try { process.kill(appPid(launcher!) ?? process.ppid, 'SIGTERM'); } catch { process.exit(0); }
     return Promise.resolve();
   }
   return (opts.closeWindow ?? (async () => undefined))().then(() => {
-    spawn(exe, ['ui'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(exe, opts.background ? ['ui', '--no-window'] : ['ui'], { detached: true, stdio: 'ignore', windowsHide: true, env }).unref();
   });
 }

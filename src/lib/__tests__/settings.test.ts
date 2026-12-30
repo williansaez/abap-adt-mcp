@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { applySettings, readSettings, settableToolsets, settingsFile, settingsState, SettingsValidationError, writeSettings } from '../settings';
+import { applySettings, outsideEnv, readSettings, settableToolsets, settingsFile, settingsState, SettingsValidationError, writeSettings } from '../settings';
 import { TOOLSETS } from '../../toolManifest';
 
 const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'adt-settings-'));
@@ -161,5 +161,28 @@ describe('settingsState', () => {
     applySettings(env, h);
     writeSettings(h, { readOnly: false });
     expect(settingsState(env, h).find((s) => s.key === 'readOnly')).toEqual({ key: 'readOnly', value: false, source: 'file' });
+  });
+});
+
+describe('update by itself', () => {
+  const value = (h: string, env: NodeJS.ProcessEnv = {}) => { applySettings(env, h); return settingsState(env, h).find((s) => s.key === 'autoUpdate'); };
+
+  it('is on until the person turns it off, and stays off then', () => {
+    const h = home();
+    expect(value(h)).toEqual({ key: 'autoUpdate', value: true, source: 'default' });
+    writeSettings(h, { autoUpdate: false });
+    expect(value(h)).toEqual({ key: 'autoUpdate', value: false, source: 'file' });
+    expect(value(home(), { MCP_AUTO_UPDATE: 'false' })).toEqual({ key: 'autoUpdate', value: false, source: 'env' });
+  });
+
+  it('the program that takes over after an update can still change the saved settings', () => {
+    const h = home();
+    writeSettings(h, { autoUpdate: false, readOnly: true });
+    const env: NodeJS.ProcessEnv = { MCP_MAX_ROWS: '5' };
+    applySettings(env, h);
+    const next = outsideEnv(env);
+    expect(next).toEqual({ MCP_MAX_ROWS: '5' });
+    applySettings(next, h);
+    expect(settingsState(next, h).filter((s) => s.source === 'env').map((s) => s.key)).toEqual(['maxRows']);
   });
 });

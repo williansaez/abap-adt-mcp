@@ -22,12 +22,13 @@ import https from 'https';
 import { CookieHttpClient } from './lib/cookieHttpClient.js';
 import { RfcHttpClient, nwRfcConnector, rfcLogonParams, logonTicketOf } from './lib/rfc/rfcHttpClient.js';
 import { browserLogin } from './lib/browserLogin.js';
+import { cleanLoginProfiles } from './lib/profileCleanup.js';
 import { getSso2Cookies } from './lib/sso2TicketProvider.js';
 import { readSystems, defaultDestination, SystemConfig, NoSystemsConfiguredError, systemsFilePath, configSource } from './lib/systems.js';
 import { watchSystemsFile } from './lib/systemsWatch.js';
 import { holdPolicies, policyHeld } from './lib/policyFloor.js';
 import { startupMode } from './lib/startupMode.js';
-import { applySettings, settingsFile, settingsState } from './lib/settings.js';
+import { applySettings, settingsFile, settingsState, outsideEnv } from './lib/settings.js';
 import { startConsole, ConsoleHandle } from './console/server.js';
 import { openBrowser } from './lib/openBrowser.js';
 import { openAppWindow } from './lib/appWindow.js';
@@ -35,7 +36,7 @@ import { readLiveLock, writeLock, removeLock, stopProcess, killHungConsole, serv
 import { runBridge, appPathFile } from './lib/bridge.js';
 import { installShortcuts, uninstallShortcuts, uninstallApp, closeConsoleWindow, relaunchInstalled, binDir } from './lib/shortcuts.js';
 import { spawn } from 'child_process';
-import { assetFor, bundleOf, clearStaged, download, install as installUpdate, latestVersion, newer, readStaged, restartConsole, stagedFile } from './lib/selfUpdate.js';
+import { assetFor, autoUpdater, bundleOf, clearStaged, download, install as installUpdate, latestVersion, newer, readStaged, restartConsole, stagedFile } from './lib/selfUpdate.js';
 import { classifyAdtError } from './lib/adtErrorHints.js';
 import { redactSecrets } from './lib/redact.js';
 import { installProcessGuards } from './lib/processGuards.js';
@@ -1197,6 +1198,7 @@ export class AbapAdtServer extends Server {
     // SIGINT, SIGTERM, uncaught exceptions and rejections nobody handles: locks
     // and sessions are released before the process ends (src/lib/processGuards.ts).
     installProcessGuards({ close: () => this.close() });
+    void cleanLoginProfiles();
     this.onerror = (error) => { console.error('[MCP Error]', error); };
   }
 
@@ -1289,18 +1291,19 @@ async function runConsole(): Promise<void> {
   // The installed program after an update: the application bundle in place, else the copy in the user's folder.
   const updatedExe = bundleOf(process.execPath) ? process.execPath : path.join(binDir(), process.platform === 'win32' ? 'abap-adt-mcp.exe' : 'abap-adt-mcp');
   const canUpdate = isSea() && !!assetFor();
+  const autoUpdateOn = () => settingsState(process.env, os.homedir()).find((st) => st.key === 'autoUpdate')?.value === true;
   // An update downloaded in the background ("update by itself") is installed now, before the console opens,
   // and the new program runs in place of this one with the same arguments and the same stdin and stdout.
   const staged = canUpdate && !process.env.ABAP_ADT_MCP_UPDATED ? readStaged() : undefined;
   if (staged) {
     let done = false;
-    if (newer(staged.version, PACKAGE_VERSION)) {
+    if (autoUpdateOn() && newer(staged.version, PACKAGE_VERSION)) {
       try { await installUpdate(await stagedFile()); done = true; console.error(`[abap-adt-mcp] updated to ${staged.version}`); }
       catch (e: any) { console.error(`[abap-adt-mcp] the update to ${staged.version} was not installed: ${e?.message || e}`); }
     }
     clearStaged();
     if (done) {
-      const child = spawn(updatedExe, process.argv.slice(2), { stdio: 'inherit', env: { ...process.env, ABAP_ADT_MCP_UPDATED: '1' }, windowsHide: true });
+      const child = spawn(updatedExe, process.argv.slice(2), { stdio: 'inherit', env: { ...outsideEnv(process.env), ABAP_ADT_MCP_UPDATED: '1' }, windowsHide: true });
       child.on('exit', (code) => process.exit(code ?? 0));
       for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig));
       return;
@@ -1316,6 +1319,7 @@ async function runConsole(): Promise<void> {
   }
   let lastAlive = 0;
   const started = Date.now();
+  let lastSeen = started; // the last time the console was on screen
   // The MCP server of the application. Hosts reach it through `abap-adt-mcp connect` (lib/bridge.ts), so it
   // lives and restarts with the application, not with each host. Loopback only, a new token at every start,
   // and its own SAP sessions and locks per connected host. It starts only once the first-run setup (which
@@ -1328,13 +1332,13 @@ async function runConsole(): Promise<void> {
     writeLock({ pid: process.pid, port: mcp.port, token: mcpToken, build }, serverLockPath());
   };
   const h = await startConsole({
-    systemsFile: systemsFilePath(), policyEditable: true, onAlive: () => { lastAlive = Date.now(); },
+    systemsFile: systemsFilePath(), policyEditable: true, onAlive: (visible) => { lastAlive = Date.now(); if (visible) lastSeen = lastAlive; },
     // What the user saves here is theirs: it becomes the policy in force, looser or not. The servers pick it up from the file.
     onSaved: () => { try { applySettings(process.env, os.homedir()); trustLimits(); holdPolicies(readSystems(), true); } catch { /* an unreadable file is reported by the reload */ } },
     about: { version: PACKAGE_VERSION, build: build.split(':')[1] ?? '', program: isSea() ? process.execPath : '' },
     // Windows, the installed program: Settings offers to uninstall it. The page says so for a moment, then its window closes and the process ends.
     ...(process.platform === 'win32' && isSea() && path.dirname(process.execPath) === binDir()
-      ? { uninstall: async () => { await uninstallApp(); setTimeout(() => { closeConsoleWindow().finally(() => process.exit(0)); }, 3000); } } : {}),
+      ? { uninstall: async () => { await uninstallApp(); setTimeout(() => { closeConsoleWindow().finally(leave); }, 3000); } } : {}),
     onSetupDone: () => { startMcp().catch((e) => console.error(`[abap-adt-mcp] the MCP server did not start: ${e?.message || e}`)); },
     // About, "Install update": the answer goes back to the page first, then the console starts again from the new program.
     ...(canUpdate ? { update: { install: async () => {
@@ -1345,31 +1349,49 @@ async function runConsole(): Promise<void> {
       setTimeout(() => { restartConsole({ exe: updatedExe, closeWindow: closeConsoleWindow }).catch((e) => console.error(`[abap-adt-mcp] could not start the updated console: ${e?.message || e}`)); }, 500);
     } } } : {}),
   });
-  // "Update by itself": a minute after the start, then once a day, the latest release is downloaded and waits for the next start.
   if (canUpdate) {
-    const fetchUpdate = async () => {
-      if (settingsState(process.env, os.homedir()).find((st) => st.key === 'autoUpdate')?.value !== true) return;
-      try { const v = await latestVersion(); if (newer(v, PACKAGE_VERSION) && readStaged()?.version !== v) { await download(v); console.error(`[abap-adt-mcp] version ${v} was downloaded; it is installed at the next start`); } }
-      catch (e: any) { console.error(`[abap-adt-mcp] the update check failed: ${e?.message || e}`); }
-    };
-    setTimeout(fetchUpdate, 60_000).unref();
-    setInterval(fetchUpdate, 24 * 60 * 60_000).unref();
+    const tick = autoUpdater({
+      on: autoUpdateOn,
+      idleMs: () => Math.min(Date.now() - lastSeen, mcp ? mcp.idleMs() : Infinity),
+      staged: () => readStaged()?.version,
+      fetch: async () => {
+        const v = await latestVersion();
+        if (!newer(v, PACKAGE_VERSION) || readStaged()?.version === v) return;
+        await download(v);
+        console.error(`[abap-adt-mcp] version ${v} was downloaded; it is installed when the application is not in use`);
+      },
+      install: async () => { try { await installUpdate(await stagedFile()); } finally { clearStaged(); } },
+      restart: () => restartConsole({ exe: updatedExe, closeWindow: closeConsoleWindow, background: true }),
+      log: (m) => console.error(`[abap-adt-mcp] ${m}`),
+    });
+    setInterval(() => { void tick(); }, 60_000).unref();
   }
   writeLock({ pid: process.pid, port: h.port, token: h.token, build });
   if (fs.existsSync(path.join(os.homedir(), '.abap-adt-mcp', 'hosts-asked'))) await startMcp();
   const appAt = process.argv.indexOf('--app');
   if (appAt >= 0 && process.argv[appAt + 1]) { try { fs.writeFileSync(appPathFile(), process.argv[appAt + 1]); } catch { /* only a hint for the bridge */ } }
   const cleanup = () => { removeLock(process.pid); removeLock(process.pid, serverLockPath()); };
+  // Every way out goes through here: the hosts' SAP locks and sessions live in this process. A program that
+  // takes over waits 5 s for this one (stopProcess), so the release gets less than that.
+  let leaving = false;
+  const leave = (): void => {
+    if (leaving) return;
+    leaving = true;
+    cleanup(); // no host connects to a server that is going away
+    setTimeout(() => process.exit(0), 4000);
+    Promise.resolve(mcp?.close()).catch(() => undefined).finally(() => process.exit(0));
+  };
   // Two starts in the same instant both find no console and both get here. The lock on disk names one of
   // them: the other leaves, so there is never a second console or a second MCP server.
   await new Promise((r) => setTimeout(r, 200));
   if (readLiveLock()?.pid !== process.pid) { await mcp?.close().catch(() => undefined); process.exit(0); }
   process.on('exit', cleanup);
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => process.exit(0));
+  void cleanLoginProfiles();
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, leave);
   console.error(`abap-adt-mcp console: ${h.url}\nKeep this window open while you use it; press Ctrl+C to close.`);
   await show(h.launchUrl());
   if (native) {
-    process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+    process.stdin.on('end', leave).on('error', leave).resume();
     // The macOS application shows a notification when the trace switch turns itself off. The switch ends
     // only when something looks at it, so this looks: the notification comes with the window closed too.
     traceIdle.onOff = () => { process.stdout.write('notify:trace-idle\n'); };
@@ -1378,7 +1400,7 @@ async function runConsole(): Promise<void> {
   if (exitWhenClosed) {
     setInterval(() => {
       const now = Date.now();
-      if (lastAlive ? now - lastAlive > 120_000 : now - started > 120_000) process.exit(0);
+      if (lastAlive ? now - lastAlive > 120_000 : now - started > 120_000) leave();
     }, 1000);
   }
 }

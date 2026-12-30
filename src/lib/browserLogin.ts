@@ -210,7 +210,8 @@ export async function browserLogin(
     headless: false,
     userDataDir,
     defaultViewport: null,
-    args: ['--no-first-run', '--no-default-browser-check'],
+    // Without the last one the browser downloads its optional components (about 450 MB) into every profile.
+    args: ['--no-first-run', '--no-default-browser-check', '--disable-component-update'],
   });
 
   try {

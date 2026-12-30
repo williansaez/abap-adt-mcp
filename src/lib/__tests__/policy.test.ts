@@ -221,6 +221,22 @@ describe('systems.json policy parsing', () => {
     expect(dataAccess(sql.get('PRD')!.policy)).toEqual({ allowDataPreview: false, allowFreeSql: false });
   });
 
+  it('allowedPackages checks every object of activateObjects, and the package of a function group', async () => {
+    const resolvePackage = async (u: string) => (/zcl_ok|groups\/zfg_mine/.test(u) ? 'ZDEV' : /groups\/zfg_other|cl_no/.test(u) ? 'YOTHER' : undefined);
+    const p = { allowedPackages: ['Z*'] };
+    const ok = { 'adtcore:uri': '/sap/bc/adt/oo/classes/zcl_ok' };
+    const many = Array.from({ length: 60 }, () => ok);
+    expect((await evaluatePolicy(p, 'activateObjects', { objects: JSON.stringify(many) }, { resolvePackage })).allowed).toBe(true);
+    expect((await evaluatePolicy(p, 'activateObjects', { objects: JSON.stringify([...many, { 'adtcore:uri': '/sap/bc/adt/oo/classes/cl_no' }]) }, { resolvePackage })).allowed).toBe(false);
+
+    const fm = (parentName?: string, parentPath?: string) => evaluatePolicy(p, 'createObject', { objtype: 'FUGR/FF', parentName, parentPath }, { resolvePackage });
+    expect((await fm('ZFG_MINE', '/sap/bc/adt/functions/groups/zfg_mine')).allowed).toBe(true);
+    expect((await fm('ZFG_OTHER')).allowed).toBe(false); // the group matches Z*, its package does not
+    expect((await fm('ZFG_MINE', '/sap/bc/adt/functions/groups/zfg_other')).allowed).toBe(false);
+    expect((await fm('ZFG_UNKNOWN')).allowed).toBe(false);
+    expect((await fm()).allowed).toBe(false);
+  });
+
   it('covers activatePackage, activateObjects, createObject parentPath, refactorings and unresolvable writes under allowedPackages', async () => {
     const policy = { allowedPackages: ['Z*'] };
     const c = ctx({ '/sap/bc/adt/oo/classes/zcl_ok': 'ZOK', '/sap/bc/adt/oo/classes/ycl_no': 'YNO' });
