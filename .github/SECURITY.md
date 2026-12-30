@@ -9,7 +9,7 @@ abap-adt-mcp gives a language model authenticated access to SAP systems through 
 | The newest release on npm | Yes |
 | Any older release | No |
 
-Only the newest release receives fixes; a fix ships as a new patch release and nothing is backported. `healthcheck` and `GET /health` report the running version. `npx -y abap-adt-mcp` installs whatever npm resolves as the newest release rather than a pinned one; a pinned install (`abap-adt-mcp@3.0.3` or the `vX.Y.Z` container tag) needs a deliberate bump to pick up a fix, so watch the releases and [CHANGELOG.md](../CHANGELOG.md).
+Only the newest release receives fixes; a fix ships as a new patch release and nothing is backported. `healthcheck` and `GET /health` report the running version. `npx -y abap-adt-mcp` installs whatever npm resolves as the newest release rather than a pinned one; a pinned install (`abap-adt-mcp@3.0.4` or the `vX.Y.Z` container tag) needs a deliberate bump to pick up a fix, so watch the releases and [CHANGELOG.md](../CHANGELOG.md).
 
 ## Reporting a vulnerability
 
@@ -92,7 +92,7 @@ The server opens outbound connections to exactly these places:
 | The identity provider | `authType: "sso"`, during login | The Chromium-based browser the server launches (Chrome, Edge, Brave or `SAP_BROWSER_PATH`), not the server process; the server only reads the resulting cookies for the SAP host |
 | The configured local ticket provider | `authType: "sso2"`, during login and one retry after expiry | A child process executed directly, without a shell; it may itself open an SNC/RFC connection according to its implementation |
 | `raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc` | `apiReleaseState`, at most once per file per 24 hours | Node's built-in `fetch`, 15-second timeout, disk cache under `~/.abap-adt-mcp/cache`; a cached copy is used when the download fails. There is no offline switch, mirror URL or proxy support for this download (Node's `fetch` ignores `HTTPS_PROXY`): on an air-gapped host seed the cache directory once, or leave that single tool to fail. |
-| `api.github.com/repos/williansaez/abap-adt-mcp/releases/latest` | When the person checks for updates or presses **Install now** on the About screen of the console. With **Update by itself** on (`autoUpdate`, off by default), also one minute after the installed application starts and then once a day | Node's built-in `fetch`, 8-second timeout. The request carries no data about the installation beyond a fixed `User-Agent`. The answer is used for the version number only. |
+| `api.github.com/repos/williansaez/abap-adt-mcp/releases/latest` | When the person checks for updates or presses **Install now** on the About screen of the console. With **Update by itself** on (`autoUpdate`, on by default), also one minute after the installed application starts or the setting is turned on, then once a day (one hour after a failed check) | Node's built-in `fetch`, 8-second timeout. The request carries no data about the installation beyond a fixed `User-Agent`. The answer is used for the version number only. |
 | `github.com/williansaez/abap-adt-mcp/releases/latest/download` | Installed application only: after **Install now**, or when **Update by itself** finds a newer version | Node's built-in `fetch`. The file is checked against the `SHA256SUMS` of the same release and, on macOS, also against the Developer ID signature, the team and Gatekeeper, before it is installed ([src/lib/selfUpdate.ts](../src/lib/selfUpdate.ts)). |
 | Whatever remote URL the git tools are given | `gitExternalRepoInfo`, `gitCreateRepo`, `gitPullRepo`, `pushRepo` | The SAP system's abapGit, not the server |
 
@@ -100,7 +100,7 @@ Because the OAuth token request in [src/lib/oauth.ts](../src/lib/oauth.ts) uses 
 
 `apiReleaseState`'s download carries no hash or signature check beyond the HTTPS connection itself: the response is trusted because the channel is trusted, and the downloaded JSON is cached to disk for 24 hours once fetched ([src/lib/apiReleases.ts](../src/lib/apiReleases.ts)). A response tampered with in transit would be caught by TLS; a response served correctly over TLS by a compromised or renamed upstream repository would not be, and would shape `apiReleaseState`'s cloud-readiness verdicts for up to a day before the cache expires.
 
-Install-time traffic is `npm`/`npx` to the npm registry, `docker pull` from GHCR, or the download of the application from the GitHub release. There is no telemetry, no crash reporting, no automatic update check unless **Update by itself** is on, and no other outbound connection. Inbound, the MCP server started by a host over stdio listens on nothing unless `MCP_HTTP_PORT` is set. The console and the application listen on loopback only; see [Console and application](#console-and-application).
+Install-time traffic is `npm`/`npx` to the npm registry, `docker pull` from GHCR, or the download of the application from the GitHub release. There is no telemetry, no crash reporting, no automatic update check outside the installed application or with **Update by itself** off, and no other outbound connection. Inbound, the MCP server started by a host over stdio listens on nothing unless `MCP_HTTP_PORT` is set. The console and the application listen on loopback only; see [Console and application](#console-and-application).
 
 ## HTTP transport hardening
 

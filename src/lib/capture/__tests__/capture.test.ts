@@ -13,13 +13,13 @@ import { bodyText, clearCaptures, isSapHost, listCaptures, readCapture, startCap
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
 
 // One request through the proxy: CONNECT, then TLS that trusts only `ca`.
-function viaProxy(proxyPort: number, target: string, ca: string | undefined, opts: https.RequestOptions, body?: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+function viaProxy(proxyPort: number, target: string, ca: string, opts: https.RequestOptions, body?: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
   return new Promise((resolve, reject) => {
     const c = http.request({ host: '127.0.0.1', port: proxyPort, method: 'CONNECT', path: target });
     c.on('error', reject);
     c.on('connect', (_res, socket) => {
       const [host] = target.split(':');
-      const secure = tls.connect({ socket, servername: host, ...(ca ? { ca } : { rejectUnauthorized: false }) }, () => {
+      const secure = tls.connect({ socket, servername: host, ca }, () => {
         const r = https.request({ ...opts, host, createConnection: () => secure }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (d) => chunks.push(d));
@@ -100,6 +100,20 @@ describe('capture proxy', () => {
     expect(bodyText(Buffer.alloc(0), undefined, false)).toBe('(empty)');
   });
 
+  it('ends the client side when the system cuts an answer short', async () => {
+    const dir = tmp();
+    const sap = http.createServer((_req, res) => { res.writeHead(200, { 'content-length': '1000' }); res.write('part'); setTimeout(() => res.socket!.destroy(), 50); });
+    await new Promise<void>((r) => sap.listen(0, '127.0.0.1', r));
+    const proxy = await startCapture({ dir, port: 0, ca: loadCa(path.join(dir, 'ca')), intercept: () => false });
+    try {
+      const outcome = await new Promise<string>((done) => {
+        const q = http.request({ host: '127.0.0.1', port: proxy.port, path: `http://127.0.0.1:${(sap.address() as any).port}/x` }, (r) => { r.resume(); r.on('error', () => undefined); r.on('close', () => done(r.complete ? 'complete' : 'cut')); });
+        q.end();
+      });
+      expect(outcome).toBe('cut');
+    } finally { await proxy.close(); await new Promise((r) => sap.close(r)); }
+  });
+
   it('records ADT calls of an opened host without secrets, and tunnels the rest untouched', async () => {
     const dir = tmp();
     const ca = loadCa(path.join(dir, 'ca'));
@@ -108,7 +122,7 @@ describe('capture proxy', () => {
     const sap = https.createServer(origin.leaf('localhost'), (req, res) => {
       let b = ''; req.on('data', (d) => (b += d));
       req.on('end', () => {
-        res.setHeader('set-cookie', ['SAP_SESSIONID=topsecret', 'sap-usercontext=x']);
+        res.setHeader('set-cookie', ['SAP_SESSIONID=topsecret; Secure; HttpOnly', 'sap-usercontext=x; Secure; HttpOnly']);
         res.setHeader('content-type', 'application/xml');
         res.setHeader('content-encoding', 'gzip');
         res.end(zlib.gzipSync(`<echo path="${req.url}" body="${b}"/>`));
@@ -130,6 +144,12 @@ describe('capture proxy', () => {
 
       await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '/sap/bc/adt/discovery' });
       await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '/sap/public/ping' });
+
+      // A path that reads like another host stays on the opened host.
+      const steered = await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: '//other.invalid/x' });
+      expect(steered.status).toBe(200);
+      expect(zlib.gunzipSync(Buffer.from(steered.text, 'latin1')).toString()).toContain('path="//other.invalid/x"');
+      expect((await viaProxy(proxy.port, `localhost:${sapPort}`, ca.certPem, { method: 'GET', path: 'https://other.invalid/x' })).status).toBe(400);
 
       const list = listCaptures(capDir);
       expect(list).toHaveLength(1); // discovery and non-ADT paths are not kept

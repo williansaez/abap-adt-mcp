@@ -53,6 +53,20 @@ describe('policy floor', () => {
         expect(load([sys('DEV')]).get('DEV')!.policy).toEqual({ readOnly: true });
     });
 
+    it('a new entry without a client, or with the root dot of DNS, does not escape the restrictions of its address', () => {
+        const dev = sys('DEV', { readOnly: true });
+        load([dev]);
+        const out = load([dev, { name: 'NOCLIENT', url: dev.url }, sys('DOT', undefined, 'https://dev.example.:44300')] as any);
+        expect(out.get('NOCLIENT')!.policy).toEqual({ readOnly: true });
+        expect(out.get('DOT')!.policy).toEqual({ readOnly: true });
+    });
+
+    it('entries that stood side by side from the start keep their own policies', () => {
+        const both = () => [sys('DEV', { readOnly: true }), { name: 'NOCLIENT', url: 'https://dev.example:44300', policy: undefined }] as any[];
+        load(both());
+        expect(load(both()).get('NOCLIENT')!.policy).toBeUndefined();
+    });
+
     it('another name for the same address and client inherits the restrictions; a new address does not', () => {
         load([sys('DEV', { readOnly: true })]);
         const out = load([sys('DEV', { readOnly: true }), sys('ALIAS'), sys('OTHER', undefined, 'https://other.example'), sys('CLIENT', undefined, 'https://dev.example:44300', '200')]);

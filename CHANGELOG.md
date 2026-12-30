@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.0.4] - 2026-12-30
+
+### Changed
+
+- **Update by itself is on by default** in the installed application. It asks GitHub for a new version once a day. Turn it off in Settings, Application, or with `MCP_AUTO_UPDATE=false`; a choice already saved is kept.
+
+### Fixed
+
+- **Settings can still be changed after an update restarts the application.** The new program took the saved values for ones fixed by the server configuration.
+- **Browser sign-in profiles take about 95% less disk space than in the previous version.** A new profile measured 13 to 23 MB instead of 462 MB (Microsoft Edge on macOS). The sign-in window now starts with `--disable-component-update`, so the browser stops downloading its optional components into every profile under `~/.abap-adt-mcp/sso`. Profiles created before are cleaned when the application or the server starts: the downloaded components are removed and the saved sign-ins stay. A profile that is open in a browser waits for the next start, and a folder set in `SAP_BROWSER_PROFILE_DIR` is never cleaned (#139).
+- **Update by itself installs the new version while the application keeps running.** Closing the window leaves the application in the menu bar or notification area, so a downloaded version waited until someone quit it or restarted the computer. It is now installed after 30 minutes without use. Turning the setting on checks at once instead of up to a day later, and a check that fails is repeated after an hour.
+- **The Eclipse capture keeps every request on the host Eclipse connected to.** A request path that starts with `//` was read as the name of another host, and the request, logon included, went there.
+- **`allowedPackages` checks every object of `activateObjects`.** Only the first 50 were checked, and the rest were activated whatever their package.
+- **`allowedPackages` checks the package of the function group for `createObject` of a function module or include.** The name of the group was compared with the list instead.
+- **An alias of a restricted system keeps its restrictions.** An address with a final dot in the host name (`https://host.`), or a new entry without `client`, counted as another system. When the systems file changes under a running server, such an entry now inherits the restrictions already in force for that address.
+- **A console opened by the agent refuses `${NAME}` in an address, like `${env:NAME}`.** The value of the variable would have shown in `listSystems`. That console also cannot install updates.
+- **Closing the application releases SAP locks and sessions.** The process ended at once and left them to time out in SAP. On Windows a process that another program ends still gets no time to do this.
+- **A refused MCP `initialize` no longer leaves a server instance in memory** on the HTTP transport.
+- **The Eclipse capture ends a call when the system cuts the answer short.** Eclipse waited for the rest.
+
 ## [3.0.3] - 2026-12-14
 
 ### Added

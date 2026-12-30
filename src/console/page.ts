@@ -478,7 +478,7 @@ async function api(method, path, body) {
   return data;
 }
 // Heartbeat: the launcher exits a while after the last one (--exit-when-closed).
-if (token) { const beat = () => api('POST', '/api/alive').catch(() => {}); beat(); setInterval(beat, 5000); }
+if (token) { const beat = () => api('POST', '/api/alive', { visible: !document.hidden }).catch(() => {}); beat(); setInterval(beat, 5000); }
 
 // Routes: #/systems (and the empty hash), #/import, #/logs, #/logs/trace, #/dev, #/about, #/settings.
 function route() {

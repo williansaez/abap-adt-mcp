@@ -116,7 +116,12 @@ jobs:
           mkdir -p "$STAGE"
           ditto "$APP" "$STAGE/ABAP ADT MCP.app"
           ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "ABAP ADT MCP" -srcfolder "$STAGE" -ov -format UDZO "release/$DMG"
+          # The runner sometimes answers "Resource busy": try again before giving up.
+          for try in 1 2 3 4 5; do
+            hdiutil create -volname "ABAP ADT MCP" -srcfolder "$STAGE" -ov -format UDZO "release/$DMG" && break
+            [ "$try" -lt 5 ] || exit 1
+            sleep 10
+          done
 
           if [ "$NOTARIZE" = 1 ]; then
             echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
@@ -189,7 +194,7 @@ jobs:
           # Twice: the second run is the update path.
           "$SERVER" install
           "$SERVER" install
-          hdiutil detach "$VOL"
+          hdiutil detach "$VOL" -force
           EXE="$HOME/.abap-adt-mcp/bin/abap-adt-mcp"
           [ "$("$EXE" --version)" = "$(node -p "require('./package.json').version")" ]
           test -x "$HOME/Applications/ABAP ADT MCP.app/Contents/MacOS/launcher"

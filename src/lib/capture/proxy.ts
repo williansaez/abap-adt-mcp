@@ -113,16 +113,22 @@ export function startCapture(o: CaptureOptions): Promise<CaptureHandle> {
       const got = keep(ur);
       res.writeHead(ur.statusCode || 502, ur.statusMessage, ur.rawHeaders);
       ur.pipe(res);
+      // The system cut the answer short: end the client's side too, or it waits for the rest forever.
+      ur.on('close', () => { if (!ur.complete) res.destroy(); });
       ur.on('end', () => record(req.method || 'GET', target.href, req.rawHeaders, sent.body(), sent.cut, ur, got.body(), got.cut));
     });
     up.on('error', (e) => { if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' }); res.end(`abap-adt-mcp capture: ${e.message}`); });
+    res.on('close', () => { if (!res.writableFinished) up.destroy(); });
     req.pipe(up);
   };
 
   // Decrypted connections are fed into this server; it never listens itself.
   const inner = http.createServer((req, res) => {
     const s = req.socket as tls.TLSSocket & { capHost?: string };
-    forward(req, res, new URL(req.url || '/', `https://${s.capHost}`));
+    // Appended, not resolved: a path such as //other/x would otherwise name another host and take the logon there.
+    const asked = req.url || '/';
+    if (!asked.startsWith('/')) { res.writeHead(400).end(); return; }
+    forward(req, res, new URL(`https://${s.capHost}${asked}`));
   });
   const server = http.createServer((req, res) => {
     // Plain HTTP through the proxy: the request line carries the full URL.

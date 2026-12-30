@@ -454,8 +454,8 @@ Gates run in a fixed order and the first refusal wins: `readOnly`, `deniedTools`
 
 | How the package is found | Tools |
 |---|---|
-| Package argument checked directly | `createObject` (`parentName`, or the segment after `/packages/` in `parentPath`), `runSnippet` (`packageName`, default `$TMP`), `activatePackage` (`packageName`), `gitCreateRepo` (`packageName`), `changePackageExecute` (the `newPackage` inside its `refactoring` JSON; the object's current package is not checked) |
-| Object URL argument resolved to its package through `transportInfo` (`OBJECT_URL_ARGS`) | `setObjectSource`, `editObjectSource`, `atcApplyQuickfix` (`objectSourceUrl`); `setMethodSource` (`classUrl`); `deleteObject`, `lock`, `activateByName`, `setTextElements`, `changePackagePreview` (`objectUrl`; a `changePackagePreview` call that omits `objectUrl` has its `newPackage` checked instead); `setDomainProperties` (`domainUrl`); `setDataElementProperties` (`dataElementUrl`); `createTestInclude` (`clas`); `activateObjects` (each of the first 50 entries by `adtcore:uri` or `uri`); `renameExecute` and `extractMethodExecute` (the object URI inside `refactoring`) |
+| Package argument checked directly | `createObject` (`parentName`, or the segment after `/packages/` in `parentPath`; for a function module or include, the package of its function group), `runSnippet` (`packageName`, default `$TMP`), `activatePackage` (`packageName`), `gitCreateRepo` (`packageName`), `changePackageExecute` (the `newPackage` inside its `refactoring` JSON; the object's current package is not checked) |
+| Object URL argument resolved to its package through `transportInfo` (`OBJECT_URL_ARGS`) | `setObjectSource`, `editObjectSource`, `atcApplyQuickfix` (`objectSourceUrl`); `setMethodSource` (`classUrl`); `deleteObject`, `lock`, `activateByName`, `setTextElements`, `changePackagePreview` (`objectUrl`; a `changePackagePreview` call that omits `objectUrl` has its `newPackage` checked instead); `setDomainProperties` (`domainUrl`); `setDataElementProperties` (`dataElementUrl`); `createTestInclude` (`clas`); `activateObjects` (every entry, by `adtcore:uri` or `uri`); `renameExecute` and `extractMethodExecute` (the object URI inside `refactoring`) |
 | Refused whenever `allowedPackages` is set (`UNRESOLVABLE_WRITES`) | `gitPullRepo`, `rapGenGenerate`, `rapGenPublishService`, `publishServiceBinding`, `unPublishServiceBinding`: their arguments do not name a package |
 
 For every object URL argument, a value that does not start with `/` is treated as a class name and turned into `/sap/bc/adt/oo/classes/<name>`. The mode is closed: when the package cannot be determined (`transportInfo` fails, the object does not exist yet, a direct package argument is missing) the call is refused with `could not determine the object package of the object, and allowedPackages is closed`. One edge: an object-URL tool called without its URL argument passes this gate and fails in the handler instead, since there is nothing to resolve. Tools not in the table are not gated by this key at all: `pushRepo`, `stageRepo`, `switchRepoBranch`, `gitUnlinkRepo`, `unitTestRun`, `runClass`, `createTransport`, `transportRelease`, `transportDelete`, `transportSetOwner`, `transportAddUser`, `fixEdits`, ATC exemptions, debugger and trace writes, `unLock`, `forceUnlock`. Use `deniedTools` for those.
@@ -695,7 +695,7 @@ For people who do not work with environment variables, the console has a **Setti
 | Most calls to one system per minute | `maxCallsPerMinute` (1 to 100000, empty for no limit) | `MCP_MAX_CALLS_PER_MINUTE` |
 | Developer mode | `developer` (true or false) | `MCP_DEVELOPER_MODE` |
 | Eclipse program (on the Developer page) | `eclipsePath` (full path) | `MCP_ECLIPSE_PATH` |
-| Update the installed application by itself | `autoUpdate` (true or false) | `MCP_AUTO_UPDATE` |
+| Update the installed application by itself | `autoUpdate` (true or false, default true) | `MCP_AUTO_UPDATE` |
 
 The same screen holds the **Record requests to SAP** switch of the HTTP trace (see `MCP_ADT_TRACE_FILE`), which acts at once and does not use this file.
 
@@ -850,7 +850,7 @@ docker run -d --name abap-adt-mcp \
   -e ECC_PASSWORD \
   -e MCP_HTTP_PORT=2236 -e MCP_HTTP_HOST=0.0.0.0 -e MCP_HTTP_TOKEN="$(openssl rand -hex 32)" \
   -p 127.0.0.1:2236:2236 \
-  ghcr.io/williansaez/abap-adt-mcp:v3.0.3
+  ghcr.io/williansaez/abap-adt-mcp:v3.0.4
 ```
 
 `MCP_HTTP_HOST=0.0.0.0` is needed because the default loopback bind is unreachable through the published port; `-p 127.0.0.1:2236:2236` keeps the port off the network, and the reverse proxy of the previous section points at `127.0.0.1:2236` as before. Without `MCP_HTTP_PORT` the container speaks stdio (`docker run -i`), which is how a desktop host would start it.
@@ -901,7 +901,7 @@ The server key `abap-adt-mcp` is the prefix of every tool name in Claude Code (`
   "mcpServers": {
     "abap-adt-mcp": {
       "command": "npx",
-      "args": ["-y", "abap-adt-mcp@3.0.3"],
+      "args": ["-y", "abap-adt-mcp@3.0.4"],
       "env": {
         "SAP_SYSTEMS_FILE": "/Users/me/.abap-adt-mcp/systems.json",
         "MCP_TOOLSETS": "focused",
@@ -928,7 +928,7 @@ If the host cannot find `npx` (`spawn npx ENOENT` in its log), put the absolute 
 export ECC_PASSWORD="$(security find-generic-password -s abap-adt-mcp-ECC -w)"
 export SAP_SYSTEMS_FILE="$HOME/.abap-adt-mcp/systems.json"
 export MCP_TOOLSETS=focused
-exec npx -y abap-adt-mcp@3.0.3
+exec npx -y abap-adt-mcp@3.0.4
 ```
 
 `sso` entries need none of this, which is one more reason they are the default for S/4HANA Cloud.
@@ -966,7 +966,7 @@ Or a project `.mcp.json` with the same `mcpServers` object as above. The reposit
                "-v", "/Users/me/.abap-adt-mcp/systems.json:/config/systems.json:ro",
                "-e", "SAP_SYSTEMS_FILE=/config/systems.json",
                "-e", "ECC_PASSWORD",
-               "ghcr.io/williansaez/abap-adt-mcp:v3.0.3"],
+               "ghcr.io/williansaez/abap-adt-mcp:v3.0.4"],
       "env": { "ECC_PASSWORD": "..." }
     }
   }
@@ -983,7 +983,7 @@ Everything the server writes lives under `~/.abap-adt-mcp/` unless a variable re
 
 | Path | Created by | Mode | Contents and when to clean |
 |---|---|---|---|
-| `~/.abap-adt-mcp/sso/<host>/` | first SSO login to that host | `0700` (and the parent) | The Chromium user-data directory of the login window: identity-provider cookies and local storage set when you tick "stay signed in", nothing the server adds. The harvested SAP session cookie is kept in memory only. Delete the directory to log out of a tenant completely or when a login loops; the next `login` opens a fresh window. `SAP_BROWSER_PROFILE_DIR` replaces it with a profile of your own (created without a mode change). |
+| `~/.abap-adt-mcp/sso/<host>/` | first SSO login to that host | `0700` (and the parent) | The Chromium user-data directory of the login window: identity-provider cookies and local storage set when you tick "stay signed in", nothing the server adds. The harvested SAP session cookie is kept in memory only. Delete the directory to log out of a tenant completely or when a login loops; the next `login` opens a fresh window. At start the server removes the optional browser components older versions left there (hundreds of MB per host), never the session, and skips a profile open in a browser. `SAP_BROWSER_PROFILE_DIR` replaces it with a profile of your own (created without a mode change). |
 | `~/.abap-adt-mcp/http-token` | HTTP transport without `MCP_HTTP_TOKEN` | `0600` | The bearer token; rewritten at every start, so a plain restart already rotates it and nothing has to be deleted first. |
 | `~/.abap-adt-mcp/cache/` | `apiReleaseState` | dir `0700`, file `0600` | One JSON file per edition of SAP's cloudification repository (`raw.githubusercontent.com/SAP/abap-atc-cr-cv-s4hc`), refreshed after 24 hours, reused when the download fails. Delete to force a download; seed it by hand on an air-gapped host. `MCP_CACHE_DIR` relocates it. |
 | `~/.abap-adt-mcp/settings.json` | the console's Settings screen | file `0600`, dir `0700` | The options saved from the console, read once at every start (an environment variable set from outside wins). Delete it to return to the defaults. See [Settings from the console](#settings-from-the-console-settingsjson). |

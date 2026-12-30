@@ -20,10 +20,20 @@ const OPENERS = ['allowDataPreview', 'allowFreeSql'] as const;
 
 let byName: Map<string, SystemPolicy> | undefined;
 let byAddress = new Map<string, SystemPolicy>();
+let addressOf = new Map<string, string>();
 let held = new Map<string, string[]>();
 let expects = new Map<string, { sid?: string; user?: string }>();
 
-const address = (e: Entry) => { let o = e.url; try { o = new URL(e.url).origin; } catch { /* kept as written */ } return `${o.toLowerCase()}|${e.client ?? ''}`; };
+/** The origin of an address in one spelling: `https://host.` (the root dot of DNS) is the same system as `https://host`. */
+export function originKey(url: unknown): string | undefined {
+  try { const u = new URL(String(url)); u.hostname = u.hostname.replace(/\.+$/, ''); return u.origin.toLowerCase(); } catch { return undefined; }
+}
+const address = (e: Entry) => `${originKey(e.url) ?? e.url.toLowerCase()}|${e.client ?? ''}`;
+/** Without a client SAP picks its default one, so such an entry may be any client of that address. */
+const maybeSame = (a: string, b: string) => {
+  const [ao, ac] = a.split('|'), [bo, bc] = b.split('|');
+  return a !== b && ao === bo && (!ac || !bc);
+};
 
 /** `next` with every restriction of `floor` kept, and the names of the fields where `next` asked for less. */
 export function tighter(floor: SystemPolicy, next: SystemPolicy): { policy: SystemPolicy; held: string[] } {
@@ -50,11 +60,16 @@ export function tighter(floor: SystemPolicy, next: SystemPolicy): { policy: Syst
  */
 export function holdPolicies<T extends Entry>(systems: Map<string, T>, trusted = false): Map<string, T> {
   const first = !byName;
-  if (first || trusted) { byName = new Map(); byAddress = new Map(); expects = new Map(); }
+  if (first || trusted) { byName = new Map(); byAddress = new Map(); addressOf = new Map(); expects = new Map(); }
+  const known = [...byAddress];
   held = new Map();
   for (const sys of systems.values()) {
     // Both floors apply: a known name pointed at another known address takes that address's restrictions too.
-    const floors = first || trusted ? [] : [byName!.get(sys.name), byAddress.get(address(sys))].filter((f): f is SystemPolicy => !!f);
+    const floors = first || trusted ? [] : [
+      byName!.get(sys.name), byAddress.get(address(sys)),
+      // Only for an entry that is new or moved: two entries that always stood side by side keep their own policies.
+      ...(addressOf.get(sys.name) === address(sys) ? [] : known.filter(([a]) => maybeSame(a, address(sys))).map(([, p]) => p)),
+    ].filter((f): f is SystemPolicy => !!f);
     const floor = floors[0];
     for (const f of floors) {
       const t = tighter(f, sys.policy ?? {});
@@ -66,6 +81,7 @@ export function holdPolicies<T extends Entry>(systems: Map<string, T>, trusted =
     if (sys.expect) expects.set(sys.name, sys.expect);
     const now = sys.policy ?? {};
     byName!.set(sys.name, now);
+    addressOf.set(sys.name, address(sys));
     const shared = byAddress.get(address(sys));
     byAddress.set(address(sys), shared && !floor ? tighter(shared, now).policy : now);
   }
@@ -76,4 +92,4 @@ export function holdPolicies<T extends Entry>(systems: Map<string, T>, trusted =
 export const policyHeld = (name: string): string[] => held.get(name) ?? [];
 
 /** Tests only: forget the floor, as a new process would. */
-export function resetPolicyFloor(): void { byName = undefined; byAddress = new Map(); held = new Map(); expects = new Map(); }
+export function resetPolicyFloor(): void { byName = undefined; byAddress = new Map(); addressOf = new Map(); held = new Map(); expects = new Map(); }

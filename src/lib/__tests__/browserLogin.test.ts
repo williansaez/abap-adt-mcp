@@ -1,3 +1,7 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
 import { belongsToHost, browserLogin, candidateBrowsers, cookieHostOf, displayAvailable, profileDirName, redirectedOrigin } from '../browserLogin';
 
 describe('browser SSO cookie host matching', () => {
@@ -93,5 +97,23 @@ describe('browser SSO on Windows and Linux', () => {
     expect(profileDirName('sap.example.com:44300', 'win32')).toBe('sap.example.com_44300');
     expect(profileDirName('sap.example.com', 'win32')).toBe('sap.example.com');
     expect(profileDirName('sap.example.com:44300', 'darwin')).toBe('sap.example.com:44300');
+  });
+});
+
+describe('the login window', () => {
+  it('starts without the component updater, which fills every profile with about 450 MB', async () => {
+    let args: string[] = [];
+    (globalThis as any).__ABAP_ADT_MCP_PUPPETEER__ = async () => ({ launch: async (o: any) => { args = o.args; throw new Error('stop here'); } });
+    const saved = { ...process.env };
+    process.env.SAP_BROWSER_PATH = '/no/browser';
+    process.env.SAP_BROWSER_PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sso-args-'));
+    try {
+      await expect(browserLogin('https://sap.example.com', '100', { platform: 'darwin' })).rejects.toThrow('stop here');
+      expect(args).toContain('--disable-component-update');
+    } finally {
+      fs.rmSync(process.env.SAP_BROWSER_PROFILE_DIR!, { recursive: true, force: true });
+      process.env = saved;
+      delete (globalThis as any).__ABAP_ADT_MCP_PUPPETEER__;
+    }
   });
 });

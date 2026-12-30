@@ -217,6 +217,18 @@ describe('console server', () => {
     expect((await call(h, 'PUT', '/api/systems/B', { version, entry: { ...BASIC, client: '200' } })).status).toBe(200);
   });
 
+  it('agent console: ${NAME} is a reference too, a root dot is the same system, and updates are not its to install', async () => {
+    const f = tmpFile({ PRD: { ...SSO, policy: { readOnly: true } }, SAND: { url: 'https://sand.example' } });
+    const install = jest.fn(async () => undefined);
+    const h = await start({ systemsFile: f, policyEditable: false, update: { install }, about: { version: '1.0.0' } });
+    const save = (url: string) => call(h, 'PUT', '/api/systems/SAND', { version: readStore(f).version, entry: { url } });
+    expect((await save('https://sand.example/${ECC_PW}')).status).toBe(403);
+    expect((await save('https://dev.example.:44300')).status).toBe(403);
+    expect((await call(h, 'POST', '/api/about/update/install')).status).toBe(403);
+    expect(install).not.toHaveBeenCalled();
+    expect((await save('https://sand2.example')).status).toBe(200);
+  });
+
   it('agent console: a system it adds starts read-only', async () => {
     const file = tmpFile({ DEV: SSO });
     const h = await start({ systemsFile: file, policyEditable: false });
@@ -556,7 +568,8 @@ describe('console server: launcher routes', () => {
       expect((await call(h, 'POST', '/api/launch', undefined, { 'X-Console-Token': 'wrong' })).status).toBe(401);
       expect(onAlive).not.toHaveBeenCalled();
       expect((await call(h, 'POST', '/api/alive')).body).toEqual({ ok: true });
-      expect(onAlive).toHaveBeenCalledTimes(1);
+      expect((await call(h, 'POST', '/api/alive', { visible: false })).body).toEqual({ ok: true });
+      expect(onAlive.mock.calls).toEqual([[true], [false]]);
       const { url } = (await call(h, 'POST', '/api/launch')).body;
       const path = new URL(url).pathname;
       expect((await call(h, 'GET', path)).status).toBe(302);

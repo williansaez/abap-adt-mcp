@@ -76,6 +76,8 @@ export interface HttpHandle {
   port: number;
   host: string;
   sessions(): number;
+  /** Milliseconds since the last call of any host ended; 0 while one is running. The open event streams do not count. */
+  idleMs(now?: number): number;
   sweep(now?: number): Promise<number>;
   close(): Promise<void>;
 }
@@ -140,6 +142,7 @@ export function bearerOk(authorization: string | undefined, expected: string): b
 export async function startHttpServer(createServer: () => Server, opts: HttpOptions): Promise<HttpHandle> {
   const sessions = new Map<string, Session>();
   const startedAt = Date.now();
+  let running = 0, lastCall = startedAt;
   const expected = opts.token;
 
   const tokenOk = (req: http.IncomingMessage) => bearerOk(req.headers.authorization, expected);
@@ -180,6 +183,7 @@ export async function startHttpServer(createServer: () => Server, opts: HttpOpti
     if (!originAllowed(req.headers.origin as string | undefined, opts)) { json(res, 403, { error: 'Forbidden: Origin not allowed. Set MCP_HTTP_ALLOWED_ORIGINS to permit it.' }); return; }
     if (!tokenOk(req)) { json(res, 401, { error: 'Unauthorized: send Authorization: Bearer <token>' }); return; }
 
+    if (req.method === 'POST') { running++; res.once('close', () => { running--; lastCall = Date.now(); }); }
     const sessionId = req.headers['mcp-session-id'];
     const idHeader = Array.isArray(sessionId) ? sessionId[0] : sessionId;
     try {
@@ -224,8 +228,13 @@ export async function startHttpServer(createServer: () => Server, opts: HttpOpti
         onsessionclosed: (id) => { void closeSession(id); },
       });
       transport.onclose = () => { if (transport.sessionId) void closeSession(transport.sessionId); };
-      await server.connect(transport);
-      await transport.handleRequest(req, res, body);
+      try {
+        await server.connect(transport);
+        await transport.handleRequest(req, res, body);
+      } finally {
+        // An initialize the SDK refused opened no session: nothing else would ever close this server.
+        if (!transport.sessionId) await server.close().catch(() => undefined);
+      }
     } catch (error) {
       console.error('[abap-adt-mcp] HTTP request error:', error);
       if (!res.headersSent) json(res, 500, { error: 'Internal error' });
@@ -242,10 +251,11 @@ export async function startHttpServer(createServer: () => Server, opts: HttpOpti
   return {
     port, host: opts.host,
     sessions: () => sessions.size,
+    idleMs: (now = Date.now()) => (running ? 0 : now - lastCall),
     sweep,
     close: async () => {
       clearInterval(sweeper);
-      for (const id of [...sessions.keys()]) await closeSession(id);
+      await Promise.all([...sessions.keys()].map(closeSession));
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     },
   };
